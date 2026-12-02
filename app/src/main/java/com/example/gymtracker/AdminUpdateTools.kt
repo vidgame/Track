@@ -2,8 +2,6 @@ package com.example.gymtracker
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -59,36 +57,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
-import java.io.InputStream
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 private const val ADMIN_EMAILS_DOC = "app_config/admins"
-private const val UPDATE_CONFIG_DOC_PUBLIC = "app_config/update"
 private const val ADMIN_GITHUB_PREFS = "admin_github_prefs"
 private const val KEY_GITHUB_OWNER = "github_owner"
 private const val KEY_GITHUB_REPO = "github_repo"
 private const val KEY_GITHUB_TOKEN = "github_token"
-private const val GITHUB_API_VERSION = "2022-11-28"
-private const val GITHUB_UPDATES_DIR = "app-updates"
 
 enum class AdminUpdateMode {
     Soft,
@@ -125,16 +111,14 @@ data class GitHubConfig(
     val token: String
 )
 
-private data class GitHubReleaseAsset(
-    val id: Long,
-    val name: String,
-    val browserDownloadUrl: String
-)
+private fun GitHubConfig.isComplete() = owner.isNotBlank() && repo.isNotBlank() && token.isNotBlank()
 
-private data class GitHubRepoInfo(
-    val defaultBranch: String
-)
+private fun GitHubConfig.client() = GitHubReleasesClient("${owner.trim()}/${repo.trim()}", token)
 
+/**
+ * Publication des mises à jour sous forme de releases GitHub : l'app installée lit la
+ * dernière release publiée du dépôt (voir GitHubReleaseUpdates.kt).
+ */
 object AdminUpdateManager {
     suspend fun isAdminEmail(email: String): Boolean {
         val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser ?: return false
@@ -145,272 +129,107 @@ object AdminUpdateManager {
         return email in emails
     }
 
-    suspend fun loadConfig(currentVersion: String): AdminUpdateConfig {
-        val snapshot = Firebase.firestore.document(UPDATE_CONFIG_DOC_PUBLIC).get(Source.SERVER).awaitTask()
-        if (!snapshot.exists()) {
-            return AdminUpdateConfig(
-                draft = defaultDraft(currentVersion),
-                exists = false,
-                updatedByEmail = "",
-                targetVersion = currentVersion,
-                updateTypeLabel = "Aucune"
-            )
-        }
-
-        val targetVersionFromDoc = snapshot.getString("targetVersion")?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?.let(::normalizeAppVersionLabel)
-            ?: snapshot.getLong("targetVersionCode")?.toString()?.let(::normalizeAppVersionLabel)
-        val updateType = snapshot.getString("updateType") ?: "soft"
-        val targetVersion = targetVersionFromDoc ?: currentVersion
-        val mode = if (updateType == "mandatory") AdminUpdateMode.Mandatory else AdminUpdateMode.Soft
-
-        return AdminUpdateConfig(
+    /** Release la plus récente (brouillon compris) pour préremplir le formulaire. */
+    suspend fun loadConfig(currentVersion: String, config: GitHubConfig): AdminUpdateConfig = withContext(Dispatchers.IO) {
+        val empty = AdminUpdateConfig(defaultDraft(currentVersion), false, "", currentVersion, "Aucune")
+        if (!config.isComplete()) return@withContext empty
+        val release = config.client().releases()
+            .filter { !it.prerelease && isSupportedAppVersion(it.tag) }
+            .maxWithOrNull { a, b -> compareAppVersionLabels(a.tag, b.tag) }
+            ?: return@withContext empty
+        val targetVersion = normalizeAppVersionLabel(release.tag)
+        val mode = if (release.mandatory) AdminUpdateMode.Mandatory else AdminUpdateMode.Soft
+        AdminUpdateConfig(
             draft = AdminUpdateDraft(
                 targetVersion = targetVersion,
-                reminderDays = ((snapshot.getLong("recommendedReminderDays")?.toInt() ?: 3).coerceAtLeast(1)).toString(),
-                title = snapshot.getString("title") ?: "Mise a jour disponible",
-                message = snapshot.getString("message") ?: "Une nouvelle version est disponible.",
-                whatsNew = snapshot.getString("whatsNew") ?: "",
-                downloadUrl = snapshot.getString("downloadUrl") ?: "",
+                reminderDays = release.settings.reminderDays.coerceAtLeast(1).toString(),
+                title = release.title.ifBlank { DEFAULT_UPDATE_TITLE },
+                message = release.settings.message.ifBlank { DEFAULT_UPDATE_MESSAGE },
+                whatsNew = release.notes,
+                downloadUrl = release.apkUrl,
                 mode = mode
             ),
             exists = true,
-            updatedByEmail = snapshot.getString("updatedByEmail") ?: "",
+            updatedByEmail = "",
             targetVersion = targetVersion,
-            updateTypeLabel = if (mode == AdminUpdateMode.Mandatory) "Bloquante" else "Soft"
-        )
-    }
-
-    suspend fun saveDraft(
-        currentVersion: String,
-        adminEmail: String,
-        draft: AdminUpdateDraft
-    ) {
-        val targetVersion = normalizeAppVersionLabel(draft.targetVersion)
-        require(isSupportedAppVersion(targetVersion)) { "Version invalide. Utilise un format comme v4.1" }
-        require(compareAppVersionLabels(targetVersion, currentVersion) >= 0) {
-            "La version cible doit etre superieure ou egale a la version actuelle."
-        }
-        val reminderDays = draft.reminderDays.toIntOrNull()?.coerceAtLeast(1) ?: 3
-
-        val updatePayload = mutableMapOf<String, Any>(
-            "recommendedReminderDays" to reminderDays,
-            "downloadUrl" to draft.downloadUrl.trim(),
-            "title" to draft.title.ifBlank { "Mise a jour disponible" },
-            "message" to draft.message.ifBlank { "Une nouvelle version est disponible." },
-            "whatsNew" to draft.whatsNew.trim(),
-            "updatedAt" to FieldValue.serverTimestamp(),
-            "updatedByEmail" to adminEmail,
-            "currentVersion" to currentVersion,
-            "targetVersion" to targetVersion
-        )
-
-        when (draft.mode) {
-            AdminUpdateMode.Soft -> {
-                updatePayload["updateType"] = "soft"
+            updateTypeLabel = when {
+                release.draft -> "Brouillon"
+                mode == AdminUpdateMode.Mandatory -> "Bloquante"
+                else -> "Soft"
             }
+        )
+    }
 
-            AdminUpdateMode.Mandatory -> {
-                updatePayload["updateType"] = "mandatory"
-            }
+    /** Crée ou met à jour la release du tag cible et la publie comme dernière version. */
+    suspend fun saveDraft(currentVersion: String, draft: AdminUpdateDraft, config: GitHubConfig): Unit = withContext(Dispatchers.IO) {
+        require(config.isComplete()) { "Renseigne owner, repo et token GitHub." }
+        val tag = normalizeAppVersionLabel(draft.targetVersion)
+        require(isSupportedAppVersion(tag)) { "Version invalide. Utilise un format comme v4.1" }
+        require(compareAppVersionLabels(tag, currentVersion) >= 0) {
+            "La version cible doit être supérieure ou égale à la version actuelle."
         }
-
-        Firebase.firestore.document(UPDATE_CONFIG_DOC_PUBLIC).set(updatePayload).awaitTask()
-    }
-
-    suspend fun deleteDraft() {
-        Firebase.firestore.document(UPDATE_CONFIG_DOC_PUBLIC).delete().awaitTask()
-    }
-
-    suspend fun listCloudFiles(config: GitHubConfig): List<AdminCloudFile> = coroutineScope {
-        runCatching {
-            val url = "https://api.github.com/repos/${encodePath(config.owner)}/${encodePath(config.repo)}/contents/${encodePath(GITHUB_UPDATES_DIR)}"
-            val response = githubArrayRequest("GET", url, config.token) ?: return@runCatching emptyList()
-            buildList {
-                for (index in 0 until response.length()) {
-                    val item = response.optJSONObject(index) ?: continue
-                    if (item.optString("type") != "file") continue
-                    add(
-                        AdminCloudFile(
-                            name = item.optString("name"),
-                            path = item.optString("path"),
-                            downloadUrl = item.optString("download_url")
-                        )
-                    )
-                }
-            }.sortedByDescending { it.name.lowercase() }
-        }.getOrElse { emptyList() }
-    }
-
-    suspend fun uploadApk(
-        context: Context,
-        uri: Uri,
-        @Suppress("UNUSED_PARAMETER") adminEmail: String,
-        config: GitHubConfig,
-        releaseTag: String
-    ): AdminCloudFile {
-        require(config.owner.isNotBlank()) { "Renseigne le owner GitHub." }
-        require(config.repo.isNotBlank()) { "Renseigne le repo GitHub." }
-        require(config.token.isNotBlank()) { "Renseigne le token GitHub." }
-        require(releaseTag.isNotBlank()) { "Version de release invalide." }
-
-        val fileName = context.queryDisplayName(uri)
-            ?.takeIf { it.isNotBlank() }
-            ?.sanitizeForStorage()
-            ?: "update_${System.currentTimeMillis()}.apk"
-        val baseAssetName = if (fileName.endsWith(".apk", ignoreCase = true)) fileName else "$fileName.apk"
-        val assetName = "${System.currentTimeMillis()}_$baseAssetName"
-        val repoInfo = getRepoInfo(config)
-        val inputStream = context.contentResolver.openInputStream(uri)
-            ?: error("Impossible de lire le fichier selectionne.")
-        val uploadedFile = uploadRepositoryFile(
-            config = config,
-            branch = repoInfo.defaultBranch,
-            assetName = assetName,
-            commitMessage = "Upload APK $releaseTag",
-            inputStream = inputStream,
-            cacheDir = context.cacheDir
+        val client = config.client()
+        val existing = client.releaseForTag(tag)
+        val url = draft.downloadUrl.trim()
+        // Un APK de cette release est retrouvé automatiquement ; seul un APK d'une autre release est mémorisé.
+        val ownAsset = url.isBlank() || existing?.apks?.any { url.endsWith("/${it.name}") } == true
+        require(url.isNotBlank() || existing?.apks?.isNotEmpty() == true) { "Ajoute l'APK avant de publier." }
+        val settings = ReleaseUpdateSettings(
+            mandatory = draft.mode == AdminUpdateMode.Mandatory,
+            reminderDays = draft.reminderDays.toIntOrNull()?.coerceAtLeast(1) ?: DEFAULT_REMINDER_DAYS,
+            message = draft.message.trim(),
+            downloadUrl = if (ownAsset) "" else url
         )
-
-        return AdminCloudFile(
-            name = uploadedFile.name,
-            path = "$GITHUB_UPDATES_DIR/${uploadedFile.name}",
-            downloadUrl = uploadedFile.browserDownloadUrl
-        )
+        val title = draft.title.trim().ifBlank { DEFAULT_UPDATE_TITLE }
+        val body = buildReleaseBody(draft.whatsNew, settings)
+        if (existing == null) client.createRelease(tag, title, body, draft = false)
+        else client.updateRelease(existing.id, title, body, publish = true)
+        Unit
     }
 
-    private suspend fun getRepoInfo(config: GitHubConfig): GitHubRepoInfo {
-        val url = "https://api.github.com/repos/${encodePath(config.owner)}/${encodePath(config.repo)}"
-        val response = githubJsonRequest("GET", url, config.token)
-            ?: error("Impossible de lire les informations du depot GitHub.")
-        return GitHubRepoInfo(
-            defaultBranch = response.optString("default_branch").ifBlank { "main" }
-        )
+    /** Supprime la release (et son tag) : la release publiée précédente redevient la référence. */
+    suspend fun deleteDraft(config: GitHubConfig, targetVersion: String): Unit = withContext(Dispatchers.IO) {
+        require(config.isComplete()) { "Renseigne owner, repo et token GitHub." }
+        val client = config.client()
+        client.releaseForTag(normalizeAppVersionLabel(targetVersion))?.let(client::deleteRelease)
+        Unit
     }
 
-    private suspend fun uploadRepositoryFile(
-        config: GitHubConfig,
-        branch: String,
-        assetName: String,
-        commitMessage: String,
-        inputStream: InputStream,
-        cacheDir: File
-    ): GitHubReleaseAsset = withContext(Dispatchers.IO) {
-        inputStream.use { input ->
-            val payload = File.createTempFile("apk-upload-", ".json", cacheDir)
+    /** APK déjà attachés aux releases publiées. */
+    suspend fun listCloudFiles(config: GitHubConfig): List<AdminCloudFile> = withContext(Dispatchers.IO) {
+        if (!config.isComplete()) return@withContext emptyList()
+        config.client().releases()
+            .filter { !it.draft }
+            .flatMap { release -> release.apks.map { AdminCloudFile(it.name, "${release.tag}/${it.name}", it.downloadUrl) } }
+    }
+
+    /** Envoie l'APK dans la release du tag (créée en brouillon si besoin). */
+    suspend fun uploadApk(context: Context, uri: Uri, config: GitHubConfig, releaseTag: String): AdminCloudFile =
+        withContext(Dispatchers.IO) {
+            require(config.isComplete()) { "Renseigne owner, repo et token GitHub." }
+            val tag = normalizeAppVersionLabel(releaseTag)
+            require(isSupportedAppVersion(tag)) { "Version de release invalide." }
+            val apk = File.createTempFile("release-", ".apk", context.cacheDir)
             try {
-                payload.outputStream().buffered().use { writeApkUploadPayload(input, it, commitMessage, branch) }
-                val path = "$GITHUB_UPDATES_DIR/$assetName"
-                val url = "https://api.github.com/repos/${encodePath(config.owner)}/${encodePath(config.repo)}/contents/${encodePath(path)}"
-                val connection = openGitHubConnection(url, config.token).apply {
-                    requestMethod = "PUT"
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setFixedLengthStreamingMode(payload.length())
+                val input = context.contentResolver.openInputStream(uri) ?: error("Impossible de lire le fichier sélectionné.")
+                input.use { source -> apk.outputStream().use { source.copyTo(it) } }
+                validateUpdateDownloadSize(apk.length())
+                @Suppress("DEPRECATION")
+                val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+                    ?: error("Le fichier choisi n'est pas un APK valide.")
+                check(archive.packageName == context.packageName) { "Cet APK n'est pas une version de Track." }
+                check(compareAppVersionLabels(archive.versionName.orEmpty(), tag) == 0) {
+                    "L'APK contient la version ${archive.versionName} alors que la version cible est $tag."
                 }
-                try {
-                    connection.outputStream.use { output -> payload.inputStream().use { it.copyTo(output) } }
-                    val code = connection.responseCode
-                    val response = connection.readResponseBody()
-                    check(code in 200..299) { parseGitHubError(response, code) }
-                    val content = JSONObject(response).optJSONObject("content")
-                        ?: error("GitHub n'a pas retourne le contenu du fichier.")
-                    GitHubReleaseAsset(0L, content.optString("name"), content.optString("download_url"))
-                } finally { connection.disconnect() }
-            } finally { payload.delete() }
-        }
-    }
-
-    private suspend fun githubArrayRequest(
-        method: String,
-        url: String,
-        token: String
-    ): JSONArray? = withContext(Dispatchers.IO) {
-        val connection = openGitHubConnection(url, token).apply {
-            requestMethod = method
-        }
-        try {
-            val code = connection.responseCode
-            val response = connection.readResponseBody()
-            when {
-                code == 404 -> null
-                code in 200..299 -> response.takeIf { it.isNotBlank() }?.let { JSONArray(it) }
-                else -> throw IllegalStateException(parseGitHubError(response, code))
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun parseReleaseAsset(json: JSONObject): GitHubReleaseAsset {
-        return GitHubReleaseAsset(
-            id = json.optLong("id", 0L),
-            name = json.optString("name"),
-            browserDownloadUrl = json.optString("download_url").ifBlank {
-                json.optString("browser_download_url")
-            }
-        )
-    }
-
-    private suspend fun githubJsonRequest(
-        method: String,
-        url: String,
-        token: String,
-        body: JSONObject? = null
-    ): JSONObject? = withContext(Dispatchers.IO) {
-        val connection = openGitHubConnection(url, token).apply {
-            requestMethod = method
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                val client = config.client()
+                val release = client.releaseForTag(tag)
+                    ?: client.createRelease(tag, DEFAULT_UPDATE_TITLE, buildReleaseBody("", ReleaseUpdateSettings()), draft = true)
+                val uploaded = client.uploadApk(release, "Track-$tag.apk", apk)
+                AdminCloudFile(uploaded.name, "$tag/${uploaded.name}", uploaded.downloadUrl)
+            } finally {
+                apk.delete()
             }
         }
-        try {
-            if (body != null) {
-                connection.outputStream.use { output ->
-                    output.write(body.toString().toByteArray(StandardCharsets.UTF_8))
-                }
-            }
-            val code = connection.responseCode
-            val response = connection.readResponseBody()
-            if (code in 200..299) {
-                response.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
-            } else {
-                throw IllegalStateException(parseGitHubError(response, code))
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun openGitHubConnection(url: String, token: String): HttpURLConnection {
-        return (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 30000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("X-GitHub-Api-Version", GITHUB_API_VERSION)
-        }
-    }
-
-    private fun HttpURLConnection.readResponseBody(): String {
-        val stream = if (responseCode in 200..299) inputStream else errorStream
-        return stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-    }
-
-    private fun parseGitHubError(response: String, code: Int): String {
-        val message = runCatching {
-            if (response.isBlank()) null else JSONObject(response).optString("message").takeIf { it.isNotBlank() }
-        }.getOrNull()
-        return when {
-            message != null -> "GitHub ($code): $message"
-            response.isNotBlank() -> "GitHub ($code): $response"
-            else -> "GitHub ($code): reponse vide"
-        }
-    }
-
-    private fun encodePath(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
 
     fun defaultDraft(currentVersion: String): AdminUpdateDraft {
         return AdminUpdateDraft(
@@ -455,8 +274,10 @@ fun AdminUpdateConfigScreen(
     var cloudFiles by remember { mutableStateOf<List<AdminCloudFile>>(emptyList()) }
     var selectedCloudPath by remember { mutableStateOf("") }
     var selectedCloudName by remember { mutableStateOf("") }
-    var githubOwner by remember { mutableStateOf(githubPrefs.getString(KEY_GITHUB_OWNER, "").orEmpty()) }
-    var githubRepo by remember { mutableStateOf(githubPrefs.getString(KEY_GITHUB_REPO, "").orEmpty()) }
+    // Par défaut : le dépôt dont l'app installée lit les releases.
+    val defaultRepo = remember { parseGitHubRepo(BuildConfig.UPDATE_GITHUB_REPO) }
+    var githubOwner by remember { mutableStateOf(githubPrefs.getString(KEY_GITHUB_OWNER, "").orEmpty().ifBlank { defaultRepo?.first.orEmpty() }) }
+    var githubRepo by remember { mutableStateOf(githubPrefs.getString(KEY_GITHUB_REPO, "").orEmpty().ifBlank { defaultRepo?.second.orEmpty() }) }
     val tokenStore = remember(context) { AdminTokenStore(context) }
     val initialToken = remember(tokenStore) { tokenStore.load() }
     var githubToken by remember { mutableStateOf(initialToken.token) }
@@ -521,7 +342,7 @@ fun AdminUpdateConfigScreen(
         isLoading = true
         statusMessage = null
         runCatching {
-            AdminUpdateManager.loadConfig(currentAppVersion)
+            AdminUpdateManager.loadConfig(currentAppVersion, githubConfig)
         }.onSuccess { config ->
             applyDraft(config.draft)
             hasExistingConfig = config.exists
@@ -555,7 +376,6 @@ fun AdminUpdateConfigScreen(
                 AdminUpdateManager.uploadApk(
                     context = context,
                     uri = uri,
-                    adminEmail = adminEmail,
                     config = githubConfig,
                     releaseTag = currentReleaseTag()
                 )
@@ -563,7 +383,7 @@ fun AdminUpdateConfigScreen(
                 downloadUrl = file.downloadUrl
                 selectedCloudPath = file.path
                 selectedCloudName = file.name
-                statusMessage = "APK envoyee sur GitHub et selectionnee."
+                statusMessage = "APK envoyée dans la release ${currentReleaseTag()} (brouillon tant qu'elle n'est pas publiée)."
                 reloadCloudFiles()
             }.onFailure { error ->
                 statusMessage = "Erreur upload: ${error.localizedMessage ?: "inconnue"}"
@@ -779,7 +599,7 @@ fun AdminUpdateConfigScreen(
                     ) {
                         Text("GitHub", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(
-                            "L'APK est envoyee sur GitHub, puis l'URL et la version cible sont enregistrees dans Firestore.",
+                            "L'APK est envoyée dans une release GitHub du dépôt. Une fois publiée, l'app la propose à tous les utilisateurs.",
                             color = TextGray,
                             fontSize = 12.sp
                         )
@@ -820,7 +640,7 @@ fun AdminUpdateConfigScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
-                            "Le token doit avoir la permission Contents: write. Utilise un repo public si les utilisateurs doivent telecharger l'APK sans authentification.",
+                            "Token « fine-grained » limité à ce dépôt, permission Contents : Read and write. Le dépôt doit être public pour que l'app lise les releases sans jeton.",
                             color = TextGray,
                             fontSize = 11.sp
                         )
@@ -899,7 +719,7 @@ fun AdminUpdateConfigScreen(
                     runCatching {
                         AdminUpdateManager.saveDraft(
                             currentVersion = currentAppVersion,
-                            adminEmail = adminEmail,
+                            config = githubConfig,
                             draft = AdminUpdateDraft(
                                 targetVersion = targetVersion,
                                 reminderDays = reminderDays,
@@ -914,7 +734,7 @@ fun AdminUpdateConfigScreen(
                         hasExistingConfig = true
                         existingTarget = normalizeAppVersionLabel(targetVersion)
                         existingLabel = if (mode == AdminUpdateMode.Mandatory) "Bloquante" else "Soft"
-                        statusMessage = "Mise a jour publiee."
+                        statusMessage = "Release ${normalizeAppVersionLabel(targetVersion)} publiée sur GitHub."
                     }.onFailure { error ->
                         statusMessage = "Erreur: ${error.localizedMessage ?: "inconnue"}"
                     }
@@ -939,7 +759,7 @@ fun AdminUpdateConfigScreen(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = CardBg,
             title = { Text("Supprimer la mise a jour ?", color = TextWhite, fontWeight = FontWeight.Bold) },
-            text = { Text("Cette action retire totalement la demande de mise a jour pour les utilisateurs.", color = TextGray) },
+            text = { Text("La release $existingTarget et son APK seront supprimés de GitHub. La release publiée précédente redeviendra la référence.", color = TextGray) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -948,14 +768,14 @@ fun AdminUpdateConfigScreen(
                         statusMessage = "Suppression..."
                         scope.launch {
                             runCatching {
-                                AdminUpdateManager.deleteDraft()
+                                AdminUpdateManager.deleteDraft(githubConfig, existingTarget)
                             }.onSuccess {
                                 hasExistingConfig = false
                                 existingLabel = "Aucune"
                                 existingTarget = currentAppVersion
                                 applyDraft(AdminUpdateManager.defaultDraft(currentAppVersion))
                                 selectedCloudPath = ""
-                                statusMessage = "Mise a jour supprimee."
+                                statusMessage = "Release supprimée."
                             }.onFailure { error ->
                                 statusMessage = "Erreur: ${error.localizedMessage ?: "inconnue"}"
                             }
@@ -989,7 +809,7 @@ fun AdminUpdateConfigScreen(
                             Text("Chargement...", color = TextGray)
                         }
                     } else if (cloudFiles.isEmpty()) {
-                        Text("Aucun asset trouve sur la release GitHub.", color = TextGray)
+                        Text("Aucun APK dans les releases publiées.", color = TextGray)
                     } else {
                         cloudFiles.take(12).forEach { file ->
                             Row(
@@ -1080,20 +900,6 @@ private fun adminFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = NeonBlue,
     unfocusedLabelColor = TextGray
 )
-
-private fun String.sanitizeForStorage(): String {
-    return replace(Regex("[^A-Za-z0-9._-]"), "_")
-}
-
-private fun Context.queryDisplayName(uri: Uri): String? {
-    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-        if (index >= 0 && cursor.moveToFirst()) {
-            return cursor.getString(index)
-        }
-    }
-    return uri.lastPathSegment
-}
 
 private fun Context.adminGithubPrefs(): SharedPreferences {
     return getSharedPreferences(ADMIN_GITHUB_PREFS, Context.MODE_PRIVATE)

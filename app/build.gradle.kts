@@ -20,6 +20,11 @@ val trackWebsiteUrl = (providers.gradleProperty("TRACK_WEBSITE_URL").orNull
 val googleWebClientId = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID").orNull
     ?: localProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
     ?: "VOTRE_CLIENT_ID.apps.googleusercontent.com"
+// Dépôt GitHub (owner/repo) dont les releases publiées servent de mises à jour automatiques.
+// Il doit être public : l'app lit ses releases sans jeton.
+val updateGithubRepo = providers.gradleProperty("UPDATE_GITHUB_REPO").orNull
+    ?: localProperties.getProperty("UPDATE_GITHUB_REPO")
+    ?: "vidgame/Track"
 
 val appVersionFile = file("src/main/assets/app_version.json")
 val appVersionLabel = appVersionFile
@@ -69,6 +74,7 @@ android {
         }
         buildConfigField("String", "TRACK_WEBSITE_URL", "\"$trackWebsiteUrl\"")
         resValue("string", "google_web_client_id", googleWebClientId)
+        buildConfigField("String", "UPDATE_GITHUB_REPO", "\"$updateGithubRepo\"")
     }
 
     buildTypes {
@@ -143,6 +149,8 @@ dependencies {
 
     // --- Tests ---
     testImplementation("junit:junit:4.13.2")
+    // Vrai org.json pour les tests JVM (le android.jar ne fournit que des bouchons).
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.09.00"))

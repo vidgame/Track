@@ -238,7 +238,6 @@ private fun estimateSmoothedExerciseProgressPercent(
 }
 
 // --- CHRONOMETRE GLOBAL ROBUSTE (Arrière-plan sécurisé) ---
-private const val UPDATE_CONFIG_DOC = "app_config/update"
 private const val APP_PREFS_NAME = "gym_prefs"
 private const val UPDATE_PREFS_KEY_LAST_VERSION = "update_reminder_last_version"
 private const val UPDATE_PREFS_KEY_LAST_SHOWN_AT = "update_reminder_last_shown_at"
@@ -421,7 +420,7 @@ private object InAppUpdateInstaller {
             readTimeout = 30000
             requestMethod = "GET"
             setRequestProperty("Accept", "application/octet-stream")
-            setRequestProperty("User-Agent", "GymTracker2-Update")
+            setRequestProperty("User-Agent", "Track-Update")
         }
 
         try {
@@ -694,34 +693,21 @@ class GymViewModel(
         _isCheckingUpdate.value = true
         try {
             val currentVersion = normalizeAppVersionLabel(installedVersion)
-            val snapshot = withTimeoutOrNull(5000L) {
-                Firebase.firestore.document(UPDATE_CONFIG_DOC).get().await()
-            } ?: return@launch
-            if (!snapshot.exists()) {
+            // Dernière release publiée du dépôt GitHub de l'app (lecture anonyme, dépôt public).
+            val release = withTimeoutOrNull(10_000L) {
+                withContext(Dispatchers.IO) { GitHubReleasesClient(BuildConfig.UPDATE_GITHUB_REPO).latestRelease() }
+            } ?: run {
                 rememberInstalledAppVersion(currentVersion)
                 _updateGateState.value = AppUpdateGateState.None
                 return@launch
             }
-
-            val targetVersionFromDoc = snapshot.getString("targetVersion")?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?.let(::normalizeAppVersionLabel)
-                ?: snapshot.getLong("targetVersionCode")?.toString()?.let(::normalizeAppVersionLabel)
-            val updateType = snapshot.getString("updateType") ?: "soft"
-            val targetVersion = targetVersionFromDoc ?: return@launch
-            val info = AppUpdateInfo(
-                targetVersion = targetVersion,
-                recommendedReminderDays = snapshot.getLong("recommendedReminderDays")?.toInt()?.coerceAtLeast(1) ?: 3,
-                downloadUrl = snapshot.getString("downloadUrl") ?: "",
-                title = snapshot.getString("title") ?: "Mise à jour disponible",
-                message = snapshot.getString("message") ?: "Une nouvelle version est disponible.",
-                whatsNew = snapshot.getString("whatsNew") ?: ""
-            )
+            val info = release.toAppUpdateInfo() ?: return@launch
+            val isMandatory = release.mandatory
 
             maybeQueueInstalledWhatsNew(currentVersion, info)
             val needsUpdate = compareAppVersionLabels(currentVersion, info.targetVersion) < 0
             _updateGateState.value = when {
-                needsUpdate && updateType == "mandatory" -> AppUpdateGateState.Mandatory(info)
+                needsUpdate && isMandatory -> AppUpdateGateState.Mandatory(info)
                 needsUpdate && shouldShowRecommendedUpdate(info.targetVersion, info.recommendedReminderDays) -> AppUpdateGateState.Recommended(info)
                 else -> AppUpdateGateState.None
             }

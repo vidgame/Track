@@ -9,10 +9,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import org.json.JSONObject
-import android.util.Base64
 
 @RunWith(AndroidJUnit4::class)
 class DataSafetyTest {
@@ -39,16 +35,6 @@ class DataSafetyTest {
             transferred.validate()
             assertEquals(outgoing.fingerprint(), transferred.fingerprint())
         } finally { db.close() }
-    }
-
-    @Test fun apkPayloadPreservesBinaryContentAndEscapesJson() {
-        val bytes = ByteArray(16_387) { (it % 256).toByte() }
-        val output = ByteArrayOutputStream()
-        writeApkUploadPayload(ByteArrayInputStream(bytes), output, "APK \"v5\"\nété", "feature/test")
-        val json = JSONObject(output.toString("UTF-8"))
-        assertEquals("APK \"v5\"\nété", json.getString("message"))
-        assertEquals("feature/test", json.getString("branch"))
-        assertArrayEquals(bytes, Base64.decode(json.getString("content"), Base64.DEFAULT))
     }
 
     @Test fun switchingAccountsPreservesEachDatasetAndPreferences() = runBlocking {
