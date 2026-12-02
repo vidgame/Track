@@ -1,4 +1,4 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -257,7 +257,10 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         )
     }
     val googleAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        try { val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java); if (account != null) { vm.loginUser(account.idToken, account.email ?: "email"); showProfileDialog = false } } catch (e: Exception) { e.printStackTrace() }
+        try { val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java); if (account != null) { vm.loginUser(account.idToken, account.email ?: "email"); showProfileDialog = false } } catch (e: ApiException) {
+            // 12501: the user closed the account picker, not an error.
+            if (e.statusCode != 12501) android.util.Log.w("GymTracker", "Connexion Google impossible (${e.statusCode})", e)
+        } catch (e: Exception) { android.util.Log.w("GymTracker", "Connexion Google impossible", e) }
     }
     val isExerciseSearchMode = showExerciseSearch
 

@@ -1,4 +1,4 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog

@@ -371,7 +371,7 @@ class DailyStepNotificationReceiver : BroadcastReceiver() {
             try {
                 val todayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
                 var steps = if (prefs.getString("steps_day", "") == todayKey) prefs.getInt("steps_today", 0).coerceAtLeast(0) else 0
-                runCatching {
+                runCatchingCancellable {
                     val provider = "com.google.android.apps.healthdata"
                     if (HealthConnectClient.getSdkStatus(appContext, provider) == HealthConnectClient.SDK_AVAILABLE) {
                         val client = HealthConnectClient.getOrCreate(appContext, provider)
@@ -1250,9 +1250,7 @@ fun ProfileDialog(
             profileImageError = null
             profileImageJob = profileImageScope.launch {
                 try {
-                    withContext(Dispatchers.IO) {
-                        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    }
+                    // No persistable permission: the photo is cropped and copied right away.
                     val pickedBitmap = decodeBitmapFromUri(context, uri)
                     if (pickedBitmap != null) {
                         cropSourceBitmap = pickedBitmap
@@ -1276,7 +1274,7 @@ fun ProfileDialog(
             canManageUpdateConfig = false
             return@LaunchedEffect
         }
-        canManageUpdateConfig = runCatching { AdminUpdateManager.isAdminEmail(userEmail) }.getOrDefault(false)
+        canManageUpdateConfig = runCatchingCancellable { AdminUpdateManager.isAdminEmail(userEmail) }.getOrDefault(false)
     }
     val avatarBitmap by produceState<Bitmap?>(initialValue = null, localPfpPath, localPfpUri) {
         value = loadProfileBitmap(context, localPfpPath, localPfpUri)

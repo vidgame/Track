@@ -1,0 +1,8 @@
+# Fins de ligne LF dans le dépôt, quel que soit le poste.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.jar binary
+*.mp4 binary

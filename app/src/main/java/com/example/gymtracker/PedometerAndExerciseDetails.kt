@@ -402,7 +402,7 @@ object PedometerManager {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("GymTracker", "Santé Connect", e)
             updateUnavailableState("Synchronisation podomètre impossible")
         }
     }
@@ -537,7 +537,7 @@ object PedometerManager {
             }
             history.addAll(list.sortedBy { dayKeyToMillis(it.dayKey) }.takeLast(historyLimit))
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("GymTracker", "Santé Connect", e)
         }
     }
 

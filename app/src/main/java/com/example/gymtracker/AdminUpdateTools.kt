@@ -1,5 +1,7 @@
 package com.example.gymtracker
 
+import kotlinx.coroutines.tasks.await
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -123,7 +125,7 @@ object AdminUpdateManager {
     suspend fun isAdminEmail(email: String): Boolean {
         val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser ?: return false
         if (email.isBlank() || user.isAnonymous || !user.isEmailVerified || user.email != email) return false
-        val snapshot = Firebase.firestore.document(ADMIN_EMAILS_DOC).get(Source.SERVER).awaitTask()
+        val snapshot = Firebase.firestore.document(ADMIN_EMAILS_DOC).get(Source.SERVER).await()
         val emails = (snapshot.get("emails") as? List<*>)?.filterIsInstance<String>().orEmpty()
         // Match the deployed rules exactly; never show an admin role the server rejects.
         return email in emails
@@ -235,7 +237,7 @@ object AdminUpdateManager {
         return AdminUpdateDraft(
             targetVersion = currentVersion,
             reminderDays = "3",
-            title = "Mise a jour disponible",
+            title = "Mise à jour disponible",
             message = "Une nouvelle version est disponible.",
             whatsNew = "",
             downloadUrl = "",
@@ -256,7 +258,7 @@ fun AdminUpdateConfigScreen(
 
     var targetVersion by remember { mutableStateOf(currentAppVersion) }
     var reminderDays by remember { mutableStateOf("3") }
-    var title by remember { mutableStateOf(TextFieldValue("Mise a jour disponible")) }
+    var title by remember { mutableStateOf(TextFieldValue("Mise à jour disponible")) }
     var message by remember { mutableStateOf(TextFieldValue("Une nouvelle version est disponible.")) }
     var whatsNew by remember { mutableStateOf(TextFieldValue("")) }
     var downloadUrl by remember { mutableStateOf("") }
@@ -295,7 +297,7 @@ fun AdminUpdateConfigScreen(
     }
 
     fun saveGithubConfig(tokenChanged: Boolean = false) {
-        runCatching {
+        runCatchingCancellable {
         val encrypted = if (tokenChanged) tokenStore.encryptForStorage(githubToken.trim()) else null
         check(githubPrefs.edit().apply {
             putString(KEY_GITHUB_OWNER, githubOwner.trim())
@@ -323,7 +325,7 @@ fun AdminUpdateConfigScreen(
     fun reloadCloudFiles() {
         scope.launch {
             isLoadingCloud = true
-            runCatching {
+            runCatchingCancellable {
                 if (githubConfig.owner.isBlank() || githubConfig.repo.isBlank() || githubConfig.token.isBlank()) {
                     emptyList<AdminCloudFile>()
                 } else {
@@ -341,7 +343,7 @@ fun AdminUpdateConfigScreen(
     LaunchedEffect(adminEmail, currentAppVersion) {
         isLoading = true
         statusMessage = null
-        runCatching {
+        runCatchingCancellable {
             AdminUpdateManager.loadConfig(currentAppVersion, githubConfig)
         }.onSuccess { config ->
             applyDraft(config.draft)
@@ -364,15 +366,12 @@ fun AdminUpdateConfigScreen(
         scope.launch {
             isUploading = true
             statusMessage = "Upload GitHub en cours..."
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
             if (githubConfig.owner.isBlank() || githubConfig.repo.isBlank() || githubConfig.token.isBlank()) {
                 statusMessage = "Renseigne owner, repo et token GitHub."
                 isUploading = false
                 return@launch
             }
-            runCatching {
+            runCatchingCancellable {
                 AdminUpdateManager.uploadApk(
                     context = context,
                     uri = uri,
@@ -466,7 +465,7 @@ fun AdminUpdateConfigScreen(
 
                 CompactInfoCard(
                     title = "Version de sortie",
-                    value = "Detectee sur le telephone admin: $currentAppVersion",
+                    value = "Détectée sur le téléphone admin : $currentAppVersion",
                     accent = NeonGreen
                 )
 
@@ -572,7 +571,7 @@ fun AdminUpdateConfigScreen(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Quoi de neuf ?", color = TextGray, fontSize = 12.sp)
                         Text(
-                            "Ce texte s'affichera automatiquement apres l'installation de la mise a jour.",
+                            "Ce texte s'affichera automatiquement après l'installation de la mise à jour.",
                             color = TextGray,
                             fontSize = 11.sp
                         )
@@ -699,7 +698,7 @@ fun AdminUpdateConfigScreen(
                         }
 
                         Text(
-                            if (downloadUrl.isBlank()) "Aucun fichier selectionne" else "Fichier GitHub pret a publier",
+                            if (downloadUrl.isBlank()) "Aucun fichier sélectionné" else "Fichier GitHub pret a publier",
                             color = if (downloadUrl.isBlank()) TextGray else NeonGreen,
                             fontSize = 12.sp
                         )
@@ -716,7 +715,7 @@ fun AdminUpdateConfigScreen(
                 isSaving = true
                 statusMessage = "Publication..."
                 scope.launch {
-                    runCatching {
+                    runCatchingCancellable {
                         AdminUpdateManager.saveDraft(
                             currentVersion = currentAppVersion,
                             config = githubConfig,
@@ -750,7 +749,7 @@ fun AdminUpdateConfigScreen(
         ) {
             Icon(Icons.Default.Update, contentDescription = null, tint = DarkBg)
             Spacer(modifier = Modifier.size(8.dp))
-            Text(if (hasExistingConfig) "Mettre a jour la publication" else "Publier la mise a jour", color = DarkBg, fontWeight = FontWeight.Bold)
+            Text(if (hasExistingConfig) "Mettre a jour la publication" else "Publier la mise à jour", color = DarkBg, fontWeight = FontWeight.Bold)
         }
     }
 
@@ -758,7 +757,7 @@ fun AdminUpdateConfigScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = CardBg,
-            title = { Text("Supprimer la mise a jour ?", color = TextWhite, fontWeight = FontWeight.Bold) },
+            title = { Text("Supprimer la mise à jour ?", color = TextWhite, fontWeight = FontWeight.Bold) },
             text = { Text("La release $existingTarget et son APK seront supprimés de GitHub. La release publiée précédente redeviendra la référence.", color = TextGray) },
             confirmButton = {
                 TextButton(
@@ -767,7 +766,7 @@ fun AdminUpdateConfigScreen(
                         isSaving = true
                         statusMessage = "Suppression..."
                         scope.launch {
-                            runCatching {
+                            runCatchingCancellable {
                                 AdminUpdateManager.deleteDraft(githubConfig, existingTarget)
                             }.onSuccess {
                                 hasExistingConfig = false
@@ -905,8 +904,3 @@ private fun Context.adminGithubPrefs(): SharedPreferences {
     return getSharedPreferences(ADMIN_GITHUB_PREFS, Context.MODE_PRIVATE)
 }
 
-private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { result -> if (cont.isActive) cont.resume(result) }
-    addOnFailureListener { error -> if (cont.isActive) cont.resumeWithException(error) }
-    addOnCanceledListener { if (cont.isActive) cont.cancel() }
-}

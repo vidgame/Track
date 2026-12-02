@@ -133,6 +133,10 @@ interface WorkoutDao {
         staleRestoreBackupKeys(restoreBackupKeys()).forEach { removeAccountState(it) }
     }
 
+    /** Archived values that may reference a profile picture file (account preferences). */
+    @Query("SELECT value FROM account_state WHERE value LIKE '%profile_picture_%'")
+    suspend fun valuesReferencingProfilePictures(): List<String>
+
     @Query("SELECT `key` FROM account_state WHERE `key` LIKE 'before_restore:%'")
     suspend fun restoreBackupKeys(): List<String>
 

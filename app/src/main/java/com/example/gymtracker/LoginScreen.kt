@@ -1,4 +1,4 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -228,7 +228,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                     contentScale = ContentScale.Fit
                 )
                 Spacer(modifier = Modifier.height(30.dp))
-                Text("Your lifts , Your goals", color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Tes charges, tes objectifs", color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Ton suivi de salle, clair et motivant", color = TextGray, fontSize = 14.sp)
             }
 

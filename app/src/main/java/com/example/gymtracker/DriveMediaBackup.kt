@@ -1,5 +1,7 @@
 package com.example.gymtracker
 
+import kotlinx.coroutines.tasks.await
+
 import android.accounts.Account
 import android.app.job.JobInfo
 import android.app.job.JobParameters
@@ -168,7 +170,7 @@ internal object DriveMediaBackup {
 
     fun scheduleIfEnabled(context: Context, owner: String) {
         // Scheduling must never make a successfully saved local attachment fail.
-        runCatching {
+        runCatchingCancellable {
             val settings = state(context, owner)
             if (settings.connected && settings.automatic && FirebaseAuth.getInstance().currentUser?.uid == owner) {
                 schedule(context, owner, manual = false)
@@ -223,7 +225,7 @@ internal object DriveMediaBackup {
         checkAccount()
         checkNetwork()
         status(context, owner, "Connexion à Google Drive…", running = true)
-        val authorization = Identity.getAuthorizationClient(context).authorize(request(email)).driveAwait()
+        val authorization = Identity.getAuthorizationClient(context).authorize(request(email)).await()
         if (authorization.hasResolution() || authorization.accessToken.isNullOrBlank()) {
             status(context, owner, "Autorise Google Drive pour récupérer et sauvegarder tes médias.", reconnect = true)
             return@withLock
@@ -324,11 +326,6 @@ internal object DriveMediaBackup {
     }
 }
 
-private suspend fun <T> Task<T>.driveAwait(): T = suspendCancellableCoroutine { continuation ->
-    addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
-    addOnFailureListener { if (continuation.isActive) continuation.resumeWithException(it) }
-    addOnCanceledListener { continuation.cancel() }
-}
 
 internal class DriveHttpError(val status: Int, val retry: Boolean, message: String) : IOException(message)
 private class DriveNetworkRestricted : IOException()

@@ -1,5 +1,7 @@
 package com.example.gymtracker
 
+import kotlinx.coroutines.tasks.await
+
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
@@ -331,7 +333,7 @@ private object InAppUpdateInstaller {
             state = InAppUpdateDownloadState(
                 phase = InAppUpdatePhase.Failed,
                 targetVersion = info.targetVersion,
-                message = "Lien de telechargement manquant."
+                message = "Lien de téléchargement manquant."
             )
             return
         }
@@ -344,7 +346,7 @@ private object InAppUpdateInstaller {
             phase = InAppUpdatePhase.Downloading,
             targetVersion = info.targetVersion,
             progress = 0f,
-            message = "Telechargement de ${info.targetVersion}..."
+            message = "Téléchargement de ${info.targetVersion}…"
         )
 
         scope.launch {
@@ -367,7 +369,7 @@ private object InAppUpdateInstaller {
                         progress = 1f,
                         downloadedBytes = file.length(),
                         totalBytes = file.length(),
-                        message = "Telechargement termine. Installation en attente."
+                        message = "Téléchargement terminé. Installation en attente."
                     )
                     runCatching { openInstaller(appContext, file) }
                         .onFailure { error ->
@@ -383,7 +385,7 @@ private object InAppUpdateInstaller {
                     state = InAppUpdateDownloadState(
                         phase = InAppUpdatePhase.Failed,
                         targetVersion = info.targetVersion,
-                        message = error.localizedMessage ?: "Echec du telechargement."
+                        message = error.localizedMessage ?: "Échec du téléchargement."
                     )
                 }
             }
@@ -415,7 +417,7 @@ private object InAppUpdateInstaller {
     private suspend fun downloadApk(context: Context, info: AppUpdateInfo): File {
         validateUpdateDownloadUrl(info.downloadUrl)
         val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetFile = File(updateDir, "gymtracker_${sanitizeVersionForFileName(info.targetVersion)}.apk")
+        val targetFile = File(updateDir, "track_${sanitizeVersionForFileName(info.targetVersion)}.apk")
         val tempFile = File(updateDir, "${targetFile.name}.part")
 
         val connection = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -430,7 +432,7 @@ private object InAppUpdateInstaller {
         try {
             connection.connect()
             if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("Telechargement GitHub impossible (${connection.responseCode}).")
+                throw IllegalStateException("Téléchargement GitHub impossible (${connection.responseCode}).")
             }
             val totalBytes = connection.contentLengthLong
             validateUpdateDownloadSize(totalBytes)
@@ -443,7 +445,7 @@ private object InAppUpdateInstaller {
                     progress = if (totalBytes > 0) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else null,
                     downloadedBytes = downloadedBytes,
                     totalBytes = totalBytes,
-                    message = "Telechargement de ${info.targetVersion}..."
+                    message = "Téléchargement de ${info.targetVersion}…"
                 )
             }
             connection.inputStream.use { input ->
@@ -474,7 +476,7 @@ private object InAppUpdateInstaller {
 
         if (targetFile.exists()) targetFile.delete()
         if (!tempFile.renameTo(targetFile)) {
-            throw IllegalStateException("Impossible de finaliser le fichier de mise a jour.")
+            throw IllegalStateException("Impossible de finaliser le fichier de mise à jour.")
         }
         return targetFile
     }
@@ -512,7 +514,7 @@ private object InAppUpdateInstaller {
         try {
             context.startActivity(installIntent)
         } catch (error: ActivityNotFoundException) {
-            throw IllegalStateException("Aucun installateur Android n'a ete trouve.", error)
+            throw IllegalStateException("Aucun installateur Android n'a été trouvé.", error)
         }
     }
 
@@ -543,12 +545,6 @@ private fun saveTimerBubblePosition(prefs: SharedPreferences, position: Normaliz
     }
 }
 
-// --- TASK AWAIT (Firebase) ---
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { result -> if (cont.isActive) cont.resume(result) }
-    addOnFailureListener { error -> if (cont.isActive) cont.resumeWithException(error) }
-    addOnCanceledListener { if (cont.isActive) cont.cancel() }
-}
 
 // --- VIEWMODEL ---
 class GymViewModel(
@@ -654,9 +650,32 @@ class GymViewModel(
                 }
                 _sessionReady.value = accountDataReady
                 if (isRealAccount && _isAutoSync.value) syncOnLogin()
+                cleanupLocalFiles()
             } catch (e: Exception) {
                 _syncState.value = "Erreur ouverture des données : ${e.localizedMessage}"
             }
+    }
+
+    /** Removes orphaned profile pictures and expired exports/updates left in the cache. */
+    private fun cleanupLocalFiles() {
+        val context = mediaContext ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val referenced = dataMutex.withLock {
+                    buildSet {
+                        sharedPrefs.getString("local_pfp_path", null)?.let { add(File(it).name) }
+                        dao.valuesReferencingProfilePictures().forEach { value ->
+                            PROFILE_PICTURE_NAME.findAll(value).forEach { add(it.value) }
+                        }
+                    }
+                }
+                cleanupLocalCaches(context.filesDir, context.cacheDir, referenced, System.currentTimeMillis())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("GymTracker", "Nettoyage des fichiers locaux impossible", e)
+            }
+        }
     }
 
     private suspend fun activateAccount(owner: String) {

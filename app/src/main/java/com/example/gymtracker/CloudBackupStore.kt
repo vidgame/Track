@@ -1,5 +1,7 @@
 package com.example.gymtracker
 
+import kotlinx.coroutines.tasks.await
+
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
@@ -20,7 +22,7 @@ internal data class PublishedBackup(val revision: String, val root: CloudRootRev
 internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
     /** Une seule lecture : suffit pour savoir si le cloud a changé depuis la dernière synchronisation. */
     suspend fun readRoot(uid: String): CloudRootRevision {
-        val root = firestore.collection("users").document(uid).get(Source.SERVER).awaitBackup()
+        val root = firestore.collection("users").document(uid).get(Source.SERVER).await()
         return CloudRootRevision(root.getString("active_backup"), root.getLong("last_sync"))
     }
 
@@ -28,9 +30,9 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
 
     suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
         val user = firestore.collection("users").document(uid)
-        val root = user.get(Source.SERVER).awaitBackup()
+        val root = user.get(Source.SERVER).await()
         val active = root.getString("active_backup")
-        suspend fun rows(parent: com.google.firebase.firestore.DocumentReference, collection: String) = parent.collection(collection).get(Source.SERVER).awaitBackup()
+        suspend fun rows(parent: com.google.firebase.firestore.DocumentReference, collection: String) = parent.collection(collection).get(Source.SERVER).await()
             .documents.map { doc -> doc.data.orEmpty().toMutableMap().apply {
                 if (!containsKey("id")) put("id", if (collection == "goals") doc.id else doc.id.toInt())
             } }
@@ -41,7 +43,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         val versioned = if (active != null) {
             val parent = user.collection("backups").document(active)
             val workouts = readSnapshot(parent)
-            val metadata = parent.get(Source.SERVER).awaitBackup()
+            val metadata = parent.get(Source.SERVER).await()
             val snapshot = workouts.withCloudProfile(metadata.data.orEmpty())
             check(snapshot.currentBodyweightKg == null || metadata.getString("fingerprint_v3") != null) { "Sauvegarde cloud du profil incomplète." }
             check(snapshot.matchesStoredFingerprint(metadata.getString("fingerprint_v3") ?: metadata.getString("fingerprint_v2") ?: metadata.getString("fingerprint"))) { "Sauvegarde cloud incomplète." }
@@ -50,7 +52,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         } else null
         // Check stability for versioned reads as well: old clients still update
         // last_sync when writing the historical collections.
-        val latest = user.get(Source.SERVER).awaitBackup()
+        val latest = user.get(Source.SERVER).await()
         if (latest.getString("active_backup") != active || latest.getLong("last_sync") != root.getLong("last_sync")) {
             throw CloudChangedException()
         }
@@ -77,7 +79,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
                 transaction.set(backup, metadata(data, expected, publishedAt))
                 transaction.set(user, rootFields(data, backup.id, publishedAt), SetOptions.merge())
                 PublishedBackup(cloudRevision(backup.id, publishedAt, expected.legacyFingerprint), CloudRootRevision(backup.id, publishedAt))
-            }.awaitBackup()
+            }.await()
             return revision
         }
         val backupId = UUID.randomUUID().toString()
@@ -89,15 +91,15 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         }
         // The preparation is registered first: if it is abandoned, it can be reclaimed
         // instead of staying orphaned forever.
-        user.set(mapOf("pending_backups" to FieldValue.arrayUnion(backupId)), SetOptions.merge()).awaitBackup()
+        user.set(mapOf("pending_backups" to FieldValue.arrayUnion(backupId)), SetOptions.merge()).await()
         val revision = try {
             // The active pointer is only published after every chunk has succeeded.
             writes.chunked(400).forEach { chunk ->
                 val batch = firestore.batch()
                 chunk.forEach { (ref, fields) -> batch.set(ref, fields) }
-                batch.commit().awaitBackup()
+                batch.commit().await()
             }
-            backup.set(metadata(data, expected, System.currentTimeMillis())).awaitBackup()
+            backup.set(metadata(data, expected, System.currentTimeMillis())).await()
             activate(user, data, expected, backupId)
         } catch (e: Exception) {
             // This device created the preparation: nobody else can activate it.
@@ -121,7 +123,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
                 transaction.update(user, "retired_backups", FieldValue.arrayUnion(expected.activeBackupId))
             }
             PublishedBackup(cloudRevision(backupId, publishedAt, expected.legacyFingerprint), CloudRootRevision(backupId, publishedAt))
-        }.awaitBackup()
+        }.await()
 
     private suspend fun retirePreparation(user: com.google.firebase.firestore.DocumentReference, backupId: String) {
         try {
@@ -134,7 +136,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
                             "retired_backups" to FieldValue.arrayUnion(backupId)
                         ))
                     }
-                }.awaitBackup()
+                }.await()
             }
         } catch (_: Exception) {
             // Still listed in pending_backups; it never becomes active.
@@ -167,20 +169,20 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
     suspend fun reclaimRetiredBackups(uid: String) {
         val user = firestore.collection("users").document(uid)
         try {
-            val root = user.get(Source.SERVER).awaitBackup()
+            val root = user.get(Source.SERVER).await()
             val retired = (root.get("retired_backups") as? List<*>)?.filterIsInstance<String>().orEmpty()
             retired.take(3).forEach { id ->
                 if (id == root.getString("active_backup")) return@forEach
                 val backup = user.collection("backups").document(id)
                 for (collection in listOf("exercises", "records", "goals")) {
                     while (true) {
-                        val rows = backup.collection(collection).limit(400).get(Source.SERVER).awaitBackup().documents
+                        val rows = backup.collection(collection).limit(400).get(Source.SERVER).await().documents
                         if (rows.isEmpty()) break
                         firestore.runTransaction { transaction ->
                             val current = transaction.get(user)
                             check(current.getString("active_backup") != id && (current.get("retired_backups") as? List<*>)?.contains(id) == true)
                             rows.forEach { transaction.delete(it.reference) }
-                        }.awaitBackup()
+                        }.await()
                     }
                 }
                 // Deleting a parent never deletes its subcollections in Firestore.
@@ -189,7 +191,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
                     check(current.getString("active_backup") != id && (current.get("retired_backups") as? List<*>)?.contains(id) == true)
                     transaction.delete(backup)
                     transaction.update(user, "retired_backups", FieldValue.arrayRemove(id))
-                }.awaitBackup()
+                }.await()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -200,8 +202,3 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
     }
 }
 
-private suspend fun <T> Task<T>.awaitBackup(): T = suspendCancellableCoroutine { continuation ->
-    addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
-    addOnFailureListener { if (continuation.isActive) continuation.resumeWithException(it) }
-    addOnCanceledListener { continuation.cancel() }
-}
