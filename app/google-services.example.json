@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "votre-projet-firebase",
+    "storage_bucket": "votre-projet-firebase.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+        "android_client_info": {
+          "package_name": "com.example.gymtracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "VOTRE_CLIENT_ID.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.gymtracker",
+            "certificate_hash": "EMPREINTE_SHA1_DE_VOTRE_CLE_DE_SIGNATURE"
+          }
+        },
+        {
+          "client_id": "VOTRE_CLIENT_ID.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "VOTRE_CLE_API_FIREBASE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "VOTRE_CLIENT_ID.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

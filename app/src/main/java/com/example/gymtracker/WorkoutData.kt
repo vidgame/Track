@@ -1,0 +1,166 @@
+package com.example.gymtracker
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+// --- FORMULE DE PROGRESSION (Epley) ---
+fun calculate1RM(weight: Float, reps: Int): Float {
+    if (reps <= 0 || !weight.isFinite() || weight < 0f) return 0f
+    if (reps == 1) return weight
+    return weight * (1 + reps / 30f)
+}
+
+// --- FORMULE PDC (poids du corps + leste) ---
+fun calculateBodyweight1RM(bodyweightKg: Float, addedWeightKg: Float, reps: Int): Float {
+    val total = (bodyweightKg + addedWeightKg).coerceAtLeast(0f)
+    return calculate1RM(total, reps)
+}
+
+fun calculatePerformance(exercise: Exercise, record: Record): Float {
+    return if (exercise.isBodyweight) {
+        val bw = if (record.bodyweightKg > 0f) record.bodyweightKg else 0f
+        calculateBodyweight1RM(bw, record.weight, record.reps)
+    } else {
+        calculate1RM(record.weight, record.reps)
+    }
+}
+
+fun formatWeightDisplay(exercise: Exercise, record: Record): String {
+    if (!exercise.isBodyweight) return "${record.weight}kg"
+    val bw = if (record.bodyweightKg > 0f) record.bodyweightKg else 0f
+    val leste = record.weight
+    return when {
+        bw > 0f && leste > 0f -> "PDC ${bw}kg + ${leste}kg"
+        bw > 0f && leste < 0f -> "PDC ${bw}kg − ${-leste}kg"
+        bw > 0f -> "PDC ${bw}kg"
+        leste > 0f -> "PDC + ${leste}kg"
+        leste < 0f -> "PDC − ${-leste}kg"
+        else -> "PDC"
+    }
+}
+
+@Entity(tableName = "exercises")
+data class Exercise(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val category: String,
+    val isBodyweight: Boolean = false,
+    val bodyweightKg: Float = 0f
+)
+
+@Entity(tableName = "records")
+data class Record(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val exerciseId: Int,
+    val date: Long = System.currentTimeMillis(),
+    val weight: Float,
+    val reps: Int,
+    val bodyweightKg: Float = 0f,
+    val note: String? = null
+) {
+    val oneRepMax: Float get() = calculate1RM(weight, reps)
+}
+
+
+@Dao
+interface WorkoutDao {
+    @Transaction
+    suspend fun analysisSnapshot(): Pair<List<Exercise>, List<Record>> =
+        exerciseSnapshot() to recordSnapshot()
+
+    @Query("SELECT * FROM exercises ORDER BY id")
+    suspend fun exerciseSnapshot(): List<Exercise>
+
+    @Query("SELECT * FROM records ORDER BY id")
+    suspend fun recordSnapshot(): List<Record>
+
+    @Query("SELECT * FROM records WHERE id = :id LIMIT 1")
+    suspend fun getRecordById(id: Int): Record?
+
+    @Query("SELECT value FROM account_state WHERE `key` = :key")
+    suspend fun accountValue(key: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putAccountState(state: AccountState)
+
+    @Query("DELETE FROM account_state WHERE `key` = :key")
+    suspend fun removeAccountState(key: String)
+
+    @Transaction
+    suspend fun replaceWorkoutData(exercises: List<Exercise>, records: List<Record>) {
+        clearRecords()
+        clearExercises()
+        exercises.forEach { insertExercise(it) }
+        records.forEach { insertRecord(it) }
+    }
+
+    @Query("DELETE FROM records WHERE exerciseId = :exerciseId")
+    suspend fun deleteRecordsForExercise(exerciseId: Int)
+
+    @Transaction
+    suspend fun deleteExerciseWithRecords(exercise: Exercise) {
+        deleteRecordsForExercise(exercise.id)
+        deleteExercise(exercise)
+    }
+
+    @Transaction
+    suspend fun switchAccount(target: String, preferences: String): String? {
+        val owner = accountValue("owner") ?: error("Compte local non initialisé")
+        if (owner == target) return null
+        val current = WorkoutSnapshot(exerciseSnapshot(), recordSnapshot()).toJson()
+        putAccountState(AccountState("workouts:$owner", current))
+        putAccountState(AccountState("preferences:$owner", preferences))
+        val targetData = accountValue("workouts:$target")
+        // Preserve guest workouts on the first sign-in, while retaining the guest archive.
+        val adoptGuest = owner == GUEST_ACCOUNT && target != GUEST_ACCOUNT && targetData == null
+        val incoming = targetData?.let(WorkoutSnapshot::fromJson)
+            ?: if (adoptGuest) WorkoutSnapshot.fromJson(current) else WorkoutSnapshot()
+        val incomingPrefs = accountValue("preferences:$target") ?: if (adoptGuest) preferences else "{}"
+        replaceWorkoutData(incoming.exercises, incoming.records)
+        putAccountState(AccountState("owner", target))
+        putAccountState(AccountState("pending_preferences", incomingPrefs))
+        return incomingPrefs
+    }
+
+    @Transaction
+    suspend fun restoreWorkoutData(exercises: List<Exercise>, records: List<Record>, preferences: String) {
+        // Keep a recoverable copy before a user-requested cloud restore.
+        val backupKey = "before_restore:${System.currentTimeMillis()}"
+        putAccountState(AccountState(backupKey, WorkoutSnapshot(exerciseSnapshot(), recordSnapshot()).toJson()))
+        putAccountState(AccountState("${backupKey}:preferences", accountValue("current_preferences") ?: "{}"))
+        replaceWorkoutData(exercises, records)
+        putAccountState(AccountState("pending_preferences", preferences))
+    }
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertExercise(exercise: Exercise): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertRecord(record: Record): Long
+
+    // --- NOUVEAUTÉS POUR MODIFIER/SUPPRIMER ---
+    @Update suspend fun updateRecord(record: Record)
+    @Update suspend fun updateExercise(exercise: Exercise)
+    @Delete suspend fun deleteRecord(record: Record)
+    @Delete suspend fun deleteExercise(exercise: Exercise)
+    // ------------------------------------------
+
+    @Query("SELECT * FROM exercises ORDER BY id DESC")
+    fun getAllExercises(): Flow<List<Exercise>>
+
+    @Query("SELECT * FROM exercises WHERE id = :id LIMIT 1")
+    suspend fun getExerciseById(id: Int): Exercise?
+
+    @Query("SELECT * FROM records WHERE exerciseId = :id ORDER BY date ASC")
+    fun getRecordsForExercise(id: Int): Flow<List<Record>>
+
+    @Query("SELECT * FROM records ORDER BY date ASC")
+    fun getAllRecords(): Flow<List<Record>>
+
+    @Query("DELETE FROM records")
+    suspend fun clearRecords()
+
+    @Query("DELETE FROM exercises")
+    suspend fun clearExercises()
+}
+
+@Database(entities = [Exercise::class, Record::class, AccountState::class], version = 5, exportSchema = false)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun workoutDao(): WorkoutDao
+}

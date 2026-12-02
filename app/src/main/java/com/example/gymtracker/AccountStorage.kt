@@ -1,0 +1,50 @@
+package com.example.gymtracker
+
+import android.content.SharedPreferences
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import org.json.JSONObject
+
+@Entity(tableName = "account_state")
+data class AccountState(@PrimaryKey val key: String, val value: String)
+
+internal const val GUEST_ACCOUNT = "guest"
+
+internal fun isAccountPreference(key: String): Boolean = key.startsWith("fav_") || key in setOf(
+    "goals_data", "bodyweight_kg", "local_pseudo", "local_pfp_path", "local_pfp_uri",
+    "last_backup", "sync_baseline", "sync_fingerprint", "auto_sync"
+)
+
+internal fun captureAccountPreferences(prefs: SharedPreferences): String = JSONObject().apply {
+    prefs.all.filterKeys(::isAccountPreference).forEach { (key, value) -> put(key, value) }
+}.toString()
+
+internal fun JSONObject.withRestoredBodyweight(snapshot: WorkoutSnapshot): JSONObject = apply {
+    snapshot.validate()
+    snapshot.currentBodyweightKg?.let { put("bodyweight_kg", it.toDouble()) }
+}
+
+internal fun applyAccountPreferences(prefs: SharedPreferences, raw: String) {
+    val json = JSONObject(raw)
+    val editor = prefs.edit()
+    prefs.all.keys.filter(::isAccountPreference).forEach(editor::remove)
+    json.keys().forEach { key ->
+        if (!isAccountPreference(key)) return@forEach
+        val value = json.get(key)
+        when {
+            key == "bodyweight_kg" -> {
+                require(value is Number && value.toFloat().isFinite() && value.toFloat() >= 0f) { "Poids du corps invalide." }
+                editor.putFloat(key, value.toFloat())
+            }
+            key == "auto_sync" || key.startsWith("fav_") -> {
+                require(value is Boolean) { "Préférence booléenne invalide : $key" }
+                editor.putBoolean(key, value)
+            }
+            else -> {
+                require(value is String) { "Préférence texte invalide : $key" }
+                editor.putString(key, value)
+            }
+        }
+    }
+    check(editor.commit()) { "Impossible de restaurer les préférences du compte." }
+}

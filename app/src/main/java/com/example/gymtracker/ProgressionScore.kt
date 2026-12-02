@@ -1,0 +1,59 @@
+package com.example.gymtracker
+
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.floor
+
+internal data class ProgressionLevel(val title: String, val minimumPoints: Int)
+internal val PROGRESSION_LEVELS = listOf(
+    ProgressionLevel("Débutant", 0),
+    ProgressionLevel("Régulier", 75),
+    ProgressionLevel("Confirmé", 200),
+    ProgressionLevel("Avancé", 500),
+    ProgressionLevel("Athlète", 1000)
+)
+
+internal data class ExerciseProgression(val exercise: Exercise, val points: Double)
+internal data class ProgressionScore(val points: Int, val exercises: List<ExerciseProgression>) {
+    val levelIndex: Int get() = PROGRESSION_LEVELS.indexOfLast { points >= it.minimumPoints }
+    val level: ProgressionLevel get() = PROGRESSION_LEVELS[levelIndex]
+    val nextLevel: ProgressionLevel? get() = PROGRESSION_LEVELS.getOrNull(levelIndex + 1)
+    val progressLabel: String get() = nextLevel?.let {
+        val percent = String.format(java.util.Locale.FRANCE, "%.1f", progress * 100)
+        "Palier ${level.title} → ${it.title} : ${points - level.minimumPoints} / ${it.minimumPoints - level.minimumPoints} pts · $percent %"
+    } ?: "Tous les niveaux atteints"
+    val progressScale: String get() = nextLevel?.let {
+        "${level.title} · ${level.minimumPoints} pts → ${it.title} · ${it.minimumPoints} pts"
+    } ?: "${level.title} · ${level.minimumPoints} pts"
+    val progress: Float get() {
+        val next = nextLevel ?: return 1f
+        return ((points - level.minimumPoints).toFloat() / (next.minimumPoints - level.minimumPoints)).coerceIn(0f, 1f)
+    }
+}
+
+/** Each exercise contributes its improvement from its first day's best estimated 1RM,
+ * capped at 100 points. The first day establishes a reference, never points. */
+internal fun calculateProgressionScore(
+    exercises: List<Exercise>, records: List<Record>, zone: ZoneId = ZoneId.systemDefault()
+): ProgressionScore {
+    val byExercise = records.groupBy { it.exerciseId }
+    val progressions = exercises.mapNotNull { exercise ->
+        val dailyBests = (byExercise[exercise.id] ?: emptyList()).asSequence()
+            .filter { record ->
+                record.date > 0 && record.reps in 1..12 && record.weight.isFinite() &&
+                    if (exercise.isBodyweight) record.bodyweightKg.isFinite() && record.bodyweightKg > 0f && record.bodyweightKg + record.weight > 0f
+                    else record.weight > 0f
+            }
+            .map { record -> Instant.ofEpochMilli(record.date).atZone(zone).toLocalDate() to calculatePerformance(exercise, record).toDouble() }
+            .filter { (_, value) -> value.isFinite() && value > 0.0 }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, values) -> values.maxOrNull()!! }
+        if (dailyBests.size < 2) return@mapNotNull null
+        val firstDay = dailyBests.keys.minOrNull()!!
+        val baseline = dailyBests.getValue(firstDay)
+        val best = dailyBests.values.maxOrNull()!!
+        val points = ((best / baseline - 1.0) * 100.0).coerceIn(0.0, 100.0)
+        ExerciseProgression(exercise, points)
+    }.sortedWith(compareByDescending<ExerciseProgression> { it.points }.thenBy { it.exercise.name })
+    return ProgressionScore(floor(progressions.sumOf { it.points } + 0.00001).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt(), progressions)
+}

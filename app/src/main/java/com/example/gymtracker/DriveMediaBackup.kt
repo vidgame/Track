@@ -1,0 +1,582 @@
+package com.example.gymtracker
+
+import android.accounts.Account
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.PersistableBundle
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.tasks.Task
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+internal data class DriveMediaState(
+    val connected: Boolean, val automatic: Boolean, val message: String, val running: Boolean,
+    val includeVideos: Boolean, val allowMobileData: Boolean,
+    val pendingRecovery: List<DriveMediaArchive> = emptyList()
+)
+
+internal fun driveMediaEligible(isVideo: Boolean, includeVideos: Boolean) = !isVideo || includeVideos
+internal fun driveNetworkEligible(isMetered: Boolean, isCellular: Boolean, isVpn: Boolean) =
+    !isMetered && !isCellular && !isVpn
+
+internal fun driveMediaFingerprint(item: SetMedia): String =
+    MessageDigest.getInstance("SHA-256").digest(item.json().toString().toByteArray()).joinToString("") { "%02x".format(it) }
+
+internal fun prepareDriveMediaBackup(store: SetMediaStore, owner: String, item: SetMedia, gymPrefs: SharedPreferences): SetMedia {
+    val digest = mediaSha256(store.file(owner, item))
+    check(item.sha256 == null || item.sha256 == digest) { "Média local endommagé : sauvegarde suspendue." }
+    // An imported favorite may not have a local preference yet (for example if
+    // its workout has not been restored). Absence is not an explicit unfavorite.
+    return item.copy(favoriteAtBackup = gymPrefs.getBoolean("fav_${item.record.id}", item.favoriteAtBackup), sha256 = digest)
+}
+
+internal object DriveMediaBackup {
+    private val operationMutex = Mutex()
+    val states = MutableStateFlow<Map<String, DriveMediaState>>(emptyMap())
+    private fun prefs(context: Context) = context.getSharedPreferences("drive_media_backup", Context.MODE_PRIVATE)
+    private fun key(owner: String, field: String) = "$owner:$field"
+    private fun jobId(owner: String) = 1_070_000 + Math.floorMod(owner.hashCode(), 1_000_000)
+    private fun scheduler(context: Context) = context.getSystemService(JobScheduler::class.java)
+
+    fun state(context: Context, owner: String): DriveMediaState {
+        val prefs = prefs(context)
+        return DriveMediaState(prefs.getBoolean(key(owner, "connected"), false),
+            prefs.getBoolean(key(owner, "automatic"), false), prefs.getString(key(owner, "message"), "") ?: "",
+            states.value[owner]?.running == true, prefs.getBoolean(key(owner, "includeVideos"), true),
+            prefs.getBoolean(key(owner, "allowMobileData"), true), recoveryArchives(context, owner, "pendingRecovery"))
+    }
+
+    private fun recoveryArchives(context: Context, owner: String, field: String): List<DriveMediaArchive> = runCatching {
+        val array = org.json.JSONArray(prefs(context).getString(key(owner, field), "[]"))
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            DriveMediaArchive(item.getString("fileId"), item.getString("mediaId"), item.getLong("modifiedAt"), item.getLong("size"))
+        }.filter(::validDriveMediaArchive)
+    }.getOrDefault(emptyList())
+
+    private fun saveRecoveryArchives(context: Context, owner: String, field: String, archives: List<DriveMediaArchive>) {
+        val array = org.json.JSONArray(archives.map { item ->
+            JSONObject().put("fileId", item.fileId).put("mediaId", item.mediaId)
+                .put("modifiedAt", item.modifiedAt).put("size", item.size)
+        })
+        check(prefs(context).edit().putString(key(owner, field), array.toString()).commit())
+    }
+
+    /** Consent is limited to the exact archive versions shown by the detection. */
+    @Synchronized
+    fun approveRecovery(context: Context, owner: String, displayed: List<DriveMediaArchive>) {
+        if (FirebaseAuth.getInstance().currentUser?.uid != owner || owner == GUEST_ACCOUNT) return
+        val pending = recoveryArchives(context, owner, "pendingRecovery")
+        val selected = pending.filter { it in displayed }
+        if (selected.isEmpty()) return
+        saveRecoveryArchives(context, owner, "approvedRecovery",
+            (recoveryArchives(context, owner, "approvedRecovery") + selected).distinct())
+        saveRecoveryArchives(context, owner, "pendingRecovery", pending - selected.toSet())
+        schedule(context, owner, manual = false, recoveryOnly = true)
+    }
+
+    fun request(email: String): AuthorizationRequest = AuthorizationRequest.builder()
+        .setAccount(Account(email, "com.google"))
+        .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.file"))).build()
+
+    fun connect(context: Context, owner: String, automatic: Boolean, manual: Boolean = true) {
+        check(FirebaseAuth.getInstance().currentUser?.uid == owner) { "Le compte Track a changé. Réessaie." }
+        prefs(context).edit().putBoolean(key(owner, "connected"), true)
+            .putBoolean(key(owner, "automatic"), automatic).apply()
+        schedule(context, owner, manual = manual)
+    }
+
+    fun requestRecovery(context: Context, owner: String) {
+        check(owner != GUEST_ACCOUNT && FirebaseAuth.getInstance().currentUser?.uid == owner) { "Le compte Track a changé. Réessaie." }
+        prefs(context).edit().putBoolean(key(owner, "connected"), true).apply()
+        schedule(context, owner, manual = false, recoveryOnly = true, restoreMissing = true)
+    }
+
+    fun disableAutomatic(context: Context, owner: String) {
+        prefs(context).edit().putBoolean(key(owner, "automatic"), false).apply()
+        val pending = scheduler(context).getPendingJob(jobId(owner))
+        if (pending != null && !pending.extras.getBoolean("manual")) scheduler(context).cancel(jobId(owner))
+        status(context, owner, "Sauvegarde automatique désactivée.")
+    }
+
+    fun setIncludeVideos(context: Context, owner: String, enabled: Boolean) =
+        updatePreference(context, owner, "includeVideos", enabled)
+
+    fun setAllowMobileData(context: Context, owner: String, enabled: Boolean) =
+        updatePreference(context, owner, "allowMobileData", enabled)
+
+    private fun updatePreference(context: Context, owner: String, field: String, enabled: Boolean) {
+        prefs(context).edit().putBoolean(key(owner, field), enabled).apply()
+        synchronized(this) { states.value = states.value + (owner to state(context, owner)) }
+        // Replacing a scheduled job also stops an active one and applies the new constraints.
+        val pending = scheduler(context).getPendingJob(jobId(owner))
+        val recovery = scheduler(context).getPendingJob(jobId(owner) + 1_000_000)
+        if (pending != null) schedule(context, owner, manual = pending.extras.getBoolean("manual"))
+        else if (recovery != null) {
+            schedule(context, owner, manual = false, recoveryOnly = true, restoreMissing = recovery.extras.getBoolean("restoreMissing"))
+        }
+        else scheduleIfEnabled(context, owner)
+    }
+
+    fun status(context: Context, owner: String, message: String, running: Boolean = false, reconnect: Boolean = false) {
+        val editor = prefs(context).edit().putString(key(owner, "message"), message)
+        if (reconnect) editor.putBoolean(key(owner, "connected"), false)
+        editor.apply()
+        synchronized(this) { states.value = states.value + (owner to state(context, owner).copy(message = message, running = running)) }
+    }
+
+    fun scheduleIfEnabled(context: Context, owner: String) {
+        // Scheduling must never make a successfully saved local attachment fail.
+        runCatching {
+            val settings = state(context, owner)
+            if (settings.connected && settings.automatic && FirebaseAuth.getInstance().currentUser?.uid == owner) {
+                schedule(context, owner, manual = false)
+            }
+        }.onFailure { runCatching { status(context, owner, "Envoi non planifié. Réessaie avec le bouton Google Drive.") } }
+    }
+
+    fun scheduleRecovery(context: Context, owner: String) {
+        if (FirebaseAuth.getInstance().currentUser?.uid != owner || owner == GUEST_ACCOUNT) return
+        val jobs = scheduler(context)
+        if (jobs.getPendingJob(jobId(owner)) != null || jobs.getPendingJob(jobId(owner) + 1_000_000) != null) return
+        schedule(context, owner, manual = false, recoveryOnly = true)
+    }
+
+    private fun schedule(context: Context, owner: String, manual: Boolean, recoveryOnly: Boolean = false, restoreMissing: Boolean = false) {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user?.uid != owner || user.email.isNullOrBlank()) return
+        val extras = PersistableBundle().apply {
+            putString("owner", owner); putString("email", user.email); putBoolean("manual", manual); putBoolean("recoveryOnly", recoveryOnly)
+            putBoolean("restoreMissing", restoreMissing)
+        }
+        val job = JobInfo.Builder(jobId(owner) + if (recoveryOnly) 1_000_000 else 0, ComponentName(context, DriveMediaBackupJobService::class.java))
+            .setExtras(extras).setRequiredNetworkType(if (state(context, owner).allowMobileData) JobInfo.NETWORK_TYPE_ANY else JobInfo.NETWORK_TYPE_UNMETERED).setPersisted(true)
+            .setBackoffCriteria(60_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL).build()
+        val result = scheduler(context).schedule(job)
+        status(context, owner, if (result == JobScheduler.RESULT_SUCCESS) {
+            if (recoveryOnly) "Vérification des médias sur Google Drive…" else "En attente de synchronisation Google Drive…"
+        } else "Synchronisation non planifiée. Réessaie.")
+    }
+
+    fun cancelOtherAccounts(context: Context, activeOwner: String?) {
+        scheduler(context).allPendingJobs.filter { it.service.className == DriveMediaBackupJobService::class.java.name && it.extras.getString("owner") != activeOwner }
+            .forEach { scheduler(context).cancel(it.id) }
+    }
+
+    suspend fun upload(context: Context, owner: String, email: String, manual: Boolean, recoveryOnly: Boolean = false, restoreMissing: Boolean = false) = operationMutex.withLock {
+        fun checkAccount() {
+            val current = FirebaseAuth.getInstance().currentUser
+            if (current?.uid != owner || current.email?.equals(email, ignoreCase = true) != true) throw CancellationException("Compte déconnecté : synchronisation suspendue.")
+            if (!manual && !recoveryOnly && !state(context, owner).automatic) throw CancellationException("Automatique désactivé")
+        }
+        fun checkNetwork() {
+            if (!state(context, owner).allowMobileData) {
+                val manager = context.getSystemService(ConnectivityManager::class.java)
+                val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
+                // A VPN may hide a cellular connection, so wait until it is disconnected.
+                if (capabilities == null || !driveNetworkEligible(manager.isActiveNetworkMetered,
+                        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+                        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN))) throw DriveNetworkRestricted()
+            }
+        }
+        checkAccount()
+        checkNetwork()
+        status(context, owner, "Connexion à Google Drive…", running = true)
+        val authorization = Identity.getAuthorizationClient(context).authorize(request(email)).driveAwait()
+        if (authorization.hasResolution() || authorization.accessToken.isNullOrBlank()) {
+            status(context, owner, "Autorise Google Drive pour récupérer et sauvegarder tes médias.", reconnect = true)
+            return@withLock
+        }
+        check(authorization.toGoogleSignInAccount()?.email?.equals(email, ignoreCase = true) != false) { "Compte Google Drive différent du compte Track." }
+        checkAccount()
+        prefs(context).edit().putBoolean(key(owner, "connected"), true).apply()
+        val api = DriveMediaApi(authorization.accessToken!!) { checkAccount(); checkNetwork() }
+        val store = SetMediaStore.get(context)
+        val candidates = missingDriveMediaArchives(owner, api.archives(owner), store)
+        checkAccount()
+        val approved = synchronized(this) {
+            // Only the explicit menu action authorizes newly detected archives for this job.
+            // Startup detection and ordinary backups still require the existing prompt.
+            val approved = if (recoveryOnly && restoreMissing) candidates
+                else recoveryArchives(context, owner, "approvedRecovery").filter { it in candidates }
+            if (recoveryOnly && restoreMissing) saveRecoveryArchives(context, owner, "approvedRecovery", approved)
+            saveRecoveryArchives(context, owner, "pendingRecovery", candidates - approved.toSet())
+            approved
+        }
+        status(context, owner, "Vérification des médias Drive…", running = true)
+        val recovery = recoverDriveMedia(context, owner, api, store, ::checkAccount, approved) { count ->
+            status(context, owner, "Récupération des médias Drive · $count récupéré(s)…", running = true)
+        }
+        checkAccount()
+        synchronized(this) {
+            saveRecoveryArchives(context, owner, "approvedRecovery",
+                recoveryArchives(context, owner, "approvedRecovery") - approved.toSet())
+        }
+        val recoveryMessage = when {
+            state(context, owner).pendingRecovery.isNotEmpty() ->
+                "${state(context, owner).pendingRecovery.map { it.mediaId }.distinct().size} média(s) trouvé(s) sur Drive : confirmation requise pour les réimporter."
+            recovery.missing > 0 -> "${recovery.restored} média(s) récupéré(s) · ${recovery.missing} média(s) indisponible(s) ou en conflit."
+            recovery.restored > 0 -> "${recovery.restored} média(s) récupéré(s) depuis Google Drive."
+            else -> "Vérification terminée : aucun média manquant trouvé sur Drive."
+        }
+        if (recoveryOnly) { status(context, owner, recoveryMessage); return@withLock }
+        val settings = prefs(context)
+        val gymPrefs = context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
+        val allItems = store.snapshot(owner)
+        val items = allItems.filter { store.file(owner, it).exists() && driveMediaEligible(it.isVideo, state(context, owner).includeVideos) }
+            .map { item -> prepareDriveMediaBackup(store, owner, item, gymPrefs) }
+        if (items.isEmpty()) {
+            status(context, owner, recoveryMessage + if (allItems.isEmpty()) " Aucun média local à envoyer." else " Aucun média local disponible à envoyer.")
+            return@withLock
+        }
+        val folder = api.folder(owner)
+        var sent = 0
+        items.forEachIndexed { index, item ->
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            if (item.isVideo && !state(context, owner).includeVideos) return@forEachIndexed
+            val fingerprint = driveMediaFingerprint(item)
+            val savedKey = key(owner, "saved:${item.id}")
+            if (!manual && settings.getString(savedKey, null) == fingerprint) return@forEachIndexed
+            status(context, owner, "Vérification des sauvegardes · ${index + 1}/${items.size}", running = true)
+            // Each distinct version gets its own file. Existing Drive copies are never overwritten.
+            val existing = api.findMediaVersion(folder, item.id, fingerprint)
+            if (existing?.optJSONObject("appProperties")?.optString("trackVersion") != fingerprint) {
+                status(context, owner, "Préparation du média · ${index + 1}/${items.size}", running = true)
+                val ownerTag = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
+                val cache = File(context.cacheDir, "drive-media/$ownerTag").apply { check(mkdirs() || isDirectory) }
+                val archive = File(cache, "${item.id}-$fingerprint.zip")
+                val sessionKey = key(owner, "session:${item.id}:$fingerprint")
+                if (!archive.exists()) {
+                    // A server session can only resume against the exact same archive bytes.
+                    settings.edit().remove(sessionKey).commit()
+                    cache.listFiles()?.filter { it.name.startsWith("${item.id}-") }?.forEach { it.delete() }
+                    val partial = File.createTempFile("preparing-", ".zip", cache)
+                    try {
+                        store.export(owner, Uri.fromFile(partial), false, onlyIds = setOf(item.id)) { item }
+                        check(partial.renameTo(archive)) { "Impossible de préparer la sauvegarde Drive." }
+                    } finally { partial.delete() }
+                }
+                val date = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date(item.record.date))
+                val metadata = JSONObject().put("name", "${item.exercise.name.take(60)} - $date - ${item.id.take(8)}.zip")
+                    .put("mimeType", "application/zip")
+                    .put("appProperties", JSONObject().put("trackMedia", item.id).put("trackVersion", fingerprint))
+                if (existing == null) metadata.put("parents", org.json.JSONArray(listOf(folder)))
+                status(context, owner, "Envoi vers Drive · ${index + 1}/${items.size}", running = true)
+                api.upload(archive, metadata, existing?.getString("id"), {
+                    checkAccount()
+                    checkNetwork()
+                    if (item.isVideo && !state(context, owner).includeVideos) throw DrivePreferencesChanged()
+                },
+                    settings.getString(sessionKey, null)) { session -> settings.edit().putString(sessionKey, session).commit() }
+                settings.edit().remove(sessionKey).commit()
+                archive.delete()
+                sent++
+            }
+            // Persist each success so a later attempt sends only pending or changed media.
+            settings.edit().putString(savedKey, fingerprint).commit()
+        }
+        checkAccount()
+        val date = SimpleDateFormat("dd/MM à HH:mm", Locale.FRANCE).format(Date())
+        status(context, owner, if (recovery.restored > 0 || recovery.missing > 0) recoveryMessage
+            else if (sent == 0) "Tous les médias sont déjà sauvegardés." else "Sauvegarde Drive à jour · $date")
+    }
+}
+
+private suspend fun <T> Task<T>.driveAwait(): T = suspendCancellableCoroutine { continuation ->
+    addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
+    addOnFailureListener { if (continuation.isActive) continuation.resumeWithException(it) }
+    addOnCanceledListener { continuation.cancel() }
+}
+
+internal class DriveHttpError(val status: Int, val retry: Boolean, message: String) : IOException(message)
+private class DriveNetworkRestricted : IOException()
+private class DrivePreferencesChanged : IOException()
+
+internal class DriveMediaApi(private val token: String,
+    private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+    private val checkNetwork: () -> Unit
+) : DriveRecoverySource {
+    private fun connection(url: String, method: String): HttpURLConnection {
+        checkNetwork()
+        return openConnection(URL(url)).apply {
+            requestMethod = if (method == "PATCH") "POST" else method
+            if (method == "PATCH") setRequestProperty("X-HTTP-Method-Override", "PATCH")
+            connectTimeout = 30_000
+            readTimeout = 60_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+    }
+
+    private fun verify(connection: HttpURLConnection): Int {
+        val code = connection.responseCode
+        if (code in 200..299 || code == 308) return code
+        val detail = connection.errorStream?.bufferedReader()?.use { it.readText().take(8_000) }.orEmpty()
+        val message = when {
+            code == 401 -> "Renouvellement de l’accès Google Drive : l’envoi sera réessayé."
+            detail.contains("accessNotConfigured") || detail.contains("SERVICE_DISABLED") -> "L’API Google Drive doit être activée pour Track dans le projet Google Cloud."
+            detail.contains("storageQuotaExceeded") -> "Ton Google Drive est plein. Libère de l’espace puis réessaie."
+            code == 403 -> "Google Drive a refusé l’accès. Vérifie l’autorisation et l’espace disponible."
+            code == 400 && connection.requestMethod == "GET" -> "Google Drive a refusé la recherche ou la lecture des sauvegardes (code 400). Réessaie après mise à jour de Track."
+            code == 429 || code >= 500 -> "Google Drive est temporairement indisponible. L’envoi sera réessayé."
+            else -> "L’envoi sur Google Drive a échoué (code $code)."
+        }
+        throw DriveHttpError(code, code == 401 || code == 429 || code >= 500 || detail.contains("rateLimitExceeded"), message)
+    }
+
+    private fun json(url: String, method: String = "GET", body: JSONObject? = null): JSONObject {
+        val connection = connection(url, method)
+        try {
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            verify(connection)
+            return connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        } finally { connection.disconnect() }
+    }
+
+    fun find(query: String): JSONObject? {
+        val encoded = URLEncoder.encode("trashed=false and ($query)", "UTF-8")
+        return json("https://www.googleapis.com/drive/v3/files?q=$encoded&fields=files(id,appProperties)&pageSize=1")
+            .getJSONArray("files").optJSONObject(0)
+    }
+
+    fun findMediaVersion(folder: String, mediaId: String, fingerprint: String): JSONObject? =
+        find("'$folder' in parents and appProperties has { key='trackMedia' and value='$mediaId' } and appProperties has { key='trackVersion' and value='$fingerprint' }")
+
+    private fun listAll(query: String): List<JSONObject> {
+        val rows = mutableListOf<JSONObject>()
+        val seenTokens = mutableSetOf<String>()
+        var token: String? = null
+        do {
+            val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode("trashed=false and ($query)", "UTF-8")}" +
+                "&fields=nextPageToken,incompleteSearch,files(id,appProperties,size,modifiedTime)&pageSize=1000&orderBy=modifiedTime%20desc" +
+                (token?.let { "&pageToken=${URLEncoder.encode(it, "UTF-8")}" } ?: "")
+            val page = json(url)
+            check(!page.optBoolean("incompleteSearch", false)) { "Recherche Drive incomplète. Réessaie." }
+            val files = page.optJSONArray("files") ?: org.json.JSONArray()
+            for (index in 0 until files.length()) rows += files.getJSONObject(index)
+            require(rows.size <= 20_000) { "Trop d'archives Drive à examiner en une fois." }
+            token = page.optString("nextPageToken").takeIf { it.isNotEmpty() }
+            require(token == null || seenTokens.add(token)) { "Pagination Drive incohérente." }
+        } while (token != null)
+        return rows
+    }
+
+    override fun archives(owner: String): List<DriveMediaArchive> {
+        val tag = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
+        val folders = listAll("mimeType='application/vnd.google-apps.folder' and appProperties has { key='trackOwner' and value='$tag' }")
+        val result = mutableListOf<DriveMediaArchive>()
+        folders.forEach { folder ->
+            val id = folder.getString("id")
+            require(id.matches(Regex("[A-Za-z0-9_-]{1,256}")))
+            // List the folder's ZIPs, then validate Track metadata locally. A key-only
+            // appProperties search can be rejected by Drive before any import is offered.
+            listAll("'$id' in parents and mimeType='application/zip'").forEach { item ->
+                val archive = DriveMediaArchive(item.getString("id"), item.optJSONObject("appProperties")?.optString("trackMedia").orEmpty(),
+                    runCatching { java.time.Instant.parse(item.getString("modifiedTime")).toEpochMilli() }.getOrDefault(0L), item.optString("size").toLongOrNull() ?: -1L)
+                if (validDriveMediaArchive(archive)) result += archive
+                require(result.size <= 20_000) { "Trop d'archives Drive à examiner en une fois." }
+            }
+        }
+        return result.distinctBy { it.fileId }
+    }
+
+    override suspend fun download(archive: DriveMediaArchive, destination: File, checkAccount: () -> Unit) {
+        require(validDriveMediaArchive(archive)) { "Archive Drive invalide." }
+        checkAccount()
+        val connection = connection("https://www.googleapis.com/drive/v3/files/${archive.fileId}?alt=media", "GET")
+        try {
+            check(verify(connection) == 200) { "Téléchargement Drive incomplet." }
+            val length = connection.contentLengthLong
+            require(length < 0 || length == archive.size) { "La taille de l'archive Drive a changé." }
+            var total = 0L
+            connection.inputStream.use { input -> destination.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    checkAccount(); checkNetwork()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= archive.size && total <= MAX_DRIVE_MEDIA_ARCHIVE_BYTES) { "Archive Drive trop volumineuse." }
+                    output.write(buffer, 0, count)
+                }
+            } }
+            check(total == archive.size) { "Téléchargement Drive incomplet." }
+        } finally { connection.disconnect() }
+    }
+
+    fun folder(owner: String): String {
+        val tag = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
+        return find("mimeType='application/vnd.google-apps.folder' and appProperties has { key='trackOwner' and value='$tag' }")?.getString("id")
+            ?: json("https://www.googleapis.com/drive/v3/files?fields=id", "POST", JSONObject()
+                .put("name", "Track - Médias").put("mimeType", "application/vnd.google-apps.folder")
+                .put("appProperties", JSONObject().put("trackOwner", tag))).getString("id")
+    }
+
+    suspend fun upload(file: File, metadata: JSONObject, existingId: String?, checkAccount: () -> Unit,
+                       resumeSession: String?, saveSession: (String) -> Unit) {
+        val suffix = existingId?.let { "/$it" }.orEmpty()
+        val location = resumeSession ?: run {
+            val init = connection("https://www.googleapis.com/upload/drive/v3/files$suffix?uploadType=resumable", if (existingId == null) "POST" else "PATCH")
+            try {
+                init.doOutput = true
+                init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                init.setRequestProperty("X-Upload-Content-Type", "application/zip")
+                init.setRequestProperty("X-Upload-Content-Length", file.length().toString())
+                init.outputStream.use { it.write(metadata.toString().toByteArray()) }
+                verify(init)
+                init.getHeaderField("Location") ?: error("Google Drive n’a pas fourni de destination d’envoi.")
+            } finally { init.disconnect() }
+        }
+        val destination = URL(location)
+        check(destination.protocol == "https" && destination.host == "www.googleapis.com") { "Destination Google Drive invalide." }
+        saveSession(location)
+        var resumedOffset = 0L
+        if (resumeSession != null) {
+            val probe = connection(location, "PUT")
+            try {
+                probe.doOutput = true
+                probe.setFixedLengthStreamingMode(0)
+                probe.setRequestProperty("Content-Range", "bytes */${file.length()}")
+                probe.outputStream.use { }
+                if (probe.responseCode == 404 || probe.responseCode == 410) {
+                    probe.disconnect()
+                    return upload(file, metadata, existingId, checkAccount, null, saveSession)
+                }
+                val code = verify(probe)
+                if (code in 200..299) return
+                resumedOffset = probe.getHeaderField("Range")?.substringAfterLast('-')?.toLongOrNull()?.plus(1) ?: 0L
+                require(resumedOffset in 0 until file.length()) { "Position de reprise Google Drive invalide." }
+            } finally { probe.disconnect() }
+        }
+        // Google resumable chunks are multiples of 256 KiB, except the last chunk.
+        RandomAccessFile(file, "r").use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            var offset = resumedOffset
+            while (offset < file.length()) {
+                currentCoroutineContext().ensureActive()
+                checkAccount()
+                val count = minOf(buffer.size.toLong(), file.length() - offset).toInt()
+                input.seek(offset)
+                input.readFully(buffer, 0, count)
+                val chunk = connection(location, "PUT")
+                try {
+                    chunk.doOutput = true
+                    chunk.setFixedLengthStreamingMode(count)
+                    chunk.setRequestProperty("Content-Type", "application/zip")
+                    chunk.setRequestProperty("Content-Range", "bytes $offset-${offset + count - 1}/${file.length()}")
+                    chunk.outputStream.use { it.write(buffer, 0, count) }
+                    val code = verify(chunk)
+                    if (code == 308) {
+                        val accepted = chunk.getHeaderField("Range")?.substringAfterLast('-')?.toLongOrNull()?.plus(1) ?: 0L
+                        check(accepted > offset && accepted <= offset + count) { "Google Drive n’a pas confirmé l’envoi. Réessaie." }
+                        if (accepted == file.length()) throw IOException("Google Drive n’a pas confirmé la fin de l’envoi.")
+                        offset = accepted
+                    } else {
+                        check(offset + count == file.length()) { "Réponse Google Drive incomplète." }
+                        offset += count
+                    }
+                } finally { chunk.disconnect() }
+            }
+        }
+    }
+}
+
+class DriveMediaBackupJobService : JobService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val jobs = mutableMapOf<Int, Job>()
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val owner = params.extras.getString("owner") ?: return false
+        val email = params.extras.getString("email") ?: return false
+        if (FirebaseAuth.getInstance().currentUser?.uid != owner) return false
+        if (!params.extras.getBoolean("manual") && !params.extras.getBoolean("recoveryOnly") && !DriveMediaBackup.state(this, owner).automatic) return false
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val operationJob = currentCoroutineContext()[Job]
+            var retry = false
+            try { DriveMediaBackup.upload(applicationContext, owner, email, params.extras.getBoolean("manual"), params.extras.getBoolean("recoveryOnly"), params.extras.getBoolean("restoreMissing")) }
+            catch (e: CancellationException) {
+                withContext(NonCancellable + Dispatchers.Main) {
+                    if (jobs[params.jobId] === operationJob) runCatching {
+                        DriveMediaBackup.status(applicationContext, owner, "Synchronisation suspendue. Les médias locaux sont conservés.")
+                    }
+                }
+                throw e
+            }
+            catch (e: DriveHttpError) {
+                retry = e.retry
+                DriveMediaBackup.status(applicationContext, owner, e.message ?: "Envoi interrompu.")
+            } catch (e: ApiException) {
+                retry = e.statusCode in listOf(7, 8, 15)
+                DriveMediaBackup.status(applicationContext, owner,
+                    if (retry) "Connexion Google indisponible : une nouvelle tentative est prévue."
+                    else "Autorisation Google Drive indisponible. Réessaie avec le bouton Google Drive.", reconnect = !retry)
+            } catch (_: DriveNetworkRestricted) {
+                retry = true
+                DriveMediaBackup.status(applicationContext, owner, "En attente d’un réseau non facturé, sans données mobiles ni VPN.")
+            } catch (_: DrivePreferencesChanged) {
+                retry = true
+                DriveMediaBackup.status(applicationContext, owner, "Préférences modifiées : la sauvegarde sera reprise.")
+            } catch (_: IOException) {
+                retry = true
+                DriveMediaBackup.status(applicationContext, owner, "Connexion interrompue : l’envoi reprendra automatiquement.")
+            } catch (_: Exception) {
+                DriveMediaBackup.status(applicationContext, owner, "Sauvegarde interrompue. Réessaie avec le bouton Google Drive.")
+            }
+            finally {
+                withContext(NonCancellable + Dispatchers.Main) {
+                    if (jobs[params.jobId] === operationJob) {
+                        jobs.remove(params.jobId)
+                        jobFinished(params, retry)
+                    }
+                }
+            }
+        }
+        jobs[params.jobId] = job
+        job.start()
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        jobs.remove(params.jobId)?.cancel()
+        val owner = params.extras.getString("owner") ?: return false
+        val retry = FirebaseAuth.getInstance().currentUser?.uid == owner &&
+            (params.extras.getBoolean("manual") || params.extras.getBoolean("recoveryOnly") || DriveMediaBackup.state(this, owner).automatic)
+        DriveMediaBackup.status(this, owner, if (retry) "Envoi en pause : reprise dès que possible." else "Sauvegarde suspendue.")
+        return retry
+    }
+
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+}

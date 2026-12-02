@@ -1,0 +1,84 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function trackOwner(userId) {
+      return signedIn() && request.auth.uid == userId
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function chatGptReader(userId) {
+      let grantPath = /databases/$(database)/documents/chatgpt_grants/$(request.auth.uid);
+      let consentPath = /databases/$(database)/documents/users/$(userId)/integrations/chatgpt;
+      return signedIn() && exists(grantPath) && exists(consentPath)
+        && get(grantPath).data.ownerUid == userId
+        && get(grantPath).data.enabled == true
+        && get(consentPath).data.enabled == true
+        && get(grantPath).data.connectionId == get(consentPath).data.connectionId;
+    }
+
+    function hasAdminConfig() {
+      return exists(/databases/$(database)/documents/app_config/admins);
+    }
+
+    function isAdminEmail() {
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email != null
+        && hasAdminConfig()
+        && request.auth.token.email in get(/databases/$(database)/documents/app_config/admins).data.emails;
+    }
+
+    match /users/{userId} {
+      allow read: if trackOwner(userId) || chatGptReader(userId);
+      allow write: if trackOwner(userId);
+
+      match /{allPaths=**} {
+        allow read, write: if trackOwner(userId);
+      }
+
+      match /exercises/{id} { allow read: if chatGptReader(userId); }
+      match /records/{id} { allow read: if chatGptReader(userId); }
+      match /goals/{id} { allow read: if chatGptReader(userId); }
+      match /backups/{backupId} {
+        allow read: if chatGptReader(userId);
+        match /exercises/{id} { allow read: if chatGptReader(userId); }
+        match /records/{id} { allow read: if chatGptReader(userId); }
+        match /goals/{id} { allow read: if chatGptReader(userId); }
+      }
+      match /integrations/chatgpt {
+        allow read: if chatGptReader(userId);
+        match /context/{id} { allow read: if id == 'current' && chatGptReader(userId); }
+      }
+    }
+
+    match /chatgpt_grants/{connectorUid} {
+      // The connector may inspect its own delegation, but can never create or change it.
+      allow get: if signedIn() && (request.auth.uid == connectorUid || trackOwner(resource.data.ownerUid));
+      allow list: if false;
+      allow create: if trackOwner(request.resource.data.ownerUid)
+        && request.resource.data.keys().hasOnly(['ownerUid', 'connectionId', 'enabled', 'createdAt'])
+        && request.resource.data.connectionId is string && request.resource.data.enabled is bool;
+      allow update: if trackOwner(resource.data.ownerUid)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.keys().hasOnly(['ownerUid', 'connectionId', 'enabled', 'createdAt'])
+        && request.resource.data.connectionId is string && request.resource.data.enabled is bool;
+      allow delete: if trackOwner(resource.data.ownerUid);
+    }
+
+    match /app_config/update {
+      allow read: if true;
+      allow write: if isAdminEmail();
+    }
+
+    match /app_config/admins {
+      allow get: if isAdminEmail();
+      allow write: if isAdminEmail();
+    }
+  }
+}

@@ -1,0 +1,45 @@
+*.iml
+.local-backups/
+.local-test-avds/
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Local IDE settings and build caches
+/.idea/
+/.gradle-user-home/
+/gradle-home-fresh/
+/.kotlin/
+**/build/
+/app/release/
+
+# Signing credentials and local secrets
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+!.env.example
+*service-account*.json
+*serviceAccount*.json
+/track-chatgpt-deploy.tar.gz
+/.firebase/
+/firebase-debug.log
+/firestore-debug.log
+/firestore-debug.log.*
+/ui-debug.log
+
+# Configuration Firebase propre à chaque déploiement (voir les fichiers *.example.json)
+app/google-services.json
+track-desktop/electron/firebase-config.json

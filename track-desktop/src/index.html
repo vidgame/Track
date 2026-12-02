@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Track Analytics</title><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="#overview" aria-label="Track, vue d’ensemble"><span class="brand-icon">↗</span>track<span class="brand-dot">.</span></a>
+  <div class="workspace-label">TON ESPACE D’ANALYSE</div>
+  <nav id="nav" aria-label="Navigation principale"></nav>
+  <div class="sidebar-bottom"><div class="local-badge"><i></i> Analyse locale sur ton PC</div><p>Tes données. Une vue plus loin.</p><button id="source-button" class="source-button"><span class="avatar">T</span><span id="source-label">Aucune source connectée</span><span>⌁</span></button></div>
+</aside>
+<main>
+  <header class="topbar"><div><span class="breadcrumb">MON ENTRAÎNEMENT</span><span class="crumb-slash">/</span><span id="page-crumb">Vue d’ensemble</span></div><div class="header-actions"><span id="source-status" class="source-status">Hors ligne</span><button id="refresh" class="icon-button" title="Actualiser le cloud" aria-label="Actualiser le cloud">↻</button><button id="export-button" class="button subtle">↓ Exporter</button><button id="import-button" class="button primary">+ Importer Track</button></div></header>
+  <div class="page-shell">
+    <div id="notice" class="notice" hidden role="status"></div>
+    <section class="page-heading"><div><div class="eyebrow" id="eyebrow">UNE VUE PLUS LOIN</div><h1 id="page-title">Vue d’ensemble<span>.</span></h1><p id="page-description">Comprendre le travail accompli. Voir la progression se dessiner.</p></div><div class="heading-mark" aria-hidden="true">↗</div></section>
+    <div class="filterbar" id="filterbar"><div class="segmented" id="periods" aria-label="Période d’analyse"><button data-days="28">4 semaines</button><button data-days="84" class="selected">12 semaines</button><button data-days="180">6 mois</button><button data-days="all">Tout</button></div><div class="filter-right"><label class="sr-only" for="category">Groupe musculaire</label><select id="category"><option value="">Tous les groupes</option></select><label class="date-label">Du <input id="from" type="date" aria-label="Début de période"></label><label class="date-label">au <input id="to" type="date" aria-label="Fin de période"></label></div></div>
+    <div id="content"></div>
+    <footer><span>TRACK ANALYTICS <b>·</b> L’entraînement en perspective</span><span id="footer-meta"></span></footer>
+  </div>
+</main>
+<dialog id="source-dialog"><div class="dialog-head"><span class="eyebrow">TES DONNÉES, SUR PC</span><button class="icon-button close-dialog" aria-label="Fermer">×</button></div><h2>Connecte ton historique<span>.</span></h2><p>Lis ta sauvegarde Track avec ton compte Google, ou ouvre un export enregistré depuis ton téléphone.</p><div id="account-box"></div><button id="google-login" class="button primary full">Continuer avec Google</button><button id="cancel-login" class="button subtle full" hidden>Annuler la connexion en cours</button><div class="divider">OU DEPUIS UN FICHIER</div><button id="dialog-import" class="button full">↑ Ouvrir un fichier Track (.json / .txt)</button><p class="small">Sur le téléphone : Profil → Exporter les données, puis transfère le fichier sur ton PC. Un export « Analyser avec ChatGPT » fonctionne aussi.</p><div class="info-box">La connexion cloud lit la dernière sauvegarde synchronisée du téléphone. Les pas, calories, favoris et le poids actuel sont disponibles via l’export local uniquement. Aucune modification n’est envoyée à Track.</div><button id="demo" class="text-button">Explorer avec des données de démonstration →</button><button id="forget" class="text-button danger">Effacer la copie locale des données</button></dialog>
+<dialog id="export-dialog"><div class="dialog-head"><span class="eyebrow">EMPORTER TON ANALYSE</span><button class="icon-button close-dialog" aria-label="Fermer">×</button></div><h2>À garder. À comparer.</h2><p>Les exports respectent la période et le groupe sélectionnés.</p><div class="export-options"><button data-export="pdf">↓ <strong>Rapport PDF</strong><span>La page actuelle, prête à partager</span></button><button data-export="csv">↓ <strong>Séries en CSV</strong><span>Données filtrées, pour Excel ou un tableur</span></button><button data-export="md">↓ <strong>Synthèse en Markdown</strong><span>Indicateurs, observations et méthodes</span></button><button data-export="json">↓ <strong>Données Track en JSON</strong><span>Historique complet de la source active</span></button></div></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="app.mjs"></script>
+</body></html>
