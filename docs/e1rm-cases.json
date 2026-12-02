@@ -1,0 +1,13 @@
+{
+  "description": "Cas de référence du 1RM estimé (Epley, 1 à 12 répétitions). Lus par les tests Android (EstimatedOneRepMaxTest.kt) et PC (track-desktop/tests/analysis.test.mjs).",
+  "cases": [
+    { "name": "série unique : la charge elle-même", "isBodyweight": false, "weight": 100, "reps": 1, "bodyweightKg": 0, "expected": 100 },
+    { "name": "Epley à 10 répétitions", "isBodyweight": false, "weight": 100, "reps": 10, "bodyweightKg": 0, "expected": 133.3333 },
+    { "name": "limite haute : 12 répétitions", "isBodyweight": false, "weight": 100, "reps": 12, "bodyweightKg": 0, "expected": 140 },
+    { "name": "au-delà de 12 répétitions : non estimé", "isBodyweight": false, "weight": 100, "reps": 13, "bodyweightKg": 0, "expected": null },
+    { "name": "série longue légère : non estimée", "isBodyweight": false, "weight": 20, "reps": 30, "bodyweightKg": 0, "expected": null },
+    { "name": "poids du corps + lest", "isBodyweight": true, "weight": 10, "reps": 5, "bodyweightKg": 80, "expected": 105 },
+    { "name": "poids du corps sans masse enregistrée : non estimé", "isBodyweight": true, "weight": 20, "reps": 5, "bodyweightKg": 0, "expected": null },
+    { "name": "assistance supérieure au poids du corps : charge nulle", "isBodyweight": true, "weight": -90, "reps": 3, "bodyweightKg": 80, "expected": 0 }
+  ]
+}

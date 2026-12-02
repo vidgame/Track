@@ -85,6 +85,8 @@ async function readCloud(auth){
   }
   const latest=doc(await get(base,true));
   if(latest.active_backup!==root.active_backup||latest.last_sync!==root.last_sync)throw Error('La sauvegarde a changé pendant la lecture. Actualise à nouveau.');
-  return {data:{...data,exportedAt:root.last_sync?new Date(root.last_sync).toISOString():null,timezone:'Europe/Brussels'},alternative,lastSync:root.last_sync||null,active:active||null};
+  return {data:{...data,exportedAt:root.last_sync?new Date(root.last_sync).toISOString():null,...(validZone(root.timezone)?{timezone:root.timezone}:{})},alternative,lastSync:root.last_sync||null,active:active||null};
 }
+// Fuseau publié par l'app Android ; sinon le lecteur utilise celui du PC.
+function validZone(zone){if(typeof zone!=='string'||!zone||zone.length>64)return false;try{new Intl.DateTimeFormat('en',{timeZone:zone});return true;}catch{return false;}}
 module.exports={login,cancelLogin,refresh,readCloud};

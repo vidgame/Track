@@ -39,12 +39,10 @@ internal fun calculateProgressionScore(
     val byExercise = records.groupBy { it.exerciseId }
     val progressions = exercises.mapNotNull { exercise ->
         val dailyBests = (byExercise[exercise.id] ?: emptyList()).asSequence()
-            .filter { record ->
-                record.date > 0 && record.reps in 1..12 && record.weight.isFinite() &&
-                    if (exercise.isBodyweight) record.bodyweightKg.isFinite() && record.bodyweightKg > 0f && record.bodyweightKg + record.weight > 0f
-                    else record.weight > 0f
+            .filter { record -> record.date > 0 }
+            .mapNotNull { record ->
+                estimatedOneRepMax(exercise, record)?.let { Instant.ofEpochMilli(record.date).atZone(zone).toLocalDate() to it }
             }
-            .map { record -> Instant.ofEpochMilli(record.date).atZone(zone).toLocalDate() to calculatePerformance(exercise, record).toDouble() }
             .filter { (_, value) -> value.isFinite() && value > 0.0 }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, values) -> values.maxOrNull()!! }
@@ -56,4 +54,18 @@ internal fun calculateProgressionScore(
         ExerciseProgression(exercise, points)
     }.sortedWith(compareByDescending<ExerciseProgression> { it.points }.thenBy { it.exercise.name })
     return ProgressionScore(floor(progressions.sumOf { it.points } + 0.00001).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt(), progressions)
+}
+
+/**
+ * 1RM estimé commun à Android et au PC (voir docs/estimation-1rm.md) : Epley sur 1 à 12
+ * répétitions ; au poids du corps, il faut le poids enregistré dans la série.
+ * Null quand la série ne permet pas d'estimation.
+ */
+internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
+    if (record.reps !in 1..12 || !record.weight.isFinite()) return null
+    val load = if (exercise.isBodyweight) {
+        if (!record.bodyweightKg.isFinite() || record.bodyweightKg <= 0f) return null
+        maxOf(0.0, record.bodyweightKg.toDouble() + record.weight)
+    } else record.weight.toDouble()
+    return if (record.reps == 1) load else load * (1 + record.reps / 30.0)
 }
