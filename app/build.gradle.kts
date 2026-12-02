@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,7 +12,7 @@ plugins {
 
 // Adresse du site public (accueil, confidentialité, conditions). Non versionnée :
 // à définir dans local.properties ou ~/.gradle/gradle.properties (TRACK_WEBSITE_URL=https://…/).
-val localProperties = java.util.Properties().apply {
+val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 val trackWebsiteUrl = (providers.gradleProperty("TRACK_WEBSITE_URL").orNull

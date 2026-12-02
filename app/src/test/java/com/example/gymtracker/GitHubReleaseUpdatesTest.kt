@@ -1,6 +1,5 @@
 package com.example.gymtracker
 
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -12,7 +11,6 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.io.File
-import java.net.InetSocketAddress
 
 class GitHubReleaseUpdatesTest {
     private fun releaseJson(
@@ -98,21 +96,20 @@ class GitHubReleaseUpdatesTest {
 
     // --- Client HTTP contre un faux serveur GitHub ---
 
-    private lateinit var server: HttpServer
+    private lateinit var server: TinyHttpServer
     private val requests = mutableListOf<String>()
     private val releases = mutableListOf<JSONObject>()
     private var nextId = 1
 
-    private val base get() = "http://127.0.0.1:${server.address.port}"
+    private val base get() = "http://127.0.0.1:${server.port}"
 
     @Before fun startServer() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
-            val path = exchange.requestURI.path
-            val method = exchange.requestHeaders.getFirst("X-HTTP-Method-Override") ?: exchange.requestMethod
-            val body = exchange.requestBody.readBytes()
-            requests += "$method ${exchange.requestURI} auth=${exchange.requestHeaders.getFirst("Authorization") ?: "-"}"
-            val (code, response) = when {
+        server = TinyHttpServer { exchange ->
+            val path = exchange.uri.path
+            val method = exchange.header("X-HTTP-Method-Override") ?: exchange.method
+            val body = exchange.body
+            requests += "$method ${exchange.uri} auth=${exchange.header("Authorization") ?: "-"}"
+            when {
                 method == "GET" && path == "/repos/o/r/releases/latest" ->
                     releases.lastOrNull { !it.getBoolean("draft") }?.let { 200 to it.toString() } ?: (404 to """{"message":"Not Found"}""")
                 method == "GET" && path == "/repos/o/r/releases" -> 200 to JSONArray(releases.reversed()).toString()
@@ -133,7 +130,7 @@ class GitHubReleaseUpdatesTest {
                 }
                 method == "POST" && path.startsWith("/upload/repos/o/r/releases/") -> {
                     val id = path.split('/')[6].toInt()
-                    val name = exchange.requestURI.query.substringAfter("name=")
+                    val name = exchange.uri.query.substringAfter("name=")
                     val release = releases.first { it.getInt("id") == id }
                     val asset = JSONObject().put("id", 500 + body.size).put("name", name)
                         .put("browser_download_url", "https://github.com/o/r/releases/download/${release.getString("tag_name")}/$name")
@@ -142,14 +139,10 @@ class GitHubReleaseUpdatesTest {
                 }
                 else -> 404 to """{"message":"Not Found"}"""
             }
-            val bytes = response.toByteArray()
-            exchange.sendResponseHeaders(code, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
         }
-        server.start()
     }
 
-    @After fun stopServer() = server.stop(0)
+    @After fun stopServer() = server.close()
 
     private fun client(token: String = "") = GitHubReleasesClient("o/r", token, base, "$base/upload")
 
