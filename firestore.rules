@@ -11,74 +11,156 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
-    function chatGptReader(userId) {
-      let grantPath = /databases/$(database)/documents/chatgpt_grants/$(request.auth.uid);
-      let consentPath = /databases/$(database)/documents/users/$(userId)/integrations/chatgpt;
-      return signedIn() && exists(grantPath) && exists(consentPath)
-        && get(grantPath).data.ownerUid == userId
-        && get(grantPath).data.enabled == true
-        && get(consentPath).data.enabled == true
-        && get(grantPath).data.connectionId == get(consentPath).data.connectionId;
-    }
-
-    function hasAdminConfig() {
-      return exists(/databases/$(database)/documents/app_config/admins);
-    }
-
-    function isAdminEmail() {
+    // Rôle administrateur : custom claim `admin` (attribué par l'Admin SDK, voir
+    // security-tests/README.md). La liste d'e-mails reste lue pour la transition,
+    // mais elle n'est plus modifiable depuis un client.
+    function isAdmin() {
       return signedIn()
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
-        && request.auth.token.email_verified == true
-        && request.auth.token.email != null
-        && hasAdminConfig()
-        && request.auth.token.email in get(/databases/$(database)/documents/app_config/admins).data.emails;
+        && (request.auth.token.get('admin', false) == true || isListedAdminEmail());
     }
+
+    function isListedAdminEmail() {
+      return request.auth.token.email_verified == true
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/app_config/admins)
+        && request.auth.token.email in get(/databases/$(database)/documents/app_config/admins).data.get('emails', []);
+    }
+
+    // --- Validation des données de sauvegarde -------------------------------------
+
+    function optString(data, key, max) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= max);
+    }
+
+    function optNumber(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+
+    function optInt(data, key) {
+      return !(key in data) || data[key] == null || data[key] is int;
+    }
+
+    function optBool(data, key) {
+      return !(key in data) || data[key] == null || data[key] is bool;
+    }
+
+    function validExercise(data) {
+      return data.keys().size() <= 12
+        && data.get('id', 0) is int
+        && data.get('name', '') is string && data.get('name', '').size() <= 200
+        && data.get('category', '') is string && data.get('category', '').size() <= 100
+        && optBool(data, 'isBodyweight') && optNumber(data, 'bodyweightKg');
+    }
+
+    function validRecord(data) {
+      return data.keys().size() <= 12
+        && data.get('id', 0) is int && data.get('exerciseId', 0) is int
+        && data.get('date', 0) is int
+        && optNumber(data, 'weight') && optInt(data, 'reps') && optNumber(data, 'bodyweightKg')
+        && optString(data, 'note', 5000);
+    }
+
+    function validGoal(data) {
+      return data.keys().size() <= 12
+        && optString(data, 'id', 200) && optString(data, 'name', 200)
+        && optNumber(data, 'targetWeight') && optNumber(data, 'target') && optInt(data, 'targetReps')
+        && optBool(data, 'isCompleted') && optInt(data, 'linkedExerciseId')
+        && optBool(data, 'autoValidate') && optBool(data, 'exactMatch');
+    }
+
+    function validRow(collection, data) {
+      return (collection == 'exercises' && validExercise(data))
+        || (collection == 'records' && validRecord(data))
+        || (collection == 'goals' && validGoal(data));
+    }
+
+    function validBackupMetadata(data) {
+      return data.keys().hasOnly(['fingerprint', 'fingerprint_v2', 'fingerprint_v3', 'created_at',
+          'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg'])
+        && optString(data, 'fingerprint', 100) && optString(data, 'fingerprint_v2', 100)
+        && optString(data, 'fingerprint_v3', 100) && optString(data, 'legacy_fingerprint', 100)
+        && optString(data, 'legacy_fingerprint_v2', 100)
+        && optInt(data, 'created_at') && optNumber(data, 'currentBodyweightKg');
+    }
+
+    // Le document racine peut contenir des champs écrits par d'anciennes versions :
+    // on valide le type des champs connus et on borne le nombre de champs.
+    function validUserRoot(data) {
+      return data.keys().size() <= 20
+        && optString(data, 'active_backup', 64) && optInt(data, 'last_sync')
+        && optBool(data, 'has_data') && optString(data, 'timezone', 64)
+        && optString(data, 'email', 320)
+        && (!('counts' in data) || data.counts is map)
+        && (!('retired_backups' in data) || (data.retired_backups is list && data.retired_backups.size() <= 200))
+        && (!('pending_backups' in data) || (data.pending_backups is list && data.pending_backups.size() <= 200));
+    }
+
+    // --- Données utilisateur : accès réservé au propriétaire ----------------------
 
     match /users/{userId} {
-      allow read: if trackOwner(userId) || chatGptReader(userId);
-      allow write: if trackOwner(userId);
+      allow read, delete: if trackOwner(userId);
+      allow create, update: if trackOwner(userId) && validUserRoot(request.resource.data);
 
-      match /{allPaths=**} {
-        allow read, write: if trackOwner(userId);
-      }
-
-      match /exercises/{id} { allow read: if chatGptReader(userId); }
-      match /records/{id} { allow read: if chatGptReader(userId); }
-      match /goals/{id} { allow read: if chatGptReader(userId); }
+      // Sauvegardes versionnées.
       match /backups/{backupId} {
-        allow read: if chatGptReader(userId);
-        match /exercises/{id} { allow read: if chatGptReader(userId); }
-        match /records/{id} { allow read: if chatGptReader(userId); }
-        match /goals/{id} { allow read: if chatGptReader(userId); }
+        allow read, delete: if trackOwner(userId);
+        allow create, update: if trackOwner(userId) && backupId.size() <= 64
+          && validBackupMetadata(request.resource.data);
+
+        match /{collection}/{rowId} {
+          allow read, delete: if trackOwner(userId);
+          allow create, update: if trackOwner(userId) && rowId.size() <= 200
+            && validRow(collection, request.resource.data);
+        }
       }
-      match /integrations/chatgpt {
-        allow read: if chatGptReader(userId);
-        match /context/{id} { allow read: if id == 'current' && chatGptReader(userId); }
+
+      // Collections historiques, encore écrites par les anciennes versions.
+      match /{collection}/{rowId} {
+        allow read, delete: if trackOwner(userId);
+        allow create, update: if trackOwner(userId)
+          && collection in ['exercises', 'records', 'goals'] && rowId.size() <= 200
+          && validRow(collection, request.resource.data);
+      }
+
+      // Intégration ChatGPT retirée : le propriétaire peut encore lire et supprimer
+      // ses anciens documents, mais plus aucun tiers n'y a accès.
+      match /integrations/{document=**} {
+        allow read, delete: if trackOwner(userId);
       }
     }
 
+    // Ancienne délégation ChatGPT : fermée. Le propriétaire peut supprimer son grant.
     match /chatgpt_grants/{connectorUid} {
-      // The connector may inspect its own delegation, but can never create or change it.
-      allow get: if signedIn() && (request.auth.uid == connectorUid || trackOwner(resource.data.ownerUid));
-      allow list: if false;
-      allow create: if trackOwner(request.resource.data.ownerUid)
-        && request.resource.data.keys().hasOnly(['ownerUid', 'connectionId', 'enabled', 'createdAt'])
-        && request.resource.data.connectionId is string && request.resource.data.enabled is bool;
-      allow update: if trackOwner(resource.data.ownerUid)
-        && request.resource.data.ownerUid == resource.data.ownerUid
-        && request.resource.data.keys().hasOnly(['ownerUid', 'connectionId', 'enabled', 'createdAt'])
-        && request.resource.data.connectionId is string && request.resource.data.enabled is bool;
-      allow delete: if trackOwner(resource.data.ownerUid);
+      allow get, delete: if signedIn() && resource != null && trackOwner(resource.data.ownerUid);
     }
 
+    // Configuration lue par les versions qui ne passent pas encore par les releases GitHub.
     match /app_config/update {
       allow read: if true;
-      allow write: if isAdminEmail();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['recommendedReminderDays', 'downloadUrl', 'title', 'message',
+            'whatsNew', 'updatedAt', 'updatedByEmail', 'currentVersion', 'targetVersion', 'targetVersionCode',
+            'updateType', 'sha256'])
+        && request.resource.data.get('updateType', 'soft') in ['soft', 'mandatory']
+        && request.resource.data.get('targetVersion', 'v1') is string
+        && request.resource.data.get('targetVersion', 'v1').matches('^v?[0-9]+([.][0-9]+){0,2}$')
+        && request.resource.data.get('downloadUrl', '') is string
+        && (request.resource.data.get('downloadUrl', '') == ''
+            || request.resource.data.get('downloadUrl', '').matches('^https://.+'))
+        && optString(request.resource.data, 'title', 200)
+        && optString(request.resource.data, 'message', 2000)
+        && optString(request.resource.data, 'whatsNew', 10000)
+        && (request.resource.data.get('updateType', 'soft') != 'mandatory'
+            || request.resource.data.get('downloadUrl', '') != '');
     }
 
+    // La liste des administrateurs ne se modifie plus depuis un client
+    // (console Firebase ou Admin SDK uniquement).
     match /app_config/admins {
-      allow get: if isAdminEmail();
-      allow write: if isAdminEmail();
+      allow get: if isAdmin();
+      allow write: if false;
     }
   }
 }

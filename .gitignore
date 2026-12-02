@@ -35,11 +35,12 @@ keystore.properties
 *serviceAccount*.json
 /track-chatgpt-deploy.tar.gz
 /.firebase/
-/firebase-debug.log
-/firestore-debug.log
-/firestore-debug.log.*
-/ui-debug.log
+firebase-debug.log
+firestore-debug.log
+firestore-debug.log.*
+ui-debug.log
 
 # Configuration Firebase propre à chaque déploiement (voir les fichiers *.example.json)
 app/google-services.json
 track-desktop/electron/firebase-config.json
+node_modules/

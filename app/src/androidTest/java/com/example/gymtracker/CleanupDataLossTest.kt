@@ -29,7 +29,7 @@ class CleanupDataLossTest {
             .setProjectId("demo-track-cloud").setApplicationId("1:123456789:android:cleanuptest")
             .setApiKey("test-only-api-key").build(), "cleanup-test-${UUID.randomUUID()}")
         val firestore = FirebaseFirestore.getInstance(app)
-        firestore.useEmulator("10.0.2.2", 8093)
+        firestore.useEmulator("10.0.2.2", 8088)
         firestore.firestoreSettings = FirebaseFirestoreSettings.Builder().setPersistenceEnabled(false).build()
         try {
             block(firestore, CloudBackupStore(firestore), "test-${UUID.randomUUID()}")
