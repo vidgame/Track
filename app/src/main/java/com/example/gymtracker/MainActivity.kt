@@ -1572,7 +1572,7 @@ fun ProfileDialog(
                 icon = { Icon(Icons.Rounded.CloudDownload, null, tint = NeonOrange) },
                 title = { Text("Récupérer du cloud ?", color = TextWhite) },
                 text = { Text(
-                    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris seront réinitialisés.\n\nUne copie locale des données remplacées sera conservée par l’application.",
+                    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris des séries inchangées sont conservés.\n\nUne copie locale des données remplacées sera conservée par l’application.",
                     color = TextGray
                 ) },
                 containerColor = CardBg,

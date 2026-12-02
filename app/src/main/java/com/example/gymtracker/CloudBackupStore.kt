@@ -5,15 +5,28 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal class CloudChangedException : IllegalStateException("La sauvegarde cloud a changé. Relance la synchronisation.")
 
+internal data class PublishedBackup(val revision: String, val root: CloudRootRevision)
+
 internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
-    suspend fun read(uid: String): CloudBackup {
+    /** Une seule lecture : suffit pour savoir si le cloud a changé depuis la dernière synchronisation. */
+    suspend fun readRoot(uid: String): CloudRootRevision {
+        val root = firestore.collection("users").document(uid).get(Source.SERVER).awaitBackup()
+        return CloudRootRevision(root.getString("active_backup"), root.getLong("last_sync"))
+    }
+
+    suspend fun read(uid: String): CloudBackup = readWithRoot(uid).second
+
+    suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
         val user = firestore.collection("users").document(uid)
         val root = user.get(Source.SERVER).awaitBackup()
         val active = root.getString("active_backup")
@@ -41,10 +54,11 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         if (latest.getString("active_backup") != active || latest.getLong("last_sync") != root.getLong("last_sync")) {
             throw CloudChangedException()
         }
-        return selectCloudBackup(versioned, legacy, active, root.getLong("last_sync"), savedLegacyFingerprint)
+        return CloudRootRevision(active, root.getLong("last_sync")) to
+            selectCloudBackup(versioned, legacy, active, root.getLong("last_sync"), savedLegacyFingerprint)
     }
 
-    suspend fun publish(uid: String, email: String?, data: WorkoutSnapshot, expected: CloudBackup): String {
+    suspend fun publish(uid: String, data: WorkoutSnapshot, expected: CloudBackup): PublishedBackup {
         data.validate()
         val user = firestore.collection("users").document(uid)
         val changes = cloudRowChanges(expected.snapshot, data)
@@ -61,8 +75,8 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
                 // Rows, deletions, profile, hashes and revision become visible together.
                 // Replace metadata so removing a profile also removes its old v3 hash.
                 transaction.set(backup, metadata(data, expected, publishedAt))
-                transaction.set(user, rootFields(data, email, backup.id, publishedAt), SetOptions.merge())
-                cloudRevision(backup.id, publishedAt, expected.legacyFingerprint)
+                transaction.set(user, rootFields(data, backup.id, publishedAt), SetOptions.merge())
+                PublishedBackup(cloudRevision(backup.id, publishedAt, expected.legacyFingerprint), CloudRootRevision(backup.id, publishedAt))
             }.awaitBackup()
             return revision
         }
@@ -73,26 +87,58 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
             data.records.forEach { add(backup.collection("records").document(it.id.toString()) to it.cloudFields()) }
             data.goals.forEach { add(backup.collection("goals").document(it.id) to it.cloudFields()) }
         }
-        // The active pointer is only published after every chunk has succeeded.
-        writes.chunked(400).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { (ref, fields) -> batch.set(ref, fields) }
-            batch.commit().awaitBackup()
+        // The preparation is registered first: if it is abandoned, it can be reclaimed
+        // instead of staying orphaned forever.
+        user.set(mapOf("pending_backups" to FieldValue.arrayUnion(backupId)), SetOptions.merge()).awaitBackup()
+        val revision = try {
+            // The active pointer is only published after every chunk has succeeded.
+            writes.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { (ref, fields) -> batch.set(ref, fields) }
+                batch.commit().awaitBackup()
+            }
+            backup.set(metadata(data, expected, System.currentTimeMillis())).awaitBackup()
+            activate(user, data, expected, backupId)
+        } catch (e: Exception) {
+            // This device created the preparation: nobody else can activate it.
+            withContext(NonCancellable) { retirePreparation(user, backupId) }
+            throw e
         }
-        backup.set(metadata(data, expected, System.currentTimeMillis())).awaitBackup()
-        val revision = firestore.runTransaction { transaction ->
+        return revision
+    }
+
+    private suspend fun activate(
+        user: com.google.firebase.firestore.DocumentReference, data: WorkoutSnapshot, expected: CloudBackup, backupId: String
+    ): PublishedBackup = firestore.runTransaction { transaction ->
             val current = transaction.get(user)
             checkRevision(current, expected)
             val publishedAt = maxOf(System.currentTimeMillis(), (current.getLong("last_sync") ?: 0L) + 1L)
-            transaction.set(user, rootFields(data, email, backupId, publishedAt), SetOptions.merge())
+            transaction.set(user, rootFields(data, backupId, publishedAt), SetOptions.merge())
+            transaction.update(user, "pending_backups", FieldValue.arrayRemove(backupId))
             // Only retire the known superseded snapshot. Historical archives and
             // divergent legacy backups are preserved; never sweep arbitrary IDs.
             if (!expected.requiresLegacyReview && expected.activeBackupId != null) {
                 transaction.update(user, "retired_backups", FieldValue.arrayUnion(expected.activeBackupId))
             }
-            cloudRevision(backupId, publishedAt, expected.legacyFingerprint)
+            PublishedBackup(cloudRevision(backupId, publishedAt, expected.legacyFingerprint), CloudRootRevision(backupId, publishedAt))
         }.awaitBackup()
-        return revision
+
+    private suspend fun retirePreparation(user: com.google.firebase.firestore.DocumentReference, backupId: String) {
+        try {
+            withTimeoutOrNull(10_000L) {
+                firestore.runTransaction { transaction ->
+                    val current = transaction.get(user)
+                    if (current.getString("active_backup") != backupId) {
+                        transaction.update(user, mapOf(
+                            "pending_backups" to FieldValue.arrayRemove(backupId),
+                            "retired_backups" to FieldValue.arrayUnion(backupId)
+                        ))
+                    }
+                }.awaitBackup()
+            }
+        } catch (_: Exception) {
+            // Still listed in pending_backups; it never becomes active.
+        }
     }
 
     private fun checkRevision(current: com.google.firebase.firestore.DocumentSnapshot, expected: CloudBackup) {
@@ -109,8 +155,11 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         "legacy_fingerprint_v2" to expected.legacyFingerprintV2
     ) + data.profileBackupFields()
 
-    private fun rootFields(data: WorkoutSnapshot, email: String?, backupId: String, publishedAt: Long) = mapOf(
-        "active_backup" to backupId, "email" to (email ?: "Utilisateur"),
+    // The e-mail is not needed in Firestore (it stays in Firebase Auth): remove old copies.
+    // The time zone lets the PC companion assign sets to the right day.
+    private fun rootFields(data: WorkoutSnapshot, backupId: String, publishedAt: Long) = mapOf(
+        "active_backup" to backupId, "email" to FieldValue.delete(),
+        "timezone" to java.time.ZoneId.systemDefault().id,
         "last_sync" to publishedAt, "has_data" to !data.isEmpty,
         "counts" to mapOf("exercises" to data.exercises.size, "records" to data.records.size, "goals" to data.goals.size)
     )

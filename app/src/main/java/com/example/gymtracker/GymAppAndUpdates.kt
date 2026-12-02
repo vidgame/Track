@@ -1,4 +1,7 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
+
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -574,6 +577,8 @@ class GymViewModel(
 
     private val _goals = mutableStateOf<List<Goal>>(emptyList())
     val goals: State<List<Goal>> = _goals
+    /** The stored goals could not be parsed: block uploads and goal edits until a restore. */
+    private var goalsUnreadable = false
 
     private val _favorites = mutableStateMapOf<Int, Boolean>()
     val favorites: Map<Int, Boolean> get() = _favorites
@@ -707,7 +712,9 @@ class GymViewModel(
             maybeQueueInstalledWhatsNew(currentVersion, info)
             val needsUpdate = compareAppVersionLabels(currentVersion, info.targetVersion) < 0
             _updateGateState.value = when {
-                needsUpdate && isMandatory -> AppUpdateGateState.Mandatory(info)
+                // Never lock users out with a release that cannot be installed.
+                needsUpdate && isMandatory && isUsableUpdateUrl(info.downloadUrl) -> AppUpdateGateState.Mandatory(info)
+                needsUpdate && isMandatory -> AppUpdateGateState.Recommended(info)
                 needsUpdate && shouldShowRecommendedUpdate(info.targetVersion, info.recommendedReminderDays) -> AppUpdateGateState.Recommended(info)
                 else -> AppUpdateGateState.None
             }
@@ -844,6 +851,22 @@ class GymViewModel(
 
     private val firestore: FirebaseFirestore by lazy { Firebase.firestore }
     private val cloudBackups by lazy { CloudBackupStore(firestore) }
+    private val cloudCache by lazy { mediaContext?.let { CloudReadCache(java.io.File(it.noBackupFilesDir, "cloud-cache")) } }
+
+    /**
+     * Lit la sauvegarde cloud. Si le document racine n'a pas bougé depuis la dernière
+     * synchronisation, la copie locale de la sauvegarde évite de relire toutes les lignes.
+     */
+    private suspend fun readCloud(uid: String): CloudBackup {
+        val cache = cloudCache
+        if (cache != null) {
+            val root = cloudBackups.readRoot(uid)
+            cache.read(uid, root)?.let { return it }
+        }
+        val (root, backup) = cloudBackups.readWithRoot(uid)
+        cache?.write(uid, root, backup)
+        return backup
+    }
 
     private var autoSyncJob: Job? = null
 
@@ -915,7 +938,7 @@ class GymViewModel(
                 if (accountOwner != uid || !isRealAccount) return@sync
                 _syncState.value = "Synchronisation..."
                 try {
-                    val remote = withTimeout(15_000L) { cloudBackups.read(uid) }
+                    val remote = withTimeout(15_000L) { readCloud(uid) }
                     val local = dataMutex.withLock {
                         if (accountOwner != uid || !isRealAccount) return@sync
                         getLocalSnapshot()
@@ -927,7 +950,23 @@ class GymViewModel(
                         SyncDecision.UP_TO_DATE -> rememberCloudSync(remote.revision, fingerprint)
                         SyncDecision.DOWNLOAD -> restoreFromCloudInternal(remote, uid, fingerprint)
                         SyncDecision.UPLOAD -> {
-                            val revision = withTimeout(60_000L) { cloudBackups.publish(uid, userEmail, local, remote) }
+                            if (goalsUnreadable) {
+                                // Never publish a snapshot without the goals that could not be read.
+                                _syncState.value = "Objectifs illisibles : récupère la sauvegarde cloud"
+                                return@sync
+                            }
+                            val published = try {
+                                withTimeout(60_000L) { cloudBackups.publish(uid, local, remote) }
+                            } catch (e: Exception) {
+                                cloudCache?.clear(uid)
+                                throw e
+                            }
+                            cloudCache?.write(uid, published.root, CloudBackup(
+                                snapshot = local, revision = published.revision,
+                                legacyFingerprint = remote.legacyFingerprint, requiresLegacyReview = false,
+                                legacyFingerprintV2 = remote.legacyFingerprintV2, activeBackupId = published.root.activeBackupId
+                            ))
+                            val revision = published.revision
                             if (accountOwner == uid && isRealAccount) rememberCloudSync(revision, fingerprint)
                             // Reclamation must never turn a confirmed upload into a timeout.
                             viewModelScope.launch {
@@ -979,7 +1018,7 @@ class GymViewModel(
                         if (accountOwner != uid || !isRealAccount) return@launch
                         getLocalSnapshot().fingerprint()
                     }
-                    restoreFromCloudInternal(withTimeout(15_000L) { cloudBackups.read(uid) }, uid, localFingerprint)
+                    restoreFromCloudInternal(withTimeout(15_000L) { readCloud(uid) }, uid, localFingerprint)
                 } catch (_: TimeoutCancellationException) { _syncState.value = "Connexion lente : données locales conservées" }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { _syncState.value = "Erreur Récup : ${e.localizedMessage}" }
@@ -1008,8 +1047,12 @@ class GymViewModel(
                 .put("goals_data", goalsJson(remote.snapshot.goals))
                 .put("sync_baseline", remote.revision)
                 .put("sync_fingerprint", remote.snapshot.fingerprint())
-            // Favorites reference record IDs; do not transfer them to unrelated records.
+            // Favorites reference record IDs: keep only those whose set is still the same
+            // (same ID, exercise and date), never transfer them to an unrelated set.
+            val keptFavorites = preservedFavoriteIds(dao.recordSnapshot(), remote.snapshot.records,
+                _favorites.filterValues { it }.keys)
             preferences.keys().asSequence().filter { it.startsWith("fav_") }.toList().forEach(preferences::remove)
+            keptFavorites.forEach { preferences.put("fav_$it", true) }
             accountDataReady = false
             dao.putAccountState(AccountState("current_preferences", captureAccountPreferences(sharedPrefs)))
             dao.restoreWorkoutData(remote.snapshot.exercises, remote.snapshot.records, preferences.toString())
@@ -1056,7 +1099,7 @@ class GymViewModel(
         val records = dao.getRecordsForExercise(exercise.id).first()
         dao.deleteExerciseWithRecords(exercise)
         records.forEach { removeFavorite(it.id) }
-        saveGoals(_goals.value.map { if (it.linkedExerciseId == exercise.id) it.copy(linkedExerciseId = null, autoValidate = false) else it })
+        if (!goalsUnreadable) saveGoalsLocked(_goals.value.map { if (it.linkedExerciseId == exercise.id) it.copy(linkedExerciseId = null, autoValidate = false) else it })
     }
     fun addRecord(record: Record): Job {
         var savedRecord: Record? = null
@@ -1113,8 +1156,17 @@ class GymViewModel(
     }
     fun getRecords(exoId: Int) = dao.getRecordsForExercise(exoId)
 
+    private fun goalWrite(operation: String, block: suspend () -> Unit): Job = localWrite(operation) {
+        check(!goalsUnreadable) { "Objectifs illisibles : récupère la sauvegarde cloud avant de les modifier." }
+        block()
+    }
+
     fun addGoal(name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         if (name.isBlank() || !target.isFinite() || target < 0f || targetReps <= 0) return
+        goalWrite("l'ajout de cet objectif") { addGoalLocked(name, target, targetReps, linkedExoId, autoValidate, exactMatch) }
+    }
+
+    private suspend fun addGoalLocked(name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         val newGoal = Goal(
             UUID.randomUUID().toString(),
             name,
@@ -1124,21 +1176,22 @@ class GymViewModel(
             autoValidate = autoValidate,
             exactMatch = exactMatch
         )
-        val currentList = _goals.value.toMutableList(); currentList.add(newGoal); saveGoals(currentList)
+        val currentList = _goals.value.toMutableList(); currentList.add(newGoal)
         if (linkedExoId != null && autoValidate) {
-            val owner = accountOwner
-            viewModelScope.launch {
-                val exo = dao.getExerciseById(linkedExoId) ?: return@launch
-                val records = dao.getRecordsForExercise(linkedExoId).first()
-                if (accountOwner == owner && _goals.value.firstOrNull { it.id == newGoal.id } == newGoal &&
-                    records.any { recordMatchesGoal(newGoal, exo, it) }) {
-                    setGoalCompletion(newGoal.id, true)
-                }
+            // Under dataMutex: the history read and the save see the same account.
+            val exo = dao.getExerciseById(linkedExoId)
+            if (exo != null && dao.getRecordsForExercise(linkedExoId).first().any { recordMatchesGoal(newGoal, exo, it) }) {
+                currentList[currentList.lastIndex] = newGoal.copy(isCompleted = true)
             }
         }
+        saveGoalsLocked(currentList)
     }
     fun updateGoal(goalId: String, name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         if (name.isBlank() || !target.isFinite() || target < 0f || targetReps <= 0) return
+        goalWrite("la modification de cet objectif") { updateGoalLocked(goalId, name, target, targetReps, linkedExoId, autoValidate, exactMatch) }
+    }
+
+    private suspend fun updateGoalLocked(goalId: String, name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         val currentList = _goals.value.toMutableList()
         val index = currentList.indexOfFirst { it.id == goalId }
         if (index == -1) return
@@ -1153,45 +1206,43 @@ class GymViewModel(
             exactMatch = exactMatch
         )
 
-        currentList[index] = updatedGoal
-        saveGoals(currentList)
-
-        if (updatedGoal.autoValidate && updatedGoal.linkedExerciseId != null) {
-            val owner = accountOwner
-            viewModelScope.launch {
-                val exo = dao.getExerciseById(updatedGoal.linkedExerciseId) ?: return@launch
-                val records = dao.getRecordsForExercise(updatedGoal.linkedExerciseId).first()
-                // History reads suspend: a newer edit or a manual completion must win.
-                if (accountOwner != owner || _goals.value.firstOrNull { it.id == updatedGoal.id } != updatedGoal) return@launch
-                setGoalCompletion(updatedGoal.id, records.any { recordMatchesGoal(updatedGoal, exo, it) })
-            }
-        }
+        currentList[index] = if (updatedGoal.autoValidate && updatedGoal.linkedExerciseId != null) {
+            val exo = dao.getExerciseById(updatedGoal.linkedExerciseId)
+            if (exo == null) updatedGoal else updatedGoal.copy(isCompleted =
+                dao.getRecordsForExercise(updatedGoal.linkedExerciseId).first().any { recordMatchesGoal(updatedGoal, exo, it) })
+        } else updatedGoal
+        saveGoalsLocked(currentList)
     }
-    fun deleteGoal(goal: Goal) { val currentList = _goals.value.toMutableList(); currentList.remove(goal); saveGoals(currentList) }
-    fun toggleGoalCompletion(goal: Goal) { setGoalCompletion(goal.id, !goal.isCompleted) }
+    fun deleteGoal(goal: Goal) = goalWrite("la suppression de cet objectif") {
+        saveGoalsLocked(_goals.value.filterNot { it.id == goal.id })
+    }
+    fun toggleGoalCompletion(goal: Goal) = goalWrite("la mise à jour de cet objectif") {
+        setGoalCompletionLocked(goal.id, !goal.isCompleted)
+    }
     private suspend fun checkGoalsForAutoValidation(record: Record) {
             val exo = dao.getExerciseById(record.exerciseId) ?: return
             _goals.value.filter { !it.isCompleted && it.autoValidate && it.linkedExerciseId == record.exerciseId }.forEach { goal ->
                 if (recordMatchesGoal(goal, exo, record)) {
-                    setGoalCompletion(goal.id, true)
+                    setGoalCompletionLocked(goal.id, true)
                 }
             }
     }
 
-    private fun setGoalCompletion(goalId: String, completed: Boolean) {
-        if (!accountDataReady) return
+    // Caller holds dataMutex (localWrite); maybeAutoSync runs after the lock is released.
+    private fun setGoalCompletionLocked(goalId: String, completed: Boolean) {
+        if (goalsUnreadable) return
         val currentList = _goals.value.toMutableList()
         val index = currentList.indexOfFirst { it.id == goalId }
         if (index != -1 && currentList[index].isCompleted != completed) {
             currentList[index] = currentList[index].copy(isCompleted = completed)
-            saveGoals(currentList)
+            saveGoalsLocked(currentList)
         }
     }
 
-    private fun saveGoals(list: List<Goal>) {
-        sharedPrefs.edit { putString("goals_data", goalsJson(list)) }
+    private fun saveGoalsLocked(list: List<Goal>) {
+        check(!goalsUnreadable) { "Objectifs illisibles." }
+        check(sharedPrefs.edit().putString("goals_data", goalsJson(list)).commit()) { "Écriture des objectifs impossible." }
         _goals.value = list
-        maybeAutoSync()
     }
 
     private fun goalsJson(list: List<Goal>): String {
@@ -1212,6 +1263,7 @@ class GymViewModel(
         return jsonArray.toString()
     }
     private fun loadGoals() {
+        goalsUnreadable = false
         val jsonStr = sharedPrefs.getString("goals_data", null) ?: return
         try {
             val jsonArray = JSONArray(jsonStr)
@@ -1232,7 +1284,13 @@ class GymViewModel(
                 )
             }
             _goals.value = list
-        } catch (e: Exception) { e.printStackTrace() }
+        } catch (e: Exception) {
+            // An empty list here would be uploaded as "no goals" and delete them in the cloud.
+            android.util.Log.e("GymTracker", "Objectifs illisibles", e)
+            goalsUnreadable = true
+            sharedPrefs.edit { putString("goals_data_unreadable_copy", jsonStr) }
+            _syncState.value = "Objectifs illisibles : récupère la sauvegarde cloud"
+        }
     }
     private fun calculateCategoryProgress(exercises: List<Exercise>, records: List<Record>): Map<String, Int?> {
         val progressMap = mutableMapOf<String, Int?>()
@@ -1370,18 +1428,18 @@ private fun DraggableTimerBubble(
                 Text(stateText, color = TextGray, fontSize = 11.sp)
                 Spacer(modifier = Modifier.width(6.dp))
                 if (timerRemaining == 0 && timerTotal > 0) {
-                    IconButton(onClick = { TimerManager.setTimer(context, timerTotal); TimerManager.resumeTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Refresh, null, tint = NeonGreen, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { TimerManager.setTimer(context, timerTotal); TimerManager.resumeTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Refresh, "Relancer le minuteur", tint = NeonGreen, modifier = Modifier.size(14.dp))
                     }
-                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Close, null, tint = TextGray, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, "Fermer le minuteur", tint = TextGray, modifier = Modifier.size(14.dp))
                     }
                 } else {
-                    IconButton(onClick = { if (isTimerRunning) TimerManager.pauseTimer(context) else TimerManager.resumeTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(if (isTimerRunning) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = NeonOrange, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { if (isTimerRunning) TimerManager.pauseTimer(context) else TimerManager.resumeTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(if (isTimerRunning) Icons.Default.Pause else Icons.Default.PlayArrow, if (isTimerRunning) "Mettre le minuteur en pause" else "Reprendre le minuteur", tint = NeonOrange, modifier = Modifier.size(14.dp))
                     }
-                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Stop, null, tint = TextGray, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Stop, "Arrêter le minuteur", tint = TextGray, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -1553,12 +1611,15 @@ private fun formatUpdateBytes(bytes: Long): String {
 fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScreenRequests: StateFlow<Int>) {
     val ready by vm.sessionReady
     val checkingUpdate by vm.isCheckingUpdate
-    if (!startupChecksComplete(ready, checkingUpdate, vm.isCheckingLoginSync)) {
+    // Local data is shown as soon as the session is open. The update check and the cloud
+    // sync continue in the background; only startup prompts wait for them.
+    val startupChecksDone = startupChecksComplete(ready, checkingUpdate, vm.isCheckingLoginSync)
+    if (!ready) {
         DriveMediaBackupBinding(null, showRecoveryPrompt = false)
         Box(Modifier.fillMaxSize().background(DarkBg), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = NeonBlue)
-                Text(if (checkingUpdate && ready && !vm.isCheckingLoginSync) "Vérification des mises à jour…" else vm.syncState.value,
+                Text(vm.syncState.value,
                     color = TextGray, modifier = Modifier.padding(24.dp))
                 if (vm.syncState.value.startsWith("Erreur")) {
                     TextButton(onClick = { vm.initializeSession() }) { Text("Réessayer") }
@@ -1671,6 +1732,14 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                     2 -> TimerScreen()
                 }
 
+                if (vm.isCheckingLoginSync) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)
+                            .semantics { contentDescription = "Synchronisation en cours" },
+                        color = NeonBlue, trackColor = DarkBg
+                    )
+                }
+
                 DraggableTimerBubble(
                     currentScreen = currentScreen,
                     timerRemaining = timerRemaining,
@@ -1713,7 +1782,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
             if (rewind.summary != null || rewind.error) add(StartupPrompt.Rewind)
             if (drivePending.isNotEmpty() && drivePending != handledDrive) add(StartupPrompt.DriveRecovery)
         }
-        val prompt = nextStartupPrompt(activePrompt, pendingPrompts, whatsNewChecked && rewind.ready)
+        val prompt = nextStartupPrompt(activePrompt, pendingPrompts, whatsNewChecked && rewind.ready && startupChecksDone)
         SideEffect { activePrompt = prompt }
         val canShowStartupPrompt = vm.syncConflict.value == null && vm.localWriteFailure.value == null
         DriveMediaBackupBinding(if (vm.isRealAccount) owner else null,
