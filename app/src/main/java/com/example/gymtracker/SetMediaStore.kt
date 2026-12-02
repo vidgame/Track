@@ -222,6 +222,8 @@ internal class SetMediaStore(private val context: Context,
             }
             context.contentResolver.openOutputStream(destination, "wt")?.use { output ->
                 ZipOutputStream(output.buffered()).use { zip ->
+                    // Photos and videos are already compressed: deflating them only costs CPU.
+                    zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
                     zip.putNextEntry(ZipEntry("track-media.json"))
                     // Additive extension: old Track readers still understand format 1.
                     val manifest = JSONObject().put("format", 1).put("integrityVersion", 1).put("media", JSONArray(items.map { it.json() }))

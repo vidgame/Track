@@ -927,6 +927,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.DEBUG) {
+            // Debug builds log disk access on the main thread (reads during composition, commits…).
+            android.os.StrictMode.setThreadPolicy(
+                android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().penaltyLog().build()
+            )
+        }
         // Match the launch theme: present content without a preview/reveal animation.
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)

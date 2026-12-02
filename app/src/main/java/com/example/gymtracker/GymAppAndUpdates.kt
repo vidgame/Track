@@ -169,6 +169,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -557,8 +558,10 @@ class GymViewModel(
     private val checkUpdatesOnStart: Boolean = true,
     private val mediaContext: Context? = null
 ) : ViewModel() {
-    val allExercises = dao.getAllExercises()
-    val allRecords = dao.getAllRecords()
+    // One Room query per table, shared by every screen and derived state: a write no
+    // longer re-runs a full "SELECT * FROM records" for each collector.
+    val allExercises = dao.getAllExercises().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+    val allRecords = dao.getAllRecords().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     internal val progressionScore = combine(allExercises, allRecords) { exercises, records ->
         calculateProgressionScore(exercises, records)
@@ -1773,7 +1776,11 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         val rewind = rememberMonthlyRewindLaunch(vm)
         val owner = vm.mediaAccountOwner
         val driveStates by DriveMediaBackup.states.collectAsState()
-        val drivePending = if (vm.isRealAccount) (driveStates[owner] ?: DriveMediaBackup.state(context, owner)).pendingRecovery else emptyList()
+        // Reading the stored state parses JSON preferences: never during composition.
+        val storedDriveState by produceState<DriveMediaState?>(null, owner) {
+            value = withContext(Dispatchers.IO) { DriveMediaBackup.state(context, owner) }
+        }
+        val drivePending = if (vm.isRealAccount) (driveStates[owner] ?: storedDriveState)?.pendingRecovery.orEmpty() else emptyList()
         var handledDrive by remember(owner) { mutableStateOf<List<DriveMediaArchive>>(emptyList()) }
         var activePrompt by rememberSaveable(owner) { mutableStateOf<StartupPrompt?>(null) }
         val pendingPrompts = buildSet {

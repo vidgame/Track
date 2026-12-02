@@ -49,8 +49,22 @@ internal fun driveNetworkEligible(isMetered: Boolean, isCellular: Boolean, isVpn
 internal fun driveMediaFingerprint(item: SetMedia): String =
     MessageDigest.getInstance("SHA-256").digest(item.json().toString().toByteArray()).joinToString("") { "%02x".format(it) }
 
-internal fun prepareDriveMediaBackup(store: SetMediaStore, owner: String, item: SetMedia, gymPrefs: SharedPreferences): SetMedia {
-    val digest = mediaSha256(store.file(owner, item))
+/**
+ * SHA-256 of a media file, re-read only when its size or modification date changes.
+ * Without a cache, every automatic pass re-read every media file (up to gigabytes).
+ */
+internal fun cachedMediaSha256(file: File, cacheKey: String, cache: SharedPreferences?): String {
+    val signature = "${file.length()}:${file.lastModified()}"
+    cache?.getString(cacheKey, null)?.let { saved ->
+        if (saved.substringBeforeLast(':') == signature) return saved.substringAfterLast(':')
+    }
+    return mediaSha256(file).also { digest -> cache?.edit()?.putString(cacheKey, "$signature:$digest")?.apply() }
+}
+
+internal fun prepareDriveMediaBackup(
+    store: SetMediaStore, owner: String, item: SetMedia, gymPrefs: SharedPreferences, hashCache: SharedPreferences? = null
+): SetMedia {
+    val digest = cachedMediaSha256(store.file(owner, item), "hash:$owner:${item.id}", hashCache)
     check(item.sha256 == null || item.sha256 == digest) { "Média local endommagé : sauvegarde suspendue." }
     // An imported favorite may not have a local preference yet (for example if
     // its workout has not been restored). Absence is not an explicit unfavorite.
@@ -251,7 +265,7 @@ internal object DriveMediaBackup {
         val gymPrefs = context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
         val allItems = store.snapshot(owner)
         val items = allItems.filter { store.file(owner, it).exists() && driveMediaEligible(it.isVideo, state(context, owner).includeVideos) }
-            .map { item -> prepareDriveMediaBackup(store, owner, item, gymPrefs) }
+            .map { item -> prepareDriveMediaBackup(store, owner, item, gymPrefs, settings) }
         if (items.isEmpty()) {
             status(context, owner, recoveryMessage + if (allItems.isEmpty()) " Aucun média local à envoyer." else " Aucun média local disponible à envoyer.")
             return@withLock
@@ -483,7 +497,8 @@ internal class DriveMediaApi(private val token: String,
         }
         // Google resumable chunks are multiples of 256 KiB, except the last chunk.
         RandomAccessFile(file, "r").use { input ->
-            val buffer = ByteArray(1024 * 1024)
+            // 8 MiB (a multiple of 256 KiB): 64 requests for a 512 MB video instead of 512.
+            val buffer = ByteArray(8 * 1024 * 1024)
             var offset = resumedOffset
             while (offset < file.length()) {
                 currentCoroutineContext().ensureActive()
