@@ -201,6 +201,17 @@ internal object DriveMediaBackup {
         } else "Synchronisation non planifiée. Réessaie.")
     }
 
+    /** Account deletion: stop its jobs and forget its Drive settings on this device. */
+    fun forgetAccount(context: Context, owner: String) {
+        scheduler(context).allPendingJobs.filter { it.service.className == DriveMediaBackupJobService::class.java.name && it.extras.getString("owner") == owner }
+            .forEach { scheduler(context).cancel(it.id) }
+        val prefs = prefs(context)
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("$owner:") || it.startsWith("hash:$owner:") }.forEach(editor::remove)
+        editor.apply()
+        synchronized(this) { states.value = states.value - owner }
+    }
+
     fun cancelOtherAccounts(context: Context, activeOwner: String?) {
         scheduler(context).allPendingJobs.filter { it.service.className == DriveMediaBackupJobService::class.java.name && it.extras.getString("owner") != activeOwner }
             .forEach { scheduler(context).cancel(it.id) }

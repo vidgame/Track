@@ -150,3 +150,15 @@ test('la délégation ChatGPT retirée ne donne plus aucun accès', async () => 
   assert.equal(await remove('chatgpt_grants/connector', bob), 403);
   assert.equal(await remove('chatgpt_grants/connector', alice), 200);
 });
+
+test("le propriétaire peut supprimer toutes ses données (suppression de compte)", async () => {
+  assert.equal(await write('users/carol', OWNER, root()), 200);
+  assert.equal(await write('users/carol/backups/b1', OWNER, doc({ fingerprint: str('x') })), 200);
+  assert.equal(await write('users/carol/backups/b1/records/1', OWNER, record(1)), 200);
+  assert.equal(await write('users/carol/records/1', OWNER, record(1)), 200);
+  const carol = token('carol', { email: 'carol@example.invalid' });
+  for (const path of ['users/carol/backups/b1/records/1', 'users/carol/backups/b1', 'users/carol/records/1', 'users/carol']) {
+    assert.equal(await remove(path, bob), 403);
+    assert.equal(await remove(path, carol), 200);
+  }
+});

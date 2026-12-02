@@ -166,6 +166,32 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         "counts" to mapOf("exercises" to data.exercises.size, "records" to data.records.size, "goals" to data.goals.size)
     )
 
+    /**
+     * Deletes every document of the account: Firestore never deletes subcollections with
+     * their parent, so each known subcollection is emptied first, in batches.
+     */
+    suspend fun deleteAccountData(uid: String) {
+        val user = firestore.collection("users").document(uid)
+        suspend fun empty(collection: com.google.firebase.firestore.CollectionReference) {
+            while (true) {
+                val rows = collection.limit(400).get(Source.SERVER).await().documents
+                if (rows.isEmpty()) return
+                val batch = firestore.batch()
+                rows.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+        }
+        val backups = user.collection("backups").get(Source.SERVER).await().documents
+        for (backup in backups) {
+            for (collection in listOf("exercises", "records", "goals")) empty(backup.reference.collection(collection))
+            backup.reference.delete().await()
+        }
+        for (collection in listOf("exercises", "records", "goals")) empty(user.collection(collection))
+        user.collection("integrations").document("chatgpt").collection("context").document("current").delete().await()
+        user.collection("integrations").document("chatgpt").delete().await()
+        user.delete().await()
+    }
+
     suspend fun reclaimRetiredBackups(uid: String) {
         val user = firestore.collection("users").document(uid)
         try {

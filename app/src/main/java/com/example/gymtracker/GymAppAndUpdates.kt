@@ -871,6 +871,51 @@ class GymViewModel(
         }
     }
 
+    /**
+     * Deletes the account: all its Firestore documents, its local data (archives, restore
+     * copies, media, Drive settings, cloud cache), then the Firebase Auth account.
+     * Files already sent to Google Drive stay in the user's Drive (stated in the dialog).
+     */
+    fun deleteAccount(onFinished: (Result<Unit>) -> Unit) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (!isRealAccount || uid == null || uid != accountOwner) {
+            onFinished(Result.failure(IllegalStateException("Connecte-toi au compte à supprimer.")))
+            return
+        }
+        autoSyncJob?.cancel()
+        _sessionReady.value = false
+        viewModelScope.launch {
+            val result = runCatchingCancellable {
+                syncMutex.withLock {
+                    // withTimeout lèverait une CancellationException, relancée par runCatchingCancellable.
+                    withTimeoutOrNull(120_000L) { cloudBackups.deleteAccountData(uid) }
+                        ?: throw java.net.SocketTimeoutException("Suppression trop longue")
+                    dataMutex.withLock {
+                        activateAccount(GUEST_ACCOUNT)
+                        dao.removeAccountArchives(listOf("workouts:$uid", "preferences:$uid"))
+                        sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
+                        _isLoggedIn.value = false
+                        _syncState.value = "Désactivée"
+                    }
+                }
+                cloudCache?.clear(uid)
+                mediaContext?.let { context ->
+                    SetMediaStore.get(context).deleteOwner(uid)
+                    DriveMediaBackup.forgetAccount(context, uid)
+                }
+                try {
+                    FirebaseAuth.getInstance().currentUser?.takeIf { it.uid == uid }?.delete()?.await()
+                } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+                    FirebaseAuth.getInstance().signOut()
+                    throw IllegalStateException("Tes données ont été supprimées. Pour supprimer aussi le compte de connexion, reconnecte-toi puis recommence.", e)
+                }
+                FirebaseAuth.getInstance().signOut()
+            }
+            _sessionReady.value = accountDataReady
+            onFinished(result.map { })
+        }
+    }
+
     private val firestore: FirebaseFirestore by lazy { Firebase.firestore }
     private val cloudBackups by lazy { CloudBackupStore(firestore) }
     private val cloudCache by lazy { mediaContext?.let { CloudReadCache(java.io.File(it.noBackupFilesDir, "cloud-cache")) } }

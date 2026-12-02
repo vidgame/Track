@@ -137,6 +137,10 @@ interface WorkoutDao {
     @Query("SELECT value FROM account_state WHERE value LIKE '%profile_picture_%'")
     suspend fun valuesReferencingProfilePictures(): List<String>
 
+    /** Local copies of one account (archives) and the restore copies, for account deletion. */
+    @Query("DELETE FROM account_state WHERE `key` IN (:keys) OR `key` LIKE 'before_restore:%'")
+    suspend fun removeAccountArchives(keys: List<String>)
+
     @Query("SELECT `key` FROM account_state WHERE `key` LIKE 'before_restore:%'")
     suspend fun restoreBackupKeys(): List<String>
 

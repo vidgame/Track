@@ -47,7 +47,8 @@ internal fun ProfileOverview(
     onSettings: () -> Unit,
     onLogout: () -> Unit,
     onLogin: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onDeleteAccount: () -> Unit = {}
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -157,6 +158,12 @@ internal fun ProfileOverview(
                 Icon(Icons.Rounded.Logout, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Se déconnecter", fontSize = 13.sp)
+            }
+            TextButton(onClick = onDeleteAccount, modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = TextGray)) {
+                Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Supprimer mon compte", fontSize = 12.sp)
             }
         } else {
             Button(onClick = onLogin, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),

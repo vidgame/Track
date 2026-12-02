@@ -1224,7 +1224,9 @@ fun ProfileDialog(
     onRewindClick: () -> Unit = {},
     onAnalysisClick: () -> Unit = {},
     onExportClick: () -> Unit,
-    exportBusy: Boolean = false
+    exportBusy: Boolean = false,
+    /** Supprime le compte ; le rappel reçoit null en cas de succès, sinon le message d'erreur. */
+    onDeleteAccount: (onDone: (String?) -> Unit) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
@@ -1285,6 +1287,9 @@ fun ProfileDialog(
         var showBodyweightDialog by remember { mutableStateOf(false) }
         var showPseudoDialog by remember { mutableStateOf(false) }
         var showLogoutConfirmDialog by remember { mutableStateOf(false) }
+        var showDeleteAccountDialog by remember { mutableStateOf(false) }
+        var deleteAccountBusy by remember { mutableStateOf(false) }
+        var deleteAccountError by remember { mutableStateOf<String?>(null) }
         var showRestoreConfirmDialog by remember { mutableStateOf(false) }
         var bodyweightInput by remember { mutableStateOf(if (currentBodyweightKg > 0f) currentBodyweightKg.toString() else "") }
         var pseudoInput by remember { mutableStateOf(localPseudo) }
@@ -1322,7 +1327,8 @@ fun ProfileDialog(
                         onSettings = { currentState = "SETTINGS" },
                         onLogout = { showLogoutConfirmDialog = true },
                         onLogin = onLoginClick,
-                        onDismiss = onDismiss
+                        onDismiss = onDismiss,
+                        onDeleteAccount = { deleteAccountError = null; showDeleteAccountDialog = true }
                     )
                 } else if (currentState == "SETTINGS") {
                     ProfileSettings(
@@ -1694,6 +1700,46 @@ fun ProfileDialog(
                     }
                 }
             }
+        }
+
+        if (showDeleteAccountDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!deleteAccountBusy) showDeleteAccountDialog = false },
+                containerColor = CardBg,
+                title = { Text("Supprimer mon compte", color = TextWhite, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        Text(
+                            "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), " +
+                                "les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\n" +
+                                "Le dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. " +
+                                "Pense à exporter tes données avant si tu veux les garder.",
+                            color = TextGray, fontSize = 14.sp
+                        )
+                        deleteAccountError?.let {
+                            Spacer(Modifier.height(12.dp))
+                            Text(it, color = NeonRed, fontSize = 13.sp)
+                        }
+                        if (deleteAccountBusy) {
+                            Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = NeonRed)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !deleteAccountBusy, onClick = {
+                        deleteAccountBusy = true
+                        deleteAccountError = null
+                        onDeleteAccount { error ->
+                            deleteAccountBusy = false
+                            if (error == null) showDeleteAccountDialog = false else deleteAccountError = error
+                        }
+                    }) { Text("Supprimer définitivement", color = NeonRed, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !deleteAccountBusy, onClick = { showDeleteAccountDialog = false }) { Text("Annuler", color = TextGray) }
+                }
+            )
         }
 
         profileImageError?.let { message ->

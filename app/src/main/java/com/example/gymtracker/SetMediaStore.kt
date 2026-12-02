@@ -97,6 +97,15 @@ internal class SetMediaStore(private val context: Context,
 
     fun file(owner: String, item: SetMedia) = File(directory(owner), "${item.id}.media")
 
+    /** Deletes every local media file and index of an account (account deletion). */
+    suspend fun deleteOwner(owner: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            directory(owner).deleteRecursively()
+            entries.value = entries.value - owner
+            contentRevision.value = contentRevision.value + 1
+        }
+    }
+
     private fun read(owner: String): List<SetMedia> {
         val index = AtomicFile(File(directory(owner), "index.json"))
         if (!index.baseFile.exists() && !File(index.baseFile.path + ".bak").exists()) return emptyList()

@@ -475,7 +475,17 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         onRewindClick = { showProfileDialog = false; showRewindLibrary = true },
         onAnalysisClick = { showProfileDialog = false; showTrackAnalysis = true },
         onExportClick = dataExport.launch,
-        exportBusy = dataExport.busy
+        exportBusy = dataExport.busy,
+        onDeleteAccount = { done ->
+            vm.deleteAccount { result ->
+                result.onSuccess {
+                    // Retire aussi l'autorisation Google accordée à Track.
+                    GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).revokeAccess()
+                    showProfileDialog = false
+                    done(null)
+                }.onFailure { done(userMessage(it, "Suppression impossible. Réessaie plus tard.")) }
+            }
+        }
     )
     DataExportFeedback(dataExport)
     if (showRewindLibrary) key(vm.mediaAccountOwner) {
