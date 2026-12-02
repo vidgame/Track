@@ -247,6 +247,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         }
     }
     val context = LocalContext.current
+    val googleWebClientId = androidx.compose.ui.res.stringResource(R.string.google_web_client_id)
     val prefs = remember { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
     val (storedProfilePath, storedProfileUri) = rememberProfilePicturePrefs(prefs)
     val profileAvatar by produceState<Bitmap?>(initialValue = null, storedProfilePath, storedProfileUri) {
@@ -461,7 +462,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         syncStatus = vm.syncState.value,
         currentBodyweightKg = vm.bodyweightKg.value,
         onDismiss = { showProfileDialog = false },
-        onLoginClick = { googleAuthLauncher.launch(GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(context.getString(R.string.google_web_client_id)).requestEmail().build()).signInIntent) },
+        onLoginClick = { googleAuthLauncher.launch(GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build()).signInIntent) },
         onLogoutClick = {
             GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
             vm.logout()

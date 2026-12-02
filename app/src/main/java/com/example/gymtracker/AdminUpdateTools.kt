@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -296,6 +298,8 @@ fun AdminUpdateConfigScreen(
         )
     }
 
+    var configEdited by remember { mutableStateOf(false) }
+    var tokenEdited by remember { mutableStateOf(false) }
     fun saveGithubConfig(tokenChanged: Boolean = false) {
         runCatchingCancellable {
         val encrypted = if (tokenChanged) tokenStore.encryptForStorage(githubToken.trim()) else null
@@ -309,6 +313,16 @@ fun AdminUpdateConfigScreen(
         }.commit()) { "Impossible d'enregistrer la configuration GitHub." }
         }.onFailure { statusMessage = "Configuration non enregistrée : stockage sécurisé indisponible. Réessaie." }
     }
+
+    fun savePendingGithubConfig() {
+        if (!configEdited && !tokenEdited) return
+        saveGithubConfig(tokenChanged = tokenEdited)
+        configEdited = false
+        tokenEdited = false
+    }
+
+    // Fermeture de l'écran pendant une saisie : rien n'est perdu.
+    DisposableEffect(Unit) { onDispose { savePendingGithubConfig() } }
 
     fun applyDraft(draft: AdminUpdateDraft) {
         targetVersion = draft.targetVersion
@@ -605,38 +619,34 @@ fun AdminUpdateConfigScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 value = githubOwner,
-                                onValueChange = {
-                                    githubOwner = it
-                                    saveGithubConfig()
-                                },
+                                onValueChange = { githubOwner = it; configEdited = true },
                                 label = { Text("Owner") },
                                 singleLine = true,
                                 colors = adminFieldColors(),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) savePendingGithubConfig() }
                             )
                             OutlinedTextField(
                                 value = githubRepo,
-                                onValueChange = {
-                                    githubRepo = it
-                                    saveGithubConfig()
-                                },
+                                onValueChange = { githubRepo = it; configEdited = true },
                                 label = { Text("Repo") },
                                 singleLine = true,
                                 colors = adminFieldColors(),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) savePendingGithubConfig() }
                             )
                         }
                         OutlinedTextField(
                             value = githubToken,
+                            // Enregistré quand le champ perd le focus ou avant l'envoi, pas à chaque
+                            // caractère (un chiffrement Keystore et un commit() par frappe).
                             onValueChange = {
                                 githubToken = it
-                                  saveGithubConfig(tokenChanged = true)
+                                tokenEdited = true
                             },
                             label = { Text("Token GitHub") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             colors = adminFieldColors(),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) savePendingGithubConfig() }
                         )
                         Text(
                             "Token « fine-grained » limité à ce dépôt, permission Contents : Read and write. Le dépôt doit être public pour que l'app lise les releases sans jeton.",
@@ -660,7 +670,7 @@ fun AdminUpdateConfigScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { apkPicker.launch(arrayOf("*/*")) },
+                                onClick = { savePendingGithubConfig(); apkPicker.launch(arrayOf("*/*")) },
                                 enabled = !isUploading,
                                 colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
                                 modifier = Modifier.weight(1f)
