@@ -1,10 +1,8 @@
-// Fichier : build.gradle.kts (Project: Gym_tracker)
+// Projet Track : les versions des plugins sont dans gradle/libs.versions.toml.
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
-    id("com.google.gms.google-services") version "4.4.4" apply false
-
-    // On déclare le plugin ici pour qu'il soit téléchargeable
-    id("com.google.devtools.ksp") version "2.0.21-1.0.25" apply false
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.ksp) apply false
 }

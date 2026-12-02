@@ -102,7 +102,7 @@ class DataSafetyTest {
             old.execSQL("INSERT INTO records VALUES (1, 1, 1000, 2.5, 5, 80, 'À conserver')")
             old.version = 4
         }
-        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_4_5).build()
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_4_5, MIGRATION_5_6).build()
         try {
             assertEquals(listOf(exercise), db.workoutDao().exerciseSnapshot())
             assertEquals(listOf(record), db.workoutDao().recordSnapshot())

@@ -11,6 +11,13 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/** Index on records.exerciseId: per-exercise reads and deletions no longer scan the table. */
+internal val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_exerciseId` ON `records` (`exerciseId`)")
+    }
+}
+
 @Volatile
 private var workoutDatabase: AppDatabase? = null
 private val workoutDatabaseLock = Any()
@@ -30,5 +37,5 @@ private fun buildWorkoutDatabase(context: Context): AppDatabase =
         object : Migration(3, 4) { override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE records ADD COLUMN bodyweightKg REAL NOT NULL DEFAULT 0")
             db.execSQL("UPDATE records SET bodyweightKg = COALESCE((SELECT bodyweightKg FROM exercises WHERE exercises.id = records.exerciseId), 0.0) WHERE bodyweightKg = 0 AND exerciseId IN (SELECT id FROM exercises WHERE isBodyweight = 1)")
-        } }, MIGRATION_4_5
+        } }, MIGRATION_4_5, MIGRATION_5_6
     ).build()

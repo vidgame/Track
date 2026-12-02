@@ -33,7 +33,10 @@ internal class MonthlyRewindArchive(private val prefs: SharedPreferences, privat
         val key = prefix + data.month
         val editor = prefs.edit()
         if (pendingLaunch && data.isEligible(firstObserved())) editor.putString("pendingLaunch|$owner", data.month.toString())
-        prefs.getString(key, null)?.let { previous ->
+        // Keep the first published version of the month once, not one copy per recalculation:
+        // SharedPreferences is loaded entirely in memory and rewritten on every commit.
+        val hasRevision = prefs.all.keys.any { it.startsWith("revision|$key|") }
+        prefs.getString(key, null)?.takeIf { !hasRevision }?.let { previous ->
             editor.putString("revision|$key|${java.util.UUID.randomUUID()}", previous)
         }
         return editor.putString(key, rewindToJson(data).put("activityComplete", activityComplete).toString()).commit()

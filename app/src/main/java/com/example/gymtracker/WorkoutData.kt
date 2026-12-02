@@ -48,7 +48,7 @@ data class Exercise(
     val bodyweightKg: Float = 0f
 )
 
-@Entity(tableName = "records")
+@Entity(tableName = "records", indices = [Index("exerciseId")])
 data class Record(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val exerciseId: Int,
@@ -90,8 +90,8 @@ interface WorkoutDao {
     suspend fun replaceWorkoutData(exercises: List<Exercise>, records: List<Record>) {
         clearRecords()
         clearExercises()
-        exercises.forEach { insertExercise(it) }
-        records.forEach { insertRecord(it) }
+        insertExercises(exercises)
+        insertRecords(records)
     }
 
     @Query("DELETE FROM records WHERE exerciseId = :exerciseId")
@@ -130,7 +130,14 @@ interface WorkoutDao {
         putAccountState(AccountState("${backupKey}:preferences", accountValue("current_preferences") ?: "{}"))
         replaceWorkoutData(exercises, records)
         putAccountState(AccountState("pending_preferences", preferences))
+        staleRestoreBackupKeys(restoreBackupKeys()).forEach { removeAccountState(it) }
     }
+
+    @Query("SELECT `key` FROM account_state WHERE `key` LIKE 'before_restore:%'")
+    suspend fun restoreBackupKeys(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertExercises(exercises: List<Exercise>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertRecords(records: List<Record>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertExercise(exercise: Exercise): Long
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertRecord(record: Record): Long
 
@@ -160,7 +167,17 @@ interface WorkoutDao {
     suspend fun clearExercises()
 }
 
-@Database(entities = [Exercise::class, Record::class, AccountState::class], version = 5, exportSchema = false)
+@Database(entities = [Exercise::class, Record::class, AccountState::class], version = 6, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun workoutDao(): WorkoutDao
+}
+
+/** Number of copies kept before a cloud restore (each one is a complete local snapshot). */
+internal const val KEPT_RESTORE_BACKUPS = 3
+
+/** Keys of the oldest before_restore copies (data and preferences), beyond the most recent ones. */
+internal fun staleRestoreBackupKeys(keys: List<String>, keep: Int = KEPT_RESTORE_BACKUPS): List<String> {
+    fun timestamp(key: String) = key.removePrefix("before_restore:").substringBefore(':').toLongOrNull()
+    val kept = keys.mapNotNull(::timestamp).distinct().sortedDescending().take(keep).toSet()
+    return keys.filter { key -> timestamp(key).let { it == null || it !in kept } }
 }
