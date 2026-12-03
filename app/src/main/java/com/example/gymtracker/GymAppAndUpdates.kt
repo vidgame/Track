@@ -977,7 +977,11 @@ class GymViewModel(
         }
     }
 
-    private suspend fun getLocalSnapshot() = WorkoutSnapshot(dao.exerciseSnapshot(), dao.recordSnapshot(), _goals.value, _bodyweightKg.value)
+    private suspend fun getLocalSnapshot(): WorkoutSnapshot {
+        val snapshot = WorkoutSnapshot(dao.exerciseSnapshot(), dao.recordSnapshot(), _goals.value, _bodyweightKg.value)
+        // Favorites only exist for real accounts' cloud backups; orphaned IDs are never published.
+        return snapshot.copy(favoriteRecordIds = snapshot.existingFavorites(_favorites.filterValues { it }.keys))
+    }
 
     fun syncOnLogin() {
         // Register before launching: sessionReady can become true before cloud recovery starts.
@@ -1116,8 +1120,8 @@ class GymViewModel(
                 .put("sync_fingerprint", remote.snapshot.fingerprint())
             // Favorites reference record IDs: keep only those whose set is still the same
             // (same ID, exercise and date), never transfer them to an unrelated set.
-            val keptFavorites = preservedFavoriteIds(dao.recordSnapshot(), remote.snapshot.records,
-                _favorites.filterValues { it }.keys)
+            val keptFavorites = restoredFavoriteIds(dao.recordSnapshot(), remote.snapshot,
+                _favorites.filterValues { it }.keys, sharedPrefs.getString("sync_fingerprint", null))
             preferences.keys().asSequence().filter { it.startsWith("fav_") }.toList().forEach(preferences::remove)
             keptFavorites.forEach { preferences.put("fav_$it", true) }
             accountDataReady = false

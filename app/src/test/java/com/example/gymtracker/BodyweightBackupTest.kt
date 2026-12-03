@@ -13,7 +13,8 @@ class BodyweightBackupTest {
         val data = workouts.copy(currentBodyweightKg = 72.35f)
         val restored = workouts.withCloudProfile(data.profileBackupFields())
         assertEquals("v3:674b97b514c7ab906a2936330dfec604201f4ff776f88ed41f36e825abbea98d", data.fingerprint())
-        assertEquals(data, restored)
+        // Favorites are always published (empty here): the hash is unchanged.
+        assertEquals(data.copy(favoriteRecordIds = emptySet()), restored)
         assertEquals(80f, restored.records.single().bodyweightKg, 0f)
         assertEquals(80f, restored.exercises.single().bodyweightKg, 0f)
         assertEquals(data.fingerprint(), restored.fingerprint())

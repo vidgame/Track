@@ -22,6 +22,20 @@ internal fun preservedFavoriteIds(
     }
 }
 
+/**
+ * Favoris après un téléchargement. Sans favoris dans le cloud (ancienne version), ceux du
+ * téléphone sont conservés. Si la dernière synchronisation ne couvrait pas encore les favoris,
+ * ceux du téléphone n'ont jamais été envoyés : ils sont ajoutés à ceux du cloud.
+ * Sinon le cloud fait foi, y compris pour un favori retiré sur un autre appareil.
+ */
+internal fun restoredFavoriteIds(
+    localRecords: List<Record>, remote: WorkoutSnapshot, localFavorites: Set<Int>, previousFingerprint: String?
+): Set<Int> {
+    val preserved = preservedFavoriteIds(localRecords, remote.records, localFavorites)
+    val cloud = remote.favoriteRecordIds ?: return preserved
+    return if (previousFingerprint?.startsWith("v4:") == true) cloud else cloud + preserved
+}
+
 /** Révision du document racine `users/{uid}`, lisible en une seule lecture. */
 internal data class CloudRootRevision(val activeBackupId: String?, val lastSync: Long?)
 

@@ -46,7 +46,8 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
             val metadata = parent.get(Source.SERVER).await()
             val snapshot = workouts.withCloudProfile(metadata.data.orEmpty())
             check(snapshot.currentBodyweightKg == null || metadata.getString("fingerprint_v3") != null) { "Sauvegarde cloud du profil incomplète." }
-            check(snapshot.matchesStoredFingerprint(metadata.getString("fingerprint_v3") ?: metadata.getString("fingerprint_v2") ?: metadata.getString("fingerprint"))) { "Sauvegarde cloud incomplète." }
+            check(snapshot.favoriteRecordIds.isNullOrEmpty() || metadata.getString("fingerprint_v4") != null) { "Sauvegarde cloud des favoris incomplète." }
+            check(snapshot.matchesStoredFingerprint(metadata.getString("fingerprint_v4") ?: metadata.getString("fingerprint_v3") ?: metadata.getString("fingerprint_v2") ?: metadata.getString("fingerprint"))) { "Sauvegarde cloud incomplète." }
             savedLegacyFingerprint = metadata.getString("legacy_fingerprint_v2") ?: metadata.getString("legacy_fingerprint")
             snapshot
         } else null
@@ -151,7 +152,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
 
     private fun metadata(data: WorkoutSnapshot, expected: CloudBackup, updatedAt: Long): Map<String, Any?> = mapOf(
         "fingerprint" to data.legacyFingerprint(),
-        "fingerprint_v2" to data.copy(currentBodyweightKg = null).fingerprint(),
+        "fingerprint_v2" to data.withoutFavorites().copy(currentBodyweightKg = null).fingerprint(),
         "created_at" to updatedAt,
         "legacy_fingerprint" to expected.legacyFingerprint,
         "legacy_fingerprint_v2" to expected.legacyFingerprintV2

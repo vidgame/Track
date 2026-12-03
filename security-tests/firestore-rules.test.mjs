@@ -115,6 +115,13 @@ test('le propriétaire écrit une sauvegarde complète valide', async () => {
   assert.equal(await remove('users/alice/backups/new/records/2', alice), 200);
 });
 
+test('les favoris sont acceptés dans les métadonnées de sauvegarde', async () => {
+  const list = (values) => ({ arrayValue: { values } });
+  assert.equal(await write('users/alice/backups/fav', alice, doc({ fingerprint: str('a'), fingerprint_v2: str('v2:b'), fingerprint_v4: str('v4:d'), created_at: int(3), favorite_record_ids: list([int(2), int(5)]) })), 200);
+  assert.equal(await write('users/alice/backups/fav', alice, doc({ fingerprint: str('a'), created_at: int(4), favorite_record_ids: list([]) })), 200);
+  assert.equal(await write('users/alice/backups/fav', alice, doc({ fingerprint: str('a'), favorite_record_ids: str('2,5') })), 403);
+});
+
 test('les anciennes collections restent écrites par les anciennes versions', async () => {
   assert.equal(await write('users/alice/records/3', alice, record(3)), 200);
   assert.equal(await write('users/alice/goals/old', alice, doc({ id: str('old'), name: str('Ancien'), target: dbl(50) })), 200);

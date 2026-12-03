@@ -76,10 +76,13 @@ service cloud.firestore {
     }
 
     function validBackupMetadata(data) {
-      return data.keys().hasOnly(['fingerprint', 'fingerprint_v2', 'fingerprint_v3', 'created_at',
-          'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg'])
+      return data.keys().hasOnly(['fingerprint', 'fingerprint_v2', 'fingerprint_v3', 'fingerprint_v4', 'created_at',
+          'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg', 'favorite_record_ids'])
         && optString(data, 'fingerprint', 100) && optString(data, 'fingerprint_v2', 100)
-        && optString(data, 'fingerprint_v3', 100) && optString(data, 'legacy_fingerprint', 100)
+        && optString(data, 'fingerprint_v3', 100) && optString(data, 'fingerprint_v4', 100)
+        && optString(data, 'legacy_fingerprint', 100)
+        && (!('favorite_record_ids' in data)
+            || (data.favorite_record_ids is list && data.favorite_record_ids.size() <= 20000))
         && optString(data, 'legacy_fingerprint_v2', 100)
         && optInt(data, 'created_at') && optNumber(data, 'currentBodyweightKg');
     }
