@@ -7,7 +7,8 @@ import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url);
 const {fingerprint}=require('../electron/snapshot-integrity.cjs');
 function client(fetch,shell={}){const context={module:{exports:{}},require:n=>n==='./firebase-config.json'?{apiKey:'test-api-key',projectId:'demo-track'}:n==='electron'?{shell}:n==='./snapshot-integrity.cjs'?require('../electron/snapshot-integrity.cjs'):require(n),fetch,AbortSignal,URLSearchParams,URL,Buffer,setTimeout,clearTimeout,console,__dirname:fileURLToPath(new URL('../electron/',import.meta.url))};vm.runInNewContext(readFileSync(new URL('../electron/cloud.cjs',import.meta.url),'utf8'),context);return context.module.exports;}
-function fields(x){return {fields:Object.fromEntries(Object.entries(x).map(([k,v])=>[k,v===null?{nullValue:null}:typeof v==='string'?{stringValue:v}:typeof v==='number'?{integerValue:String(v)}:typeof v==='boolean'?{booleanValue:v}:{mapValue:fields(v)}]))};}
+function value(v){return fields({v}).fields.v;}
+function fields(x){return {fields:Object.fromEntries(Object.entries(x).map(([k,v])=>[k,Array.isArray(v)?{arrayValue:{values:v.map(value)}}:v===null?{nullValue:null}:typeof v==='string'?{stringValue:v}:typeof v==='number'?{integerValue:String(v)}:typeof v==='boolean'?{booleanValue:v}:{mapValue:fields(v)}]))};}
 const auth={uid:'user',idToken:'test',refreshToken:'refresh',expiresAt:Date.now()+3600000};
 const rootUrl='https://firestore.googleapis.com/v1/projects/demo-track/databases/(default)/documents/users/user';
 const exercise={id:1,name:'Test',category:'Dos'};
@@ -56,6 +57,14 @@ test('current profile weight is restored from cloud metadata and covered by inte
   assert.equal(result.data.currentBodyweightKg,72.35);
   assert.equal(result.alternative,null,'profile metadata alone is not a divergence in legacy workouts');
   await assert.rejects(()=>client(fake(versionedRoutes(data,legacy,{...metadata,currentBodyweightKg:75})).fetch).readCloud(auth),/Empreinte/);
+});
+
+test('favorites published by Android are read from cloud metadata without affecting integrity',async()=>{
+  const legacy={exercises:[exercise],records:[record],goals:[]};
+  const metadata={fingerprint:fingerprint(legacy,1),fingerprint_v2:fingerprint(legacy),fingerprint_v4:'v4:android',favorite_record_ids:[record.id,999]};
+  const result=await client(fake(versionedRoutes(legacy,legacy,metadata)).fetch).readCloud(auth);
+  assert.deepEqual(result.data.favoriteRecordIds,[record.id],'orphan favorites are dropped');
+  assert.equal(result.alternative,null,'favorites alone are not a divergence in legacy workouts');
 });
 
 test('old backups keep an unknown profile weight rather than inventing zero',async()=>{

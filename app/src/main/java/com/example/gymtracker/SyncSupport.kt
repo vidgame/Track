@@ -36,6 +36,18 @@ internal fun restoredFavoriteIds(
     return if (previousFingerprint?.startsWith("v4:") == true) cloud else cloud + preserved
 }
 
+/**
+ * Favoris du cloud à reprendre avant une synchronisation, tant que cet appareil n'a jamais
+ * synchronisé ses favoris (dernière empreinte antérieure à v4). Sans cela, un envoi depuis un
+ * appareil mis à jour remplacerait les favoris posés sur un autre appareil.
+ * Seules les séries identiques des deux côtés (identifiant, exercice, date) sont reprises.
+ */
+internal fun cloudFavoritesToAdopt(local: WorkoutSnapshot, remote: WorkoutSnapshot, previousFingerprint: String?): Set<Int> {
+    if (previousFingerprint?.startsWith("v4:") == true) return emptySet()
+    val cloud = remote.favoriteRecordIds.orEmpty()
+    return preservedFavoriteIds(local.records, remote.records, cloud) - local.favoriteRecordIds.orEmpty()
+}
+
 /** Révision du document racine `users/{uid}`, lisible en une seule lecture. */
 internal data class CloudRootRevision(val activeBackupId: String?, val lastSync: Long?)
 

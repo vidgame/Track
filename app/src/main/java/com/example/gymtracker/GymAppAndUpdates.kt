@@ -898,7 +898,7 @@ class GymViewModel(
                         _syncState.value = "Désactivée"
                     }
                 }
-                cloudCache?.clear(uid)
+                cloudCache?.let { withContext(Dispatchers.IO) { it.clear(uid) } }
                 mediaContext?.let { context ->
                     SetMediaStore.get(context).deleteOwner(uid)
                     DriveMediaBackup.forgetAccount(context, uid)
@@ -925,13 +925,15 @@ class GymViewModel(
      * synchronisation, la copie locale de la sauvegarde évite de relire toutes les lignes.
      */
     private suspend fun readCloud(uid: String): CloudBackup {
-        val cache = cloudCache
+        // First access resolves noBackupFilesDir (disk): keep it off the main thread too.
+        val cache = withContext(Dispatchers.IO) { cloudCache }
         if (cache != null) {
             val root = cloudBackups.readRoot(uid)
-            cache.read(uid, root)?.let { return it }
+            withContext(Dispatchers.IO) { cache.read(uid, root) }?.let { return it }
         }
         val (root, backup) = cloudBackups.readWithRoot(uid)
-        cache?.write(uid, root, backup)
+        // The cache is a file: never touch the disk from the main thread.
+        cache?.let { withContext(Dispatchers.IO) { it.write(uid, root, backup) } }
         return backup
     }
 
@@ -1010,13 +1012,19 @@ class GymViewModel(
                 _syncState.value = "Synchronisation..."
                 try {
                     val remote = withTimeout(15_000L) { readCloud(uid) }
+                    val previousFingerprint = sharedPrefs.getString("sync_fingerprint", null)
                     val local = dataMutex.withLock {
                         if (accountOwner != uid || !isRealAccount) return@sync
-                        getLocalSnapshot()
+                        val current = getLocalSnapshot()
+                        val adopted = cloudFavoritesToAdopt(current, remote.snapshot, previousFingerprint)
+                        if (adopted.isEmpty()) current else {
+                            adopted.forEach { _favorites[it] = true }
+                            sharedPrefs.edit { adopted.forEach { putBoolean("fav_$it", true) } }
+                            getLocalSnapshot()
+                        }
                     }
                     val fingerprint = local.fingerprint()
                     val baseline = sharedPrefs.getString("sync_baseline", null)
-                    val previousFingerprint = sharedPrefs.getString("sync_fingerprint", null)
                     when (decideSync(local, remote, baseline, previousFingerprint, overwriteRevision)) {
                         SyncDecision.UP_TO_DATE -> rememberCloudSync(remote.revision, fingerprint)
                         SyncDecision.DOWNLOAD -> restoreFromCloudInternal(remote, uid, fingerprint)
@@ -1029,14 +1037,18 @@ class GymViewModel(
                             val published = try {
                                 withTimeout(60_000L) { cloudBackups.publish(uid, local, remote) }
                             } catch (e: Exception) {
-                                cloudCache?.clear(uid)
+                                cloudCache?.let { withContext(Dispatchers.IO) { it.clear(uid) } }
                                 throw e
                             }
-                            cloudCache?.write(uid, published.root, CloudBackup(
-                                snapshot = local, revision = published.revision,
-                                legacyFingerprint = remote.legacyFingerprint, requiresLegacyReview = false,
-                                legacyFingerprintV2 = remote.legacyFingerprintV2, activeBackupId = published.root.activeBackupId
-                            ))
+                            cloudCache?.let { cache ->
+                                withContext(Dispatchers.IO) {
+                                    cache.write(uid, published.root, CloudBackup(
+                                        snapshot = local, revision = published.revision,
+                                        legacyFingerprint = remote.legacyFingerprint, requiresLegacyReview = false,
+                                        legacyFingerprintV2 = remote.legacyFingerprintV2, activeBackupId = published.root.activeBackupId
+                                    ))
+                                }
+                            }
                             val revision = published.revision
                             if (accountOwner == uid && isRealAccount) rememberCloudSync(revision, fingerprint)
                             // Reclamation must never turn a confirmed upload into a timeout.

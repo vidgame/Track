@@ -106,6 +106,17 @@ class FavoritesSyncTest {
         assertEquals(SyncDecision.DOWNLOAD, decideSync(local, remote, "snapshot:b:2:l", workouts.fingerprint()))
     }
 
+    @Test fun deviceUpdatedFromAnOldVersionAdoptsCloudFavoritesBeforeUploading() {
+        val remote = workouts.copy(favoriteRecordIds = setOf(1, 2))
+        val local = workouts.copy(favoriteRecordIds = setOf(3))
+        assertEquals(setOf(1, 2), cloudFavoritesToAdopt(local, remote, "v3:old"))
+        // Once favorites are synchronized, a removal on this device must not be undone.
+        assertEquals(emptySet<Int>(), cloudFavoritesToAdopt(local, remote, "v4:synced"))
+        // A set that differs between the two sides never inherits a favorite.
+        val changed = local.copy(records = listOf(record(1, exerciseId = 9), record(2), record(3)))
+        assertEquals(setOf(2), cloudFavoritesToAdopt(changed, remote, null))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun favoriteWithoutSetIsRejected() {
         workouts.copy(favoriteRecordIds = setOf(42)).validate()

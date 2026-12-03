@@ -76,11 +76,13 @@ async function readCloud(auth){
     data=await snapshot(parent);
     if(metadata.currentBodyweightKg!=null)data.currentBodyweightKg=metadata.currentBodyweightKg;
     verifySnapshot(data,metadata);
+    // Favoris publiés par l'app Android (hors des empreintes v2/v3 vérifiées ci-dessus).
+    if(Array.isArray(metadata.favorite_record_ids)){const ids=new Set(data.records.map(r=>r.id));data.favoriteRecordIds=metadata.favorite_record_ids.filter(id=>Number.isSafeInteger(id)&&ids.has(id));}
     const counts=root.counts;
     if(counts&&['exercises','records','goals'].some(k=>Number(counts[k])!==data[k].length))throw Error('La sauvegarde cloud est incomplète. Synchronise à nouveau sur le téléphone.');
     // Preserve both sources when historical clients have edited legacy collections.
     // The historical collections never contained profile metadata.
-    const workoutsOnly={...data};delete workoutsOnly.currentBodyweightKg;
+    const workoutsOnly={...data};delete workoutsOnly.currentBodyweightKg;delete workoutsOnly.favoriteRecordIds;
     if(fingerprint(workoutsOnly)!==fingerprint(legacy))alternative=legacy;
   }
   const latest=doc(await get(base,true));

@@ -347,9 +347,17 @@ private fun scheduleDailyStepNotification(context: Context, enabled: Boolean) {
         set(java.util.Calendar.MILLISECOND, 0)
         if (timeInMillis <= now.timeInMillis) add(java.util.Calendar.DAY_OF_YEAR, 1)
     }
-    // A daily reminder does not need minute precision: an inexact alarm needs no
-    // special permission. Exact alarms are reserved for the rest timer.
-    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
+    // No permission is requested for this reminder. When the rest timer's exact-alarm
+    // permission is granted, reuse it: an inexact alarm can be delayed by up to an hour.
+    try {
+        if (TimerManager.canRingOnTime(context)) {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
+        } else {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
+        }
+    } catch (_: SecurityException) {
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
+    }
 }
 
 internal fun openExactAlarmSettings(context: Context) {
@@ -1517,7 +1525,7 @@ fun ProfileDialog(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         if (enabled) {
-                            Text("Le rappel arrive autour de l’heure choisie (Android peut le décaler de quelques minutes pour économiser la batterie).", color = TextGray, fontSize = 12.sp)
+                            Text("Le rappel arrive à l’heure choisie si les alarmes exactes sont autorisées pour le minuteur ; sinon Android peut le retarder jusqu’à une heure pour économiser la batterie.", color = TextGray, fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(14.dp))
                         }
                         OutlinedButton(
@@ -1594,7 +1602,7 @@ fun ProfileDialog(
                 icon = { Icon(Icons.Rounded.CloudDownload, null, tint = NeonOrange) },
                 title = { Text("Récupérer du cloud ?", color = TextWhite) },
                 text = { Text(
-                    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris des séries inchangées sont conservés.\n\nUne copie locale des données remplacées sera conservée par l’application.",
+                    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie locale des données remplacées sera conservée par l’application.",
                     color = TextGray
                 ) },
                 containerColor = CardBg,
