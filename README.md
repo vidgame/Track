@@ -78,3 +78,9 @@ La CI GitHub Actions (`.github/workflows/ci.yml`) lance ces trois suites sur cha
 - [`track-desktop/README.md`](track-desktop/README.md) : application PC.
 - [`CHANGELOG.md`](CHANGELOG.md) : notes de version.
 - [`docs/archive/`](docs/archive) : anciens journaux de travail.
+
+## Licence
+
+Copyright (C) 2026 Louis Zanoni.
+
+Track est un logiciel libre distribué sous la [GNU General Public License v3.0](LICENSE) : vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer, à condition que toute version distribuée (modifiée ou non) reste sous GPL-3.0 et fournisse son code source. Il est fourni sans aucune garantie. Les bibliothèques tierces restent soumises à leurs propres licences.
