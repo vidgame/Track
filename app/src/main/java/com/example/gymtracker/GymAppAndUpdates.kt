@@ -876,9 +876,10 @@ class GymViewModel(
      * copies, media, Drive settings, cloud cache), then the Firebase Auth account.
      * Files already sent to Google Drive stay in the user's Drive (stated in the dialog).
      */
-    fun deleteAccount(onFinished: (Result<Unit>) -> Unit) {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-        if (!isRealAccount || uid == null || uid != accountOwner) {
+    fun deleteAccount(googleIdToken: String?, onFinished: (Result<Unit>) -> Unit) {
+        val user = FirebaseAuth.getInstance().currentUser
+        val uid = user?.uid
+        if (!isRealAccount || user == null || uid != accountOwner) {
             onFinished(Result.failure(IllegalStateException("Connecte-toi au compte à supprimer.")))
             return
         }
@@ -886,6 +887,16 @@ class GymViewModel(
         _sessionReady.value = false
         viewModelScope.launch {
             val result = runCatchingCancellable {
+                // Connexion rafraîchie avant d'effacer quoi que ce soit : le delete() final du compte
+                // Firebase exige une connexion récente. Sans jeton, on tente quand même (ancien comportement).
+                if (googleIdToken != null) try {
+                    user.reauthenticate(GoogleAuthProvider.getCredential(googleIdToken, null)).await()
+                } catch (e: com.google.firebase.auth.FirebaseAuthException) {
+                    throw IllegalStateException(
+                        if (e.errorCode == "ERROR_USER_MISMATCH") "Le compte Google du téléphone n'est pas celui de ce profil. Rien n'a été supprimé."
+                        else "Vérification du compte impossible. Rien n'a été supprimé.", e)
+                }
+                check(FirebaseAuth.getInstance().currentUser?.uid == uid) { "Le compte a changé. Rien n'a été supprimé." }
                 syncMutex.withLock {
                     // withTimeout lèverait une CancellationException, relancée par runCatchingCancellable.
                     withTimeoutOrNull(120_000L) { cloudBackups.deleteAccountData(uid) }

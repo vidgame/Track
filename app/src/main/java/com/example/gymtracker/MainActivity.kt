@@ -1724,7 +1724,8 @@ fun ProfileDialog(
                             "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), " +
                                 "les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\n" +
                                 "Le dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. " +
-                                "Pense à exporter tes données avant si tu veux les garder.",
+                                "Pense à exporter tes données avant si tu veux les garder.\n\n" +
+                                "Pour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone.",
                             color = TextGray, fontSize = 14.sp
                         )
                         deleteAccountError?.let {
