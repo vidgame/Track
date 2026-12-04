@@ -12,12 +12,68 @@ Aucune donnée propre à un déploiement n'est dans ce dépôt. Avant de compile
    TRACK_WEBSITE_URL=https://votre-site/
    GOOGLE_WEB_CLIENT_ID=xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com
    ```
+   Optionnel : `UPDATE_GITHUB_REPO=owner/repo` pour changer le dépôt des mises à jour (par défaut `vidgame/Track`).
 3. **PC** : copier `track-desktop/electron/firebase-config.example.json` en `firebase-config.json` et le remplir.
-4. **Scripts `security-tests/`** : définir la variable d'environnement `FIREBASE_PROJECT_ID`.
+4. **Script `security-tests/inspect-deployed-rules.cjs`** (lecture seule des règles publiées) : définir la variable d'environnement `FIREBASE_PROJECT_ID`.
 
-La signature des APK de release utilise une clé conservée hors du dépôt (`*.jks`, `*.keystore` et `keystore.properties` sont ignorés par git).
+## Build de release
+
+`assembleRelease` vérifie la configuration (tâche `verifyReleaseConfiguration`) et échoue si `TRACK_WEBSITE_URL`, `GOOGLE_WEB_CLIENT_ID` ou la clé de signature manquent. La release active R8 (minification et réduction des ressources).
+
+Clé de signature, conservée hors du dépôt (`*.jks`, `*.keystore` et `keystore.properties` sont ignorés par git) — soit un fichier `keystore.properties` à la racine :
+
+```properties
+storeFile=/chemin/vers/track.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+soit les variables d'environnement `TRACK_KEYSTORE_FILE`, `TRACK_KEYSTORE_PASSWORD`, `TRACK_KEY_ALIAS` et `TRACK_KEY_PASSWORD` (CI). Pour un essai local sans configuration : `./gradlew assembleRelease -Ptrack.allowUnconfiguredRelease=true` (APK non signé, connexion Google inutilisable).
+
+Le `versionCode` est dérivé du nom de version (`1.2.3` → 10203) : mineur et correctif doivent rester inférieurs à 100.
+
+## Mises à jour automatiques (releases GitHub)
+
+Au démarrage, l'app lit la **dernière release publiée** de `UPDATE_GITHUB_REPO`, sans jeton. **Le dépôt doit donc être public.** Elle propose la mise à jour si :
+
+- le tag de la release est une version supérieure à celle installée (`v1.2`, `1.2.3`…) ;
+- la release contient un fichier `.apk`.
+
+L'APK téléchargé n'est installé que s'il porte le même nom de paquet, la version du tag et **la même clé de signature** que l'app installée.
+
+| Release GitHub | Dans l'app |
+| --- | --- |
+| Tag | Version cible |
+| Titre | Titre de la fenêtre (« [obligatoire] » dans le titre rend la mise à jour bloquante) |
+| Description | « Quoi de neuf ? » |
+| Brouillon ou pré-release | Ignorée |
+
+**Publier une version :**
+
+- **Depuis l'app** (compte admin, Profil → « Configurer la prochaine maj ») : renseigner un jeton GitHub *fine-grained* limité au dépôt, avec la permission *Contents : Read and write*. « Envoyer » crée la release en brouillon et y joint l'APK ; « Publier » la rend visible. Le mode bloquant, le rappel et le message sont enregistrés dans un commentaire invisible de la description.
+- **Depuis GitHub** : *Releases → Draft a new release*, tag `v1.3`, joindre l'APK signé, puis *Publish release*. En ligne de commande : `gh release create v1.3 app-release.apk --title "Track 1.3" --notes "- Nouveautés"`.
+
+Supprimer une release fait revenir à la précédente : les utilisateurs déjà à jour ne voient plus rien.
 
 ## Tests
 
-- Android : `./gradlew testDebugUnitTest`
-- PC : `cd track-desktop && npm ci && npm test`
+- Android : `./gradlew testDebugUnitTest lintDebug`
+- PC : `cd track-desktop && npm ci && npm test && npm run check`
+- Règles Firestore, sur l'émulateur local (Java 21 et `firebase-tools` requis) : `cd security-tests && npm test`
+
+La CI GitHub Actions (`.github/workflows/ci.yml`) lance ces trois suites sur chaque pull request et sur `main`.
+
+## Données et confidentialité
+
+- Les données sont stockées sur le téléphone (Room) et, si l'utilisateur se connecte, dans Firestore sous `users/{uid}`, accessible au seul propriétaire (`firestore.rules`). Les médias peuvent être sauvegardés dans le Google Drive de l'utilisateur (dossier « Track - Médias »).
+- **Suppression du compte** : Profil → « Supprimer mon compte ». L'app efface les sauvegardes Firestore, les données locales du compte, ses médias locaux et le compte Firebase Auth. Le dossier Google Drive reste à la main de l'utilisateur.
+
+## Documentation
+
+- [`docs/estimation-1rm.md`](docs/estimation-1rm.md) : définition commune du 1RM estimé (Android et PC).
+- [`docs/export-chatgpt.md`](docs/export-chatgpt.md) : export vers ChatGPT et retrait de l'ancien connecteur.
+- [`security-tests/README.md`](security-tests/README.md) : tests des règles et rôle administrateur.
+- [`track-desktop/README.md`](track-desktop/README.md) : application PC.
+- [`CHANGELOG.md`](CHANGELOG.md) : notes de version.
+- [`docs/archive/`](docs/archive) : anciens journaux de travail.

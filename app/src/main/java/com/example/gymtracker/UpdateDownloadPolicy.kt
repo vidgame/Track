@@ -14,3 +14,6 @@ internal fun validateUpdateDownloadUrl(raw: String) {
 internal fun validateUpdateDownloadSize(bytes: Long) {
     require(bytes <= MAX_UPDATE_APK_BYTES) { "Mise à jour trop volumineuse (maximum 512 Mo)." }
 }
+
+/** A mandatory update is only enforced when its APK can actually be downloaded. */
+internal fun isUsableUpdateUrl(raw: String): Boolean = raw.isNotBlank() && runCatching { validateUpdateDownloadUrl(raw) }.isSuccess

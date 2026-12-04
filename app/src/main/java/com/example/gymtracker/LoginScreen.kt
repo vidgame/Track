@@ -1,4 +1,4 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -195,6 +195,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val googleWebClientId = androidx.compose.ui.res.stringResource(R.string.google_web_client_id)
 
     val googleAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
@@ -228,7 +229,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                     contentScale = ContentScale.Fit
                 )
                 Spacer(modifier = Modifier.height(30.dp))
-                Text("Your lifts , Your goals", color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Tes charges, tes objectifs", color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Ton suivi de salle, clair et motivant", color = TextGray, fontSize = 14.sp)
             }
 
@@ -294,7 +295,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                 if (errorMessage != null) Text(errorMessage!!, color = NeonRed, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
-                    onClick = { isLoading = true; googleAuthLauncher.launch(GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(context.getString(R.string.google_web_client_id)).requestEmail().build()).signInIntent) },
+                    onClick = { isLoading = true; googleAuthLauncher.launch(GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build()).signInIntent) },
                     enabled = acceptedTerms && !isLoading,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),

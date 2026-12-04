@@ -26,3 +26,13 @@ test('calendar frequency counts inclusive days, not an extra elapsed day',()=>{c
 test('demo is deterministic, broad and distinct from user data',()=>{const d=demoData();assert.ok(d.records.length>1000);assert.equal(d.exercises.length,8);assert.equal(d.dailyActivity.length,168);assert.equal(demoData().records[0].weight,d.records[0].weight);assert.ok(analyze(d).prs.length>0);});
 test('performance factors exclude same-day sets from previous seven days',()=>{const rows=[record(1,{bodyweightKg:80}),record(2,{bodyweightKg:80}),record(3,{date:base+8*DAY,bodyweightKg:80})];const p=performanceFactors(exercise,rows);assert.equal(p[0].gap,null);assert.equal(p[1].previous7Sets,1);assert.equal(p[2].gap,7);assert.equal(p[2].previous7Sets,1);assert.equal(p[0].relative,1);});
 test('session retention requires identical reps and nonzero first effective load',()=>{const rows=[record(1,{weight:100,reps:8}),record(2,{date:base+60000,weight:90,reps:8})];assert.equal(sessionRetention(exercise,rows)[0].change,-10);assert.equal(sessionRetention(exercise,[rows[0],{...rows[1],reps:7}]).length,0);});
+
+// Cas partagés avec le test Android (EstimatedOneRepMaxTest.kt) : une seule définition du 1RM estimé.
+test('estimated 1RM matches the shared Android/PC reference cases',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {cases}=JSON.parse(await readFile(new URL('../../docs/e1rm-cases.json',import.meta.url),'utf8'));
+  for(const c of cases){
+    const actual=e1rm({id:1,isBodyweight:c.isBodyweight},{exerciseId:1,weight:c.weight,reps:c.reps,bodyweightKg:c.bodyweightKg});
+    if(c.expected===null)assert.equal(actual,null,c.name);else assert.ok(Math.abs(actual-c.expected)<0.001,`${c.name}: ${actual}`);
+  }
+});

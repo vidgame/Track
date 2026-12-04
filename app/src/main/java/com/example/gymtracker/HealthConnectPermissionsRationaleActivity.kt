@@ -73,20 +73,20 @@ private fun HealthConnectPermissionsRationale(onContinue: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Autorisations Sante Connect",
+            "Autorisations Santé Connect",
             color = TextWhite,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            "GymTracker utilise Sante Connect uniquement pour lire les pas, les calories et l'historique deja calcules par le telephone.",
+            "Track utilise Santé Connect uniquement pour lire les pas, les calories et l'historique déjà calculés par le téléphone.",
             color = TextGray,
             fontSize = 15.sp
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "Aucune donnee n'est recalculee par l'app. Les autorisations servent uniquement a afficher l'activite et l'historique reel dans le podometre.",
+            "Aucune donnée n'est recalculée par l'app. Les autorisations servent uniquement à afficher l'activité et l'historique réel dans le podomètre.",
             color = TextGray,
             fontSize = 15.sp
         )

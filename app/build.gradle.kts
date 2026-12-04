@@ -1,25 +1,32 @@
+import java.util.Properties
+
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    // NOUVEAU : Obligatoire pour Kotlin 2.0+
-    id("org.jetbrains.kotlin.plugin.compose")
-    // KSP pour la base de données Room
-    id("com.google.devtools.ksp")
-    id("com.google.gms.google-services")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
 }
 
 // Adresse du site public (accueil, confidentialité, conditions). Non versionnée :
 // à définir dans local.properties ou ~/.gradle/gradle.properties (TRACK_WEBSITE_URL=https://…/).
-val localProperties = java.util.Properties().apply {
+val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
+val placeholderWebsiteUrl = "https://example.invalid/"
+val placeholderWebClientId = "VOTRE_CLIENT_ID.apps.googleusercontent.com"
 val trackWebsiteUrl = (providers.gradleProperty("TRACK_WEBSITE_URL").orNull
     ?: localProperties.getProperty("TRACK_WEBSITE_URL")
-    ?: "https://example.invalid/").trimEnd('/') + "/"
+    ?: placeholderWebsiteUrl).trimEnd('/') + "/"
 // Client OAuth « Web » de Firebase Auth (Google Sign-In), même source que TRACK_WEBSITE_URL.
 val googleWebClientId = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID").orNull
     ?: localProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
-    ?: "VOTRE_CLIENT_ID.apps.googleusercontent.com"
+    ?: placeholderWebClientId
+// Dépôt GitHub (owner/repo) dont les releases publiées servent de mises à jour automatiques.
+// Il doit être public : l'app lit ses releases sans jeton.
+val updateGithubRepo = providers.gradleProperty("UPDATE_GITHUB_REPO").orNull
+    ?: localProperties.getProperty("UPDATE_GITHUB_REPO")
+    ?: "vidgame/Track"
 
 val appVersionFile = file("src/main/assets/app_version.json")
 val appVersionLabel = appVersionFile
@@ -47,8 +54,22 @@ fun versionCodeFromLabel(raw: String): Int {
     val major = parts.getOrElse(0) { 0 }
     val minor = parts.getOrElse(1) { 0 }
     val patch = parts.getOrElse(2) { 0 }
+    // major*10000 + minor*100 + patch : minor et patch doivent rester sous 100,
+    // sinon deux versions différentes produiraient le même versionCode.
+    require(minor in 0..99 && patch in 0..99 && major >= 0) {
+        "Version « $raw » : minor et patch doivent être compris entre 0 et 99 (app_version.json)."
+    }
     return (major * 10_000) + (minor * 100) + patch
 }
+
+// Signature release : keystore.properties (ignoré par git) ou variables d'environnement
+// TRACK_KEYSTORE_FILE / TRACK_KEYSTORE_PASSWORD / TRACK_KEY_ALIAS / TRACK_KEY_PASSWORD (CI).
+val keystoreProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun signingValue(property: String, env: String): String? =
+    keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+val releaseStoreFile = signingValue("storeFile", "TRACK_KEYSTORE_FILE")
 
 android {
     namespace = "com.example.gymtracker"
@@ -62,18 +83,28 @@ android {
         targetSdk = 36
         versionCode = versionCodeFromLabel(appVersionLabel)
         versionName = normalizeGradleVersionName(appVersionLabel)
-        multiDexEnabled = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables {
-            useSupportLibrary = true
-        }
         buildConfigField("String", "TRACK_WEBSITE_URL", "\"$trackWebsiteUrl\"")
         resValue("string", "google_web_client_id", googleWebClientId)
+        buildConfigField("String", "UPDATE_GITHUB_REPO", "\"$updateGithubRepo\"")
+    }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = signingValue("storePassword", "TRACK_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "TRACK_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "TRACK_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -84,69 +115,85 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
     }
-    // NOTE : On ne met plus 'kotlinCompilerExtensionVersion' ici avec Kotlin 2.0
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    sourceSets {
+        // Schémas Room exportés, utilisés par MigrationTestHelper dans les tests instrumentés.
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Une release ne doit jamais partir avec les valeurs d'exemple (liens légaux cassés,
+// connexion Google impossible) ni sans signature. -Ptrack.allowUnconfiguredRelease=true
+// permet de compiler une release de contrôle (CI) sans configuration réelle.
+val verifyReleaseConfiguration by tasks.registering {
+    val allowUnconfigured = providers.gradleProperty("track.allowUnconfiguredRelease").map { it.toBoolean() }.orElse(false)
+    val websiteUrl = trackWebsiteUrl
+    val webClientId = googleWebClientId
+    val signed = releaseStoreFile != null
+    doLast {
+        if (allowUnconfigured.get()) return@doLast
+        val problems = buildList {
+            if (websiteUrl == placeholderWebsiteUrl) add("TRACK_WEBSITE_URL n'est pas défini")
+            if (webClientId == placeholderWebClientId) add("GOOGLE_WEB_CLIENT_ID n'est pas défini")
+            if (!signed) add("aucune clé de signature (keystore.properties ou TRACK_KEYSTORE_FILE)")
+        }
+        check(problems.isEmpty()) {
+            "Release non configurée : ${problems.joinToString("; ")}. Voir README.md (Configuration)."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseConfiguration) }
+
 dependencies {
-    // --- Dépendances Android & Compose (Versions explicites pour éviter les bugs) ---
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
-    implementation("androidx.activity:activity-compose:1.12.4")
-    implementation(platform("androidx.compose:compose-bom:2024.09.00"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("com.google.firebase:firebase-firestore")
-    implementation("com.google.firebase:firebase-auth")
-    implementation("androidx.compose.material3:material3")
-    implementation("com.google.android.gms:play-services-auth:21.0.0")
-    implementation("androidx.health.connect:connect-client:1.1.0")
-    // Import the Firebase BoM
-    implementation(platform("com.google.firebase:firebase-bom:34.10.0"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
 
+    // Firebase (Auth + Firestore). Analytics n'est pas inclus : aucune collecte sans consentement.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.auth)
+    implementation(libs.play.services.auth)
+    implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.androidx.health.connect)
 
-    // TODO: Add the dependencies for Firebase products you want to use
-    // When using the BoM, don't specify versions in Firebase dependencies
-    implementation("com.google.firebase:firebase-analytics")
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
-
-    // Add the dependencies for any other desired Firebase products
-    // https://firebase.google.com/docs/android/setup#available-libraries
-
-    // --- AJOUTS SPECIFIQUES GYM TRACKER ---
-
-    // 1. ViewModel pour l'architecture
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
-
-    // 2. Icônes étendues (pour les icônes de sport, graphiques, etc.)
-    implementation("androidx.compose.material:material-icons-extended")
-
-
-    // 3. Room Database (Stockage local)
-    val roomVersion = "2.6.1"
-    implementation("androidx.room:room-runtime:$roomVersion")
-    implementation("androidx.room:room-ktx:$roomVersion")
-    ksp("androidx.room:room-compiler:$roomVersion") // Utilisation de KSP
-
-
-    // --- Tests ---
-    testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.09.00"))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation(libs.junit)
+    // Vrai org.json pour les tests JVM (le android.jar ne fournit que des bouchons).
+    testImplementation(libs.org.json)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.ui.test.junit4)
+    debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
 }

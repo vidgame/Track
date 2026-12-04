@@ -1,4 +1,4 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -214,6 +214,11 @@ object PedometerManager {
     private val historyLimit = 730
     private val recentHistoryDays = 30
     private val extendedHistoryDays = 730
+    // A complete history read is costly (Health Connect quotas): at most every few hours.
+    private val fullReadIntervalMs = 6L * 60 * 60 * 1000
+    private val fullReadAtKey = "steps_full_read_at"
+    private val fullReadDaysKey = "steps_full_read_days"
+    private val fullReadStartKey = "steps_full_read_start"
     private val historyReadPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
     private val stepReadPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val activeCaloriesReadPermission = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
@@ -302,7 +307,15 @@ object PedometerManager {
                 recentHistoryDays
             }
 
-            val historyDays = if (refreshAll) permittedHistoryDays else 2
+            val now = System.currentTimeMillis()
+            val savedPrefs = prefs
+            val previousFullReadStart = savedPrefs?.getString(fullReadStartKey, null)
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val recentFullRead = refreshAll && savedPrefs != null && previousFullReadStart != null &&
+                savedPrefs.getInt(fullReadDaysKey, 0) == permittedHistoryDays &&
+                now - savedPrefs.getLong(fullReadAtKey, 0L) in 0 until fullReadIntervalMs
+            val fullRead = refreshAll && !recentFullRead
+            val historyDays = if (fullRead) permittedHistoryDays else 2
             val today = LocalDate.now()
             val startDate = today.minusDays((historyDays - 1).toLong())
             val startTime = startDate.atStartOfDay()
@@ -327,6 +340,7 @@ object PedometerManager {
                 val todayKey = currentDayKey()
                 val previousTodaySteps = stepsToday.intValue
                 val previousTodayCalories = caloriesToday.intValue
+                val observedDays = history.filter { it.observedInTrack }.mapTo(HashSet()) { it.dayKey }
                 val entries = (0 until historyDays).mapNotNull { offset ->
                     val date = startDate.plusDays(offset.toLong())
                     val key = dayKey(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
@@ -339,7 +353,7 @@ object PedometerManager {
                             key in totalCaloriesByDay -> CalorieKind.TOTAL
                             else -> CalorieKind.UNKNOWN
                         },
-                        observedInTrack = key == todayKey || history.any { it.dayKey == key && it.observedInTrack }
+                        observedInTrack = key == todayKey || key in observedDays
                     )
                     if (entry.dayKey == todayKey || entry.steps > 0 || entry.caloriesKcal > 0) entry else null
                 }
@@ -359,7 +373,19 @@ object PedometerManager {
                 persistState(todayKey, todayEntry.steps, todayEntry.caloriesKcal, hasTodayCalories)
 
                 healthConnectSynced.value = true
-                if (refreshAll || historyReadStart.value == null) historyReadStart.value = startDate
+                when {
+                    fullRead -> {
+                        historyReadStart.value = startDate
+                        savedPrefs?.edit {
+                            putLong(fullReadAtKey, now)
+                            putInt(fullReadDaysKey, permittedHistoryDays)
+                            putString(fullReadStartKey, startDate.toString())
+                        }
+                    }
+                    // The stored history still covers the range of the last complete read.
+                    recentFullRead -> historyReadStart.value = previousFullReadStart
+                    historyReadStart.value == null -> historyReadStart.value = startDate
+                }
                 historyReadEnd.value = today
                 isAvailable.value = true
                 missingPermissions.value = if (missingOptionalPermissions.isNotEmpty()) missingOptionalPermissions else emptySet()
@@ -376,7 +402,7 @@ object PedometerManager {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("GymTracker", "Santé Connect", e)
             updateUnavailableState("Synchronisation podomètre impossible")
         }
     }
@@ -511,7 +537,7 @@ object PedometerManager {
             }
             history.addAll(list.sortedBy { dayKeyToMillis(it.dayKey) }.takeLast(historyLimit))
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("GymTracker", "Santé Connect", e)
         }
     }
 
@@ -1027,7 +1053,7 @@ private fun PedometerHistoryChart(points: List<StepChartPoint>) {
 fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss: () -> Unit) {
     var mediaRecord by rememberSaveable(stateSaver = MediaRecordSaver) { mutableStateOf<Record?>(null) }
     var recordToShare by remember { mutableStateOf<Record?>(null) }
-    val records by viewModel.getRecords(exercise.id).collectAsState(initial = emptyList())
+    val records by remember(viewModel, exercise.id) { viewModel.getRecords(exercise.id) }.collectAsState(initial = emptyList())
     var showLogDialog by remember { mutableStateOf(false) }; var showEditDialog by remember { mutableStateOf(false) }; var showDeleteConfirm by remember { mutableStateOf(false) }
     var recordToEdit by remember { mutableStateOf<Record?>(null) }; var recordToDelete by remember { mutableStateOf<Record?>(null) }; var showRecordOptions by remember { mutableStateOf<Record?>(null) }
     var chartMode by remember { mutableStateOf(ChartMode.PROGRESSION) }
@@ -1287,7 +1313,8 @@ private enum class ChartMode { PROGRESSION, REP_ESTIMATE }
 private enum class OneRmBasis { MAX, RECENT }
 private fun currentDayKey(): String = dayKey(System.currentTimeMillis())
 
-private fun dayKey(millis: Long): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(millis))
+private fun dayKey(millis: Long): String = java.time.Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+    .toLocalDate().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
 
 private fun dayKeyToMillis(dayKey: String): Long = runCatching {
     SimpleDateFormat("yyyyMMdd", Locale.US).parse(dayKey)?.time ?: System.currentTimeMillis()

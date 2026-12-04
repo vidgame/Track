@@ -1,4 +1,9 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
+
+import kotlinx.coroutines.tasks.await
+
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -166,6 +171,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -238,7 +244,6 @@ private fun estimateSmoothedExerciseProgressPercent(
 }
 
 // --- CHRONOMETRE GLOBAL ROBUSTE (Arrière-plan sécurisé) ---
-private const val UPDATE_CONFIG_DOC = "app_config/update"
 private const val APP_PREFS_NAME = "gym_prefs"
 private const val UPDATE_PREFS_KEY_LAST_VERSION = "update_reminder_last_version"
 private const val UPDATE_PREFS_KEY_LAST_SHOWN_AT = "update_reminder_last_shown_at"
@@ -328,7 +333,7 @@ private object InAppUpdateInstaller {
             state = InAppUpdateDownloadState(
                 phase = InAppUpdatePhase.Failed,
                 targetVersion = info.targetVersion,
-                message = "Lien de telechargement manquant."
+                message = "Lien de téléchargement manquant."
             )
             return
         }
@@ -341,7 +346,7 @@ private object InAppUpdateInstaller {
             phase = InAppUpdatePhase.Downloading,
             targetVersion = info.targetVersion,
             progress = 0f,
-            message = "Telechargement de ${info.targetVersion}..."
+            message = "Téléchargement de ${info.targetVersion}…"
         )
 
         scope.launch {
@@ -364,7 +369,7 @@ private object InAppUpdateInstaller {
                         progress = 1f,
                         downloadedBytes = file.length(),
                         totalBytes = file.length(),
-                        message = "Telechargement termine. Installation en attente."
+                        message = "Téléchargement terminé. Installation en attente."
                     )
                     runCatching { openInstaller(appContext, file) }
                         .onFailure { error ->
@@ -380,7 +385,7 @@ private object InAppUpdateInstaller {
                     state = InAppUpdateDownloadState(
                         phase = InAppUpdatePhase.Failed,
                         targetVersion = info.targetVersion,
-                        message = error.localizedMessage ?: "Echec du telechargement."
+                        message = error.localizedMessage ?: "Échec du téléchargement."
                     )
                 }
             }
@@ -412,7 +417,7 @@ private object InAppUpdateInstaller {
     private suspend fun downloadApk(context: Context, info: AppUpdateInfo): File {
         validateUpdateDownloadUrl(info.downloadUrl)
         val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetFile = File(updateDir, "gymtracker_${sanitizeVersionForFileName(info.targetVersion)}.apk")
+        val targetFile = File(updateDir, "track_${sanitizeVersionForFileName(info.targetVersion)}.apk")
         val tempFile = File(updateDir, "${targetFile.name}.part")
 
         val connection = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -421,13 +426,13 @@ private object InAppUpdateInstaller {
             readTimeout = 30000
             requestMethod = "GET"
             setRequestProperty("Accept", "application/octet-stream")
-            setRequestProperty("User-Agent", "GymTracker2-Update")
+            setRequestProperty("User-Agent", "Track-Update")
         }
 
         try {
             connection.connect()
             if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("Telechargement GitHub impossible (${connection.responseCode}).")
+                throw IllegalStateException("Téléchargement GitHub impossible (${connection.responseCode}).")
             }
             val totalBytes = connection.contentLengthLong
             validateUpdateDownloadSize(totalBytes)
@@ -440,7 +445,7 @@ private object InAppUpdateInstaller {
                     progress = if (totalBytes > 0) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else null,
                     downloadedBytes = downloadedBytes,
                     totalBytes = totalBytes,
-                    message = "Telechargement de ${info.targetVersion}..."
+                    message = "Téléchargement de ${info.targetVersion}…"
                 )
             }
             connection.inputStream.use { input ->
@@ -471,7 +476,7 @@ private object InAppUpdateInstaller {
 
         if (targetFile.exists()) targetFile.delete()
         if (!tempFile.renameTo(targetFile)) {
-            throw IllegalStateException("Impossible de finaliser le fichier de mise a jour.")
+            throw IllegalStateException("Impossible de finaliser le fichier de mise à jour.")
         }
         return targetFile
     }
@@ -509,7 +514,7 @@ private object InAppUpdateInstaller {
         try {
             context.startActivity(installIntent)
         } catch (error: ActivityNotFoundException) {
-            throw IllegalStateException("Aucun installateur Android n'a ete trouve.", error)
+            throw IllegalStateException("Aucun installateur Android n'a été trouvé.", error)
         }
     }
 
@@ -540,12 +545,6 @@ private fun saveTimerBubblePosition(prefs: SharedPreferences, position: Normaliz
     }
 }
 
-// --- TASK AWAIT (Firebase) ---
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { result -> if (cont.isActive) cont.resume(result) }
-    addOnFailureListener { error -> if (cont.isActive) cont.resumeWithException(error) }
-    addOnCanceledListener { if (cont.isActive) cont.cancel() }
-}
 
 // --- VIEWMODEL ---
 class GymViewModel(
@@ -555,8 +554,10 @@ class GymViewModel(
     private val checkUpdatesOnStart: Boolean = true,
     private val mediaContext: Context? = null
 ) : ViewModel() {
-    val allExercises = dao.getAllExercises()
-    val allRecords = dao.getAllRecords()
+    // One Room query per table, shared by every screen and derived state: a write no
+    // longer re-runs a full "SELECT * FROM records" for each collector.
+    val allExercises = dao.getAllExercises().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+    val allRecords = dao.getAllRecords().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     internal val progressionScore = combine(allExercises, allRecords) { exercises, records ->
         calculateProgressionScore(exercises, records)
@@ -575,6 +576,8 @@ class GymViewModel(
 
     private val _goals = mutableStateOf<List<Goal>>(emptyList())
     val goals: State<List<Goal>> = _goals
+    /** The stored goals could not be parsed: block uploads and goal edits until a restore. */
+    private var goalsUnreadable = false
 
     private val _favorites = mutableStateMapOf<Int, Boolean>()
     val favorites: Map<Int, Boolean> get() = _favorites
@@ -647,9 +650,32 @@ class GymViewModel(
                 }
                 _sessionReady.value = accountDataReady
                 if (isRealAccount && _isAutoSync.value) syncOnLogin()
+                cleanupLocalFiles()
             } catch (e: Exception) {
                 _syncState.value = "Erreur ouverture des données : ${e.localizedMessage}"
             }
+    }
+
+    /** Removes orphaned profile pictures and expired exports/updates left in the cache. */
+    private fun cleanupLocalFiles() {
+        val context = mediaContext ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val referenced = dataMutex.withLock {
+                    buildSet {
+                        sharedPrefs.getString("local_pfp_path", null)?.let { add(File(it).name) }
+                        dao.valuesReferencingProfilePictures().forEach { value ->
+                            PROFILE_PICTURE_NAME.findAll(value).forEach { add(it.value) }
+                        }
+                    }
+                }
+                cleanupLocalCaches(context.filesDir, context.cacheDir, referenced, System.currentTimeMillis())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("GymTracker", "Nettoyage des fichiers locaux impossible", e)
+            }
+        }
     }
 
     private suspend fun activateAccount(owner: String) {
@@ -694,34 +720,23 @@ class GymViewModel(
         _isCheckingUpdate.value = true
         try {
             val currentVersion = normalizeAppVersionLabel(installedVersion)
-            val snapshot = withTimeoutOrNull(5000L) {
-                Firebase.firestore.document(UPDATE_CONFIG_DOC).get().await()
-            } ?: return@launch
-            if (!snapshot.exists()) {
+            // Dernière release publiée du dépôt GitHub de l'app (lecture anonyme, dépôt public).
+            val release = withTimeoutOrNull(10_000L) {
+                withContext(Dispatchers.IO) { GitHubReleasesClient(BuildConfig.UPDATE_GITHUB_REPO).latestRelease() }
+            } ?: run {
                 rememberInstalledAppVersion(currentVersion)
                 _updateGateState.value = AppUpdateGateState.None
                 return@launch
             }
-
-            val targetVersionFromDoc = snapshot.getString("targetVersion")?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?.let(::normalizeAppVersionLabel)
-                ?: snapshot.getLong("targetVersionCode")?.toString()?.let(::normalizeAppVersionLabel)
-            val updateType = snapshot.getString("updateType") ?: "soft"
-            val targetVersion = targetVersionFromDoc ?: return@launch
-            val info = AppUpdateInfo(
-                targetVersion = targetVersion,
-                recommendedReminderDays = snapshot.getLong("recommendedReminderDays")?.toInt()?.coerceAtLeast(1) ?: 3,
-                downloadUrl = snapshot.getString("downloadUrl") ?: "",
-                title = snapshot.getString("title") ?: "Mise à jour disponible",
-                message = snapshot.getString("message") ?: "Une nouvelle version est disponible.",
-                whatsNew = snapshot.getString("whatsNew") ?: ""
-            )
+            val info = release.toAppUpdateInfo() ?: return@launch
+            val isMandatory = release.mandatory
 
             maybeQueueInstalledWhatsNew(currentVersion, info)
             val needsUpdate = compareAppVersionLabels(currentVersion, info.targetVersion) < 0
             _updateGateState.value = when {
-                needsUpdate && updateType == "mandatory" -> AppUpdateGateState.Mandatory(info)
+                // Never lock users out with a release that cannot be installed.
+                needsUpdate && isMandatory && isUsableUpdateUrl(info.downloadUrl) -> AppUpdateGateState.Mandatory(info)
+                needsUpdate && isMandatory -> AppUpdateGateState.Recommended(info)
                 needsUpdate && shouldShowRecommendedUpdate(info.targetVersion, info.recommendedReminderDays) -> AppUpdateGateState.Recommended(info)
                 else -> AppUpdateGateState.None
             }
@@ -856,8 +871,71 @@ class GymViewModel(
         }
     }
 
+    /**
+     * Deletes the account: all its Firestore documents, its local data (archives, restore
+     * copies, media, Drive settings, cloud cache), then the Firebase Auth account.
+     * Files already sent to Google Drive stay in the user's Drive (stated in the dialog).
+     */
+    fun deleteAccount(onFinished: (Result<Unit>) -> Unit) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (!isRealAccount || uid == null || uid != accountOwner) {
+            onFinished(Result.failure(IllegalStateException("Connecte-toi au compte à supprimer.")))
+            return
+        }
+        autoSyncJob?.cancel()
+        _sessionReady.value = false
+        viewModelScope.launch {
+            val result = runCatchingCancellable {
+                syncMutex.withLock {
+                    // withTimeout lèverait une CancellationException, relancée par runCatchingCancellable.
+                    withTimeoutOrNull(120_000L) { cloudBackups.deleteAccountData(uid) }
+                        ?: throw java.net.SocketTimeoutException("Suppression trop longue")
+                    dataMutex.withLock {
+                        activateAccount(GUEST_ACCOUNT)
+                        dao.removeAccountArchives(listOf("workouts:$uid", "preferences:$uid"))
+                        sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
+                        _isLoggedIn.value = false
+                        _syncState.value = "Désactivée"
+                    }
+                }
+                cloudCache?.let { withContext(Dispatchers.IO) { it.clear(uid) } }
+                mediaContext?.let { context ->
+                    SetMediaStore.get(context).deleteOwner(uid)
+                    DriveMediaBackup.forgetAccount(context, uid)
+                }
+                try {
+                    FirebaseAuth.getInstance().currentUser?.takeIf { it.uid == uid }?.delete()?.await()
+                } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+                    FirebaseAuth.getInstance().signOut()
+                    throw IllegalStateException("Tes données ont été supprimées. Pour supprimer aussi le compte de connexion, reconnecte-toi puis recommence.", e)
+                }
+                FirebaseAuth.getInstance().signOut()
+            }
+            _sessionReady.value = accountDataReady
+            onFinished(result.map { })
+        }
+    }
+
     private val firestore: FirebaseFirestore by lazy { Firebase.firestore }
     private val cloudBackups by lazy { CloudBackupStore(firestore) }
+    private val cloudCache by lazy { mediaContext?.let { CloudReadCache(java.io.File(it.noBackupFilesDir, "cloud-cache")) } }
+
+    /**
+     * Lit la sauvegarde cloud. Si le document racine n'a pas bougé depuis la dernière
+     * synchronisation, la copie locale de la sauvegarde évite de relire toutes les lignes.
+     */
+    private suspend fun readCloud(uid: String): CloudBackup {
+        // First access resolves noBackupFilesDir (disk): keep it off the main thread too.
+        val cache = withContext(Dispatchers.IO) { cloudCache }
+        if (cache != null) {
+            val root = cloudBackups.readRoot(uid)
+            withContext(Dispatchers.IO) { cache.read(uid, root) }?.let { return it }
+        }
+        val (root, backup) = cloudBackups.readWithRoot(uid)
+        // The cache is a file: never touch the disk from the main thread.
+        cache?.let { withContext(Dispatchers.IO) { it.write(uid, root, backup) } }
+        return backup
+    }
 
     private var autoSyncJob: Job? = null
 
@@ -901,7 +979,11 @@ class GymViewModel(
         }
     }
 
-    private suspend fun getLocalSnapshot() = WorkoutSnapshot(dao.exerciseSnapshot(), dao.recordSnapshot(), _goals.value, _bodyweightKg.value)
+    private suspend fun getLocalSnapshot(): WorkoutSnapshot {
+        val snapshot = WorkoutSnapshot(dao.exerciseSnapshot(), dao.recordSnapshot(), _goals.value, _bodyweightKg.value)
+        // Favorites only exist for real accounts' cloud backups; orphaned IDs are never published.
+        return snapshot.copy(favoriteRecordIds = snapshot.existingFavorites(_favorites.filterValues { it }.keys))
+    }
 
     fun syncOnLogin() {
         // Register before launching: sessionReady can become true before cloud recovery starts.
@@ -929,19 +1011,45 @@ class GymViewModel(
                 if (accountOwner != uid || !isRealAccount) return@sync
                 _syncState.value = "Synchronisation..."
                 try {
-                    val remote = withTimeout(15_000L) { cloudBackups.read(uid) }
+                    val remote = withTimeout(15_000L) { readCloud(uid) }
+                    val previousFingerprint = sharedPrefs.getString("sync_fingerprint", null)
                     val local = dataMutex.withLock {
                         if (accountOwner != uid || !isRealAccount) return@sync
-                        getLocalSnapshot()
+                        val current = getLocalSnapshot()
+                        val adopted = cloudFavoritesToAdopt(current, remote.snapshot, previousFingerprint)
+                        if (adopted.isEmpty()) current else {
+                            adopted.forEach { _favorites[it] = true }
+                            sharedPrefs.edit { adopted.forEach { putBoolean("fav_$it", true) } }
+                            getLocalSnapshot()
+                        }
                     }
                     val fingerprint = local.fingerprint()
                     val baseline = sharedPrefs.getString("sync_baseline", null)
-                    val previousFingerprint = sharedPrefs.getString("sync_fingerprint", null)
                     when (decideSync(local, remote, baseline, previousFingerprint, overwriteRevision)) {
                         SyncDecision.UP_TO_DATE -> rememberCloudSync(remote.revision, fingerprint)
                         SyncDecision.DOWNLOAD -> restoreFromCloudInternal(remote, uid, fingerprint)
                         SyncDecision.UPLOAD -> {
-                            val revision = withTimeout(60_000L) { cloudBackups.publish(uid, userEmail, local, remote) }
+                            if (goalsUnreadable) {
+                                // Never publish a snapshot without the goals that could not be read.
+                                _syncState.value = "Objectifs illisibles : récupère la sauvegarde cloud"
+                                return@sync
+                            }
+                            val published = try {
+                                withTimeout(60_000L) { cloudBackups.publish(uid, local, remote) }
+                            } catch (e: Exception) {
+                                cloudCache?.let { withContext(Dispatchers.IO) { it.clear(uid) } }
+                                throw e
+                            }
+                            cloudCache?.let { cache ->
+                                withContext(Dispatchers.IO) {
+                                    cache.write(uid, published.root, CloudBackup(
+                                        snapshot = local, revision = published.revision,
+                                        legacyFingerprint = remote.legacyFingerprint, requiresLegacyReview = false,
+                                        legacyFingerprintV2 = remote.legacyFingerprintV2, activeBackupId = published.root.activeBackupId
+                                    ))
+                                }
+                            }
+                            val revision = published.revision
                             if (accountOwner == uid && isRealAccount) rememberCloudSync(revision, fingerprint)
                             // Reclamation must never turn a confirmed upload into a timeout.
                             viewModelScope.launch {
@@ -993,7 +1101,7 @@ class GymViewModel(
                         if (accountOwner != uid || !isRealAccount) return@launch
                         getLocalSnapshot().fingerprint()
                     }
-                    restoreFromCloudInternal(withTimeout(15_000L) { cloudBackups.read(uid) }, uid, localFingerprint)
+                    restoreFromCloudInternal(withTimeout(15_000L) { readCloud(uid) }, uid, localFingerprint)
                 } catch (_: TimeoutCancellationException) { _syncState.value = "Connexion lente : données locales conservées" }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { _syncState.value = "Erreur Récup : ${e.localizedMessage}" }
@@ -1022,8 +1130,12 @@ class GymViewModel(
                 .put("goals_data", goalsJson(remote.snapshot.goals))
                 .put("sync_baseline", remote.revision)
                 .put("sync_fingerprint", remote.snapshot.fingerprint())
-            // Favorites reference record IDs; do not transfer them to unrelated records.
+            // Favorites reference record IDs: keep only those whose set is still the same
+            // (same ID, exercise and date), never transfer them to an unrelated set.
+            val keptFavorites = restoredFavoriteIds(dao.recordSnapshot(), remote.snapshot,
+                _favorites.filterValues { it }.keys, sharedPrefs.getString("sync_fingerprint", null))
             preferences.keys().asSequence().filter { it.startsWith("fav_") }.toList().forEach(preferences::remove)
+            keptFavorites.forEach { preferences.put("fav_$it", true) }
             accountDataReady = false
             dao.putAccountState(AccountState("current_preferences", captureAccountPreferences(sharedPrefs)))
             dao.restoreWorkoutData(remote.snapshot.exercises, remote.snapshot.records, preferences.toString())
@@ -1070,7 +1182,7 @@ class GymViewModel(
         val records = dao.getRecordsForExercise(exercise.id).first()
         dao.deleteExerciseWithRecords(exercise)
         records.forEach { removeFavorite(it.id) }
-        saveGoals(_goals.value.map { if (it.linkedExerciseId == exercise.id) it.copy(linkedExerciseId = null, autoValidate = false) else it })
+        if (!goalsUnreadable) saveGoalsLocked(_goals.value.map { if (it.linkedExerciseId == exercise.id) it.copy(linkedExerciseId = null, autoValidate = false) else it })
     }
     fun addRecord(record: Record): Job {
         var savedRecord: Record? = null
@@ -1127,8 +1239,17 @@ class GymViewModel(
     }
     fun getRecords(exoId: Int) = dao.getRecordsForExercise(exoId)
 
+    private fun goalWrite(operation: String, block: suspend () -> Unit): Job = localWrite(operation) {
+        check(!goalsUnreadable) { "Objectifs illisibles : récupère la sauvegarde cloud avant de les modifier." }
+        block()
+    }
+
     fun addGoal(name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         if (name.isBlank() || !target.isFinite() || target < 0f || targetReps <= 0) return
+        goalWrite("l'ajout de cet objectif") { addGoalLocked(name, target, targetReps, linkedExoId, autoValidate, exactMatch) }
+    }
+
+    private suspend fun addGoalLocked(name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         val newGoal = Goal(
             UUID.randomUUID().toString(),
             name,
@@ -1138,21 +1259,22 @@ class GymViewModel(
             autoValidate = autoValidate,
             exactMatch = exactMatch
         )
-        val currentList = _goals.value.toMutableList(); currentList.add(newGoal); saveGoals(currentList)
+        val currentList = _goals.value.toMutableList(); currentList.add(newGoal)
         if (linkedExoId != null && autoValidate) {
-            val owner = accountOwner
-            viewModelScope.launch {
-                val exo = dao.getExerciseById(linkedExoId) ?: return@launch
-                val records = dao.getRecordsForExercise(linkedExoId).first()
-                if (accountOwner == owner && _goals.value.firstOrNull { it.id == newGoal.id } == newGoal &&
-                    records.any { recordMatchesGoal(newGoal, exo, it) }) {
-                    setGoalCompletion(newGoal.id, true)
-                }
+            // Under dataMutex: the history read and the save see the same account.
+            val exo = dao.getExerciseById(linkedExoId)
+            if (exo != null && dao.getRecordsForExercise(linkedExoId).first().any { recordMatchesGoal(newGoal, exo, it) }) {
+                currentList[currentList.lastIndex] = newGoal.copy(isCompleted = true)
             }
         }
+        saveGoalsLocked(currentList)
     }
     fun updateGoal(goalId: String, name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         if (name.isBlank() || !target.isFinite() || target < 0f || targetReps <= 0) return
+        goalWrite("la modification de cet objectif") { updateGoalLocked(goalId, name, target, targetReps, linkedExoId, autoValidate, exactMatch) }
+    }
+
+    private suspend fun updateGoalLocked(goalId: String, name: String, target: Float, targetReps: Int, linkedExoId: Int?, autoValidate: Boolean, exactMatch: Boolean) {
         val currentList = _goals.value.toMutableList()
         val index = currentList.indexOfFirst { it.id == goalId }
         if (index == -1) return
@@ -1167,45 +1289,43 @@ class GymViewModel(
             exactMatch = exactMatch
         )
 
-        currentList[index] = updatedGoal
-        saveGoals(currentList)
-
-        if (updatedGoal.autoValidate && updatedGoal.linkedExerciseId != null) {
-            val owner = accountOwner
-            viewModelScope.launch {
-                val exo = dao.getExerciseById(updatedGoal.linkedExerciseId) ?: return@launch
-                val records = dao.getRecordsForExercise(updatedGoal.linkedExerciseId).first()
-                // History reads suspend: a newer edit or a manual completion must win.
-                if (accountOwner != owner || _goals.value.firstOrNull { it.id == updatedGoal.id } != updatedGoal) return@launch
-                setGoalCompletion(updatedGoal.id, records.any { recordMatchesGoal(updatedGoal, exo, it) })
-            }
-        }
+        currentList[index] = if (updatedGoal.autoValidate && updatedGoal.linkedExerciseId != null) {
+            val exo = dao.getExerciseById(updatedGoal.linkedExerciseId)
+            if (exo == null) updatedGoal else updatedGoal.copy(isCompleted =
+                dao.getRecordsForExercise(updatedGoal.linkedExerciseId).first().any { recordMatchesGoal(updatedGoal, exo, it) })
+        } else updatedGoal
+        saveGoalsLocked(currentList)
     }
-    fun deleteGoal(goal: Goal) { val currentList = _goals.value.toMutableList(); currentList.remove(goal); saveGoals(currentList) }
-    fun toggleGoalCompletion(goal: Goal) { setGoalCompletion(goal.id, !goal.isCompleted) }
+    fun deleteGoal(goal: Goal) = goalWrite("la suppression de cet objectif") {
+        saveGoalsLocked(_goals.value.filterNot { it.id == goal.id })
+    }
+    fun toggleGoalCompletion(goal: Goal) = goalWrite("la mise à jour de cet objectif") {
+        setGoalCompletionLocked(goal.id, !goal.isCompleted)
+    }
     private suspend fun checkGoalsForAutoValidation(record: Record) {
             val exo = dao.getExerciseById(record.exerciseId) ?: return
             _goals.value.filter { !it.isCompleted && it.autoValidate && it.linkedExerciseId == record.exerciseId }.forEach { goal ->
                 if (recordMatchesGoal(goal, exo, record)) {
-                    setGoalCompletion(goal.id, true)
+                    setGoalCompletionLocked(goal.id, true)
                 }
             }
     }
 
-    private fun setGoalCompletion(goalId: String, completed: Boolean) {
-        if (!accountDataReady) return
+    // Caller holds dataMutex (localWrite); maybeAutoSync runs after the lock is released.
+    private fun setGoalCompletionLocked(goalId: String, completed: Boolean) {
+        if (goalsUnreadable) return
         val currentList = _goals.value.toMutableList()
         val index = currentList.indexOfFirst { it.id == goalId }
         if (index != -1 && currentList[index].isCompleted != completed) {
             currentList[index] = currentList[index].copy(isCompleted = completed)
-            saveGoals(currentList)
+            saveGoalsLocked(currentList)
         }
     }
 
-    private fun saveGoals(list: List<Goal>) {
-        sharedPrefs.edit { putString("goals_data", goalsJson(list)) }
+    private fun saveGoalsLocked(list: List<Goal>) {
+        check(!goalsUnreadable) { "Objectifs illisibles." }
+        check(sharedPrefs.edit().putString("goals_data", goalsJson(list)).commit()) { "Écriture des objectifs impossible." }
         _goals.value = list
-        maybeAutoSync()
     }
 
     private fun goalsJson(list: List<Goal>): String {
@@ -1226,6 +1346,7 @@ class GymViewModel(
         return jsonArray.toString()
     }
     private fun loadGoals() {
+        goalsUnreadable = false
         val jsonStr = sharedPrefs.getString("goals_data", null) ?: return
         try {
             val jsonArray = JSONArray(jsonStr)
@@ -1246,7 +1367,13 @@ class GymViewModel(
                 )
             }
             _goals.value = list
-        } catch (e: Exception) { e.printStackTrace() }
+        } catch (e: Exception) {
+            // An empty list here would be uploaded as "no goals" and delete them in the cloud.
+            android.util.Log.e("GymTracker", "Objectifs illisibles", e)
+            goalsUnreadable = true
+            sharedPrefs.edit { putString("goals_data_unreadable_copy", jsonStr) }
+            _syncState.value = "Objectifs illisibles : récupère la sauvegarde cloud"
+        }
     }
     private fun calculateCategoryProgress(exercises: List<Exercise>, records: List<Record>): Map<String, Int?> {
         val progressMap = mutableMapOf<String, Int?>()
@@ -1384,18 +1511,18 @@ private fun DraggableTimerBubble(
                 Text(stateText, color = TextGray, fontSize = 11.sp)
                 Spacer(modifier = Modifier.width(6.dp))
                 if (timerRemaining == 0 && timerTotal > 0) {
-                    IconButton(onClick = { TimerManager.setTimer(context, timerTotal); TimerManager.resumeTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Refresh, null, tint = NeonGreen, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { TimerManager.setTimer(context, timerTotal); TimerManager.resumeTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Refresh, "Relancer le minuteur", tint = NeonGreen, modifier = Modifier.size(14.dp))
                     }
-                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Close, null, tint = TextGray, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, "Fermer le minuteur", tint = TextGray, modifier = Modifier.size(14.dp))
                     }
                 } else {
-                    IconButton(onClick = { if (isTimerRunning) TimerManager.pauseTimer(context) else TimerManager.resumeTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(if (isTimerRunning) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = NeonOrange, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { if (isTimerRunning) TimerManager.pauseTimer(context) else TimerManager.resumeTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(if (isTimerRunning) Icons.Default.Pause else Icons.Default.PlayArrow, if (isTimerRunning) "Mettre le minuteur en pause" else "Reprendre le minuteur", tint = NeonOrange, modifier = Modifier.size(14.dp))
                     }
-                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Stop, null, tint = TextGray, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { TimerManager.resetTimer(context) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Stop, "Arrêter le minuteur", tint = TextGray, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -1567,12 +1694,15 @@ private fun formatUpdateBytes(bytes: Long): String {
 fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScreenRequests: StateFlow<Int>) {
     val ready by vm.sessionReady
     val checkingUpdate by vm.isCheckingUpdate
-    if (!startupChecksComplete(ready, checkingUpdate, vm.isCheckingLoginSync)) {
+    // Local data is shown as soon as the session is open. The update check and the cloud
+    // sync continue in the background; only startup prompts wait for them.
+    val startupChecksDone = startupChecksComplete(ready, checkingUpdate, vm.isCheckingLoginSync)
+    if (!ready) {
         DriveMediaBackupBinding(null, showRecoveryPrompt = false)
         Box(Modifier.fillMaxSize().background(DarkBg), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = NeonBlue)
-                Text(if (checkingUpdate && ready && !vm.isCheckingLoginSync) "Vérification des mises à jour…" else vm.syncState.value,
+                Text(vm.syncState.value,
                     color = TextGray, modifier = Modifier.padding(24.dp))
                 if (vm.syncState.value.startsWith("Erreur")) {
                     TextButton(onClick = { vm.initializeSession() }) { Text("Réessayer") }
@@ -1685,6 +1815,14 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                     2 -> TimerScreen()
                 }
 
+                if (vm.isCheckingLoginSync) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)
+                            .semantics { contentDescription = "Synchronisation en cours" },
+                        color = NeonBlue, trackColor = DarkBg
+                    )
+                }
+
                 DraggableTimerBubble(
                     currentScreen = currentScreen,
                     timerRemaining = timerRemaining,
@@ -1718,7 +1856,11 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         val rewind = rememberMonthlyRewindLaunch(vm)
         val owner = vm.mediaAccountOwner
         val driveStates by DriveMediaBackup.states.collectAsState()
-        val drivePending = if (vm.isRealAccount) (driveStates[owner] ?: DriveMediaBackup.state(context, owner)).pendingRecovery else emptyList()
+        // Reading the stored state parses JSON preferences: never during composition.
+        val storedDriveState by produceState<DriveMediaState?>(null, owner) {
+            value = withContext(Dispatchers.IO) { DriveMediaBackup.state(context, owner) }
+        }
+        val drivePending = if (vm.isRealAccount) (driveStates[owner] ?: storedDriveState)?.pendingRecovery.orEmpty() else emptyList()
         var handledDrive by remember(owner) { mutableStateOf<List<DriveMediaArchive>>(emptyList()) }
         var activePrompt by rememberSaveable(owner) { mutableStateOf<StartupPrompt?>(null) }
         val pendingPrompts = buildSet {
@@ -1727,7 +1869,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
             if (rewind.summary != null || rewind.error) add(StartupPrompt.Rewind)
             if (drivePending.isNotEmpty() && drivePending != handledDrive) add(StartupPrompt.DriveRecovery)
         }
-        val prompt = nextStartupPrompt(activePrompt, pendingPrompts, whatsNewChecked && rewind.ready)
+        val prompt = nextStartupPrompt(activePrompt, pendingPrompts, whatsNewChecked && rewind.ready && startupChecksDone)
         SideEffect { activePrompt = prompt }
         val canShowStartupPrompt = vm.syncConflict.value == null && vm.localWriteFailure.value == null
         DriveMediaBackupBinding(if (vm.isRealAccount) owner else null,

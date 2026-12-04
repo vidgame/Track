@@ -1,53 +1,171 @@
-import test, {before} from 'node:test';
+// Tests des règles Firestore contre l'émulateur local (jamais la production).
+// Lancement : `npm test` dans ce dossier (voir README.md).
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 
-const project='demo-track-audit';
-const base=`http://127.0.0.1:8091/v1/projects/${project}/databases/(default)/documents/`;
-function token(uid,email,verified=true,provider='google.com'){
-  const now=Math.floor(Date.now()/1000);
-  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-  return enc({alg:'none',typ:'JWT'})+'.'+enc({aud:project,iss:`https://securetoken.google.com/${project}`,sub:uid,user_id:uid,iat:now,exp:now+3600,auth_time:now,email,email_verified:verified,firebase:{identities:{},sign_in_provider:provider}})+'.';
+const project = process.env.GCLOUD_PROJECT || 'demo-track-audit';
+const host = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8088';
+const base = `http://${host}/v1/projects/${project}/databases/(default)/documents/`;
+
+function token(uid, { email, verified = true, provider = 'google.com', claims = {} } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const enc = (x) => Buffer.from(JSON.stringify(x)).toString('base64url');
+  const payload = {
+    aud: project, iss: `https://securetoken.google.com/${project}`, sub: uid, user_id: uid,
+    iat: now, exp: now + 3600, auth_time: now, email, email_verified: verified,
+    firebase: { identities: {}, sign_in_provider: provider }, ...claims,
+  };
+  return `${enc({ alg: 'none', typ: 'JWT' })}.${enc(payload)}.`;
 }
-const admin=token('admin','Admin@example.invalid');
-const user=token('alice','alice@example.invalid');
-const unverified=token('pretender','Admin@example.invalid',false,'password');
-const anonymous=token('guest','Admin@example.invalid',true,'anonymous');
-async function request(path,auth,body){
-  const response=await fetch(base+path,{method:body?'PATCH':'GET',headers:{...(auth?{Authorization:`Bearer ${auth}`}:{ }),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
-  const result=await response.json();
-  return {status:response.status,result};
+
+// « owner » est le jeton spécial de l'émulateur qui contourne les règles (préparation des données).
+const OWNER = 'owner';
+const listedAdmin = token('admin', { email: 'Admin@example.invalid' });
+const claimAdmin = token('claim-admin', { email: 'other@example.invalid', claims: { admin: true } });
+const alice = token('alice', { email: 'alice@example.invalid' });
+const bob = token('bob', { email: 'bob@example.invalid' });
+const unverified = token('pretender', { email: 'Admin@example.invalid', verified: false, provider: 'password' });
+const anonymous = token('guest', { email: 'Admin@example.invalid', provider: 'anonymous' });
+
+const str = (v) => ({ stringValue: v });
+const int = (v) => ({ integerValue: String(v) });
+const dbl = (v) => ({ doubleValue: v });
+const bool = (v) => ({ booleanValue: v });
+const nul = () => ({ nullValue: null });
+const doc = (fields) => ({ fields });
+
+async function request(path, auth, body, method) {
+  const response = await fetch(base + path, {
+    method: method || (body ? 'PATCH' : 'GET'),
+    headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), 'Content-Type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  await response.text();
+  return response.status;
 }
-const content={fields:{test:{booleanValue:true}}};
-before(async()=>{
-  assert.equal((await request('app_config/admins','owner',{fields:{emails:{arrayValue:{values:[{stringValue:'Admin@example.invalid'}]}}}})).status,200);
-  assert.equal((await request('users/alice','owner',content)).status,200);
-  assert.equal((await request('users/alice/backups/kept','owner',content)).status,200);
-  assert.equal((await request('app_config/update','owner',content)).status,200);
+const read = (path, auth) => request(path, auth);
+const write = (path, auth, body) => request(path, auth, body);
+const remove = (path, auth) => request(path, auth, undefined, 'DELETE');
+
+const exercise = (id) => doc({ id: int(id), name: str('Développé couché'), category: str('Pectoraux'), isBodyweight: bool(false), bodyweightKg: dbl(0) });
+const record = (id) => doc({ id: int(id), exerciseId: int(1), date: int(1700000000000), weight: dbl(80), reps: int(8), bodyweightKg: dbl(0), note: nul() });
+const goal = (id) => doc({ id: str(id), name: str('100 kg'), targetWeight: dbl(100), targetReps: int(1), isCompleted: bool(false), linkedExerciseId: int(1), autoValidate: bool(true), exactMatch: bool(false) });
+const root = () => doc({ active_backup: str('kept'), last_sync: int(1), has_data: bool(true), counts: { mapValue: { fields: { records: int(1) } } }, timezone: str('Europe/Paris') });
+const updateConfig = (fields = {}) => doc({ targetVersion: str('v1.2'), updateType: str('soft'), downloadUrl: str('https://github.com/o/r/releases/download/v1.2/Track.apk'), title: str('Mise à jour'), ...fields });
+
+before(async () => {
+  assert.equal(await write('app_config/admins', OWNER, doc({ emails: { arrayValue: { values: [str('Admin@example.invalid')] } } })), 200);
+  assert.equal(await write('users/alice', OWNER, root()), 200);
+  assert.equal(await write('users/alice/backups/kept', OWNER, doc({ fingerprint: str('x'), created_at: int(1) })), 200);
+  assert.equal(await write('users/alice/backups/kept/records/1', OWNER, record(1)), 200);
+  assert.equal(await write('app_config/update', OWNER, updateConfig()), 200);
 });
-for(const [name,auth,allowed] of [['verified admin',admin,true],['unverified email',unverified,false],['anonymous',anonymous,false],['other user',user,false],['logged out',null,false],['different email case',token('case','admin@example.invalid'),false]]){
-  test(`${name}: admin list read and update write`,async()=>{
-    assert.equal((await request('app_config/admins',auth)).status,allowed?200:403);
-    assert.equal((await request('app_config/update',auth,content)).status,allowed?200:403);
+
+for (const [name, auth, allowed] of [
+  ['admin listé (e-mail vérifié)', listedAdmin, true],
+  ['admin par custom claim', claimAdmin, true],
+  ['e-mail non vérifié', unverified, false],
+  ['anonyme', anonymous, false],
+  ['autre utilisateur', alice, false],
+  ['déconnecté', null, false],
+  ['casse différente', token('case', { email: 'admin@example.invalid' }), false],
+]) {
+  test(`${name} : lecture de la liste admin et écriture de la configuration`, async () => {
+    assert.equal(await read('app_config/admins', auth), allowed ? 200 : 403);
+    assert.equal(await write('app_config/update', auth, updateConfig()), allowed ? 200 : 403);
   });
 }
-test('ordinary user cannot change administrators',async()=>assert.equal((await request('app_config/admins',user,content)).status,403));
-test('verified admin can preserve and rewrite the administrator list',async()=>assert.equal((await request('app_config/admins',admin,{fields:{emails:{arrayValue:{values:[{stringValue:'Admin@example.invalid'}]}}}})).status,200));
-test('owner keeps backup access; other and anonymous users are denied',async()=>{
-  assert.equal((await request('users/alice/backups/kept',user)).status,200);
-  assert.equal((await request('users/alice/backups/kept',admin)).status,403);
-  assert.equal((await request('users/alice/backups/kept',anonymous)).status,403);
-  assert.equal((await request('users/alice/backups/new',user,content)).status,200);
+
+test('personne ne peut modifier la liste des administrateurs depuis un client', async () => {
+  const list = doc({ emails: { arrayValue: { values: [str('Admin@example.invalid'), str('bob@example.invalid')] } } });
+  assert.equal(await write('app_config/admins', listedAdmin, list), 403);
+  assert.equal(await write('app_config/admins', claimAdmin, list), 403);
+  assert.equal(await write('app_config/admins', alice, list), 403);
 });
-test('public update remains readable without authentication',async()=>assert.equal((await request('app_config/update',null)).status,200));
-test('existing ChatGPT delegation stays read only and revocation still applies',async()=>{
-  const connector=token('connector',undefined,false,'anonymous');
-  const grant={fields:{ownerUid:{stringValue:'alice'},connectionId:{stringValue:'pairing'},enabled:{booleanValue:true}}};
-  const consent={fields:{connectionId:{stringValue:'pairing'},enabled:{booleanValue:true}}};
-  assert.equal((await request('chatgpt_grants/connector','owner',grant)).status,200);
-  assert.equal((await request('users/alice/integrations/chatgpt','owner',consent)).status,200);
-  assert.equal((await request('users/alice/backups/kept',connector)).status,200);
-  assert.equal((await request('users/alice/backups/kept',connector,content)).status,403);
-  grant.fields.enabled.booleanValue=false;
-  assert.equal((await request('chatgpt_grants/connector','owner',grant)).status,200);
-  assert.equal((await request('users/alice/backups/kept',connector)).status,403);
+
+test('la configuration de mise à jour est validée', async () => {
+  assert.equal(await write('app_config/update', listedAdmin, updateConfig({ updateType: str('bloquant') })), 403);
+  assert.equal(await write('app_config/update', listedAdmin, updateConfig({ downloadUrl: str('http://exemple/track.apk') })), 403);
+  assert.equal(await write('app_config/update', listedAdmin, updateConfig({ targetVersion: str('1.2-beta') })), 403);
+  assert.equal(await write('app_config/update', listedAdmin, updateConfig({ updateType: str('mandatory'), downloadUrl: str('') })), 403);
+  assert.equal(await write('app_config/update', listedAdmin, updateConfig({ inconnu: str('x') })), 403);
+  assert.equal(await write('app_config/update', listedAdmin, updateConfig({ updateType: str('mandatory') })), 200);
+});
+
+test('la configuration de mise à jour reste lisible sans authentification', async () => {
+  assert.equal(await read('app_config/update', null), 200);
+});
+
+test('seul le propriétaire accède à ses sauvegardes', async () => {
+  assert.equal(await read('users/alice/backups/kept', alice), 200);
+  assert.equal(await read('users/alice/backups/kept/records/1', alice), 200);
+  assert.equal(await read('users/alice/backups/kept', bob), 403);
+  assert.equal(await read('users/alice/backups/kept', listedAdmin), 403);
+  assert.equal(await read('users/alice/backups/kept', anonymous), 403);
+  assert.equal(await read('users/alice', null), 403);
+  assert.equal(await write('users/alice/backups/new', bob, doc({ fingerprint: str('x') })), 403);
+});
+
+test('le propriétaire écrit une sauvegarde complète valide', async () => {
+  assert.equal(await write('users/alice/backups/new', alice, doc({ fingerprint: str('a'), fingerprint_v2: str('v2:b'), fingerprint_v3: str('v3:c'), created_at: int(2), legacy_fingerprint: nul(), legacy_fingerprint_v2: nul(), currentBodyweightKg: dbl(80.5) })), 200);
+  assert.equal(await write('users/alice/backups/new/exercises/1', alice, exercise(1)), 200);
+  assert.equal(await write('users/alice/backups/new/records/2', alice, record(2)), 200);
+  assert.equal(await write('users/alice/backups/new/goals/g1', alice, goal('g1')), 200);
+  assert.equal(await write('users/alice', alice, root()), 200);
+  assert.equal(await remove('users/alice/backups/new/records/2', alice), 200);
+});
+
+test('les favoris sont acceptés dans les métadonnées de sauvegarde', async () => {
+  const list = (values) => ({ arrayValue: { values } });
+  assert.equal(await write('users/alice/backups/fav', alice, doc({ fingerprint: str('a'), fingerprint_v2: str('v2:b'), fingerprint_v4: str('v4:d'), created_at: int(3), favorite_record_ids: list([int(2), int(5)]) })), 200);
+  assert.equal(await write('users/alice/backups/fav', alice, doc({ fingerprint: str('a'), created_at: int(4), favorite_record_ids: list([]) })), 200);
+  assert.equal(await write('users/alice/backups/fav', alice, doc({ fingerprint: str('a'), favorite_record_ids: str('2,5') })), 403);
+});
+
+test('les anciennes collections restent écrites par les anciennes versions', async () => {
+  assert.equal(await write('users/alice/records/3', alice, record(3)), 200);
+  assert.equal(await write('users/alice/goals/old', alice, doc({ id: str('old'), name: str('Ancien'), target: dbl(50) })), 200);
+});
+
+test('les écritures hors schéma sont refusées', async () => {
+  assert.equal(await write('users/alice/inconnue/1', alice, record(1)), 403);
+  assert.equal(await write('users/alice/backups/new/inconnue/1', alice, record(1)), 403);
+  assert.equal(await write('users/alice/backups/new/records/9', alice, doc({ id: str('9'), exerciseId: int(1), date: int(1) })), 403);
+  assert.equal(await write('users/alice/backups/new/records/9', alice, doc({ id: int(9), exerciseId: int(1), date: int(1), note: str('x'.repeat(6000)) })), 403);
+  assert.equal(await write('users/alice/backups/new/exercises/9', alice, doc({ id: int(9), name: str('x'.repeat(300)), category: str('c') })), 403);
+  assert.equal(await write('users/alice/backups/new', alice, doc({ fingerprint: str('a'), autre: str('x') })), 403);
+  assert.equal(await write('users/alice', alice, doc({ active_backup: int(3) })), 403);
+  assert.equal(await write('users/alice', alice, doc({ last_sync: str('hier') })), 403);
+});
+
+test('la délégation ChatGPT retirée ne donne plus aucun accès', async () => {
+  const connector = token('connector', { verified: false, provider: 'anonymous' });
+  const grant = doc({ ownerUid: str('alice'), connectionId: str('pairing'), enabled: bool(true) });
+  const consent = doc({ connectionId: str('pairing'), enabled: bool(true) });
+  // Un ancien grant présent en base (créé avant le retrait).
+  assert.equal(await write('chatgpt_grants/connector', OWNER, grant), 200);
+  assert.equal(await write('users/alice/integrations/chatgpt', OWNER, consent), 200);
+  assert.equal(await read('users/alice', connector), 403);
+  assert.equal(await read('users/alice/backups/kept', connector), 403);
+  assert.equal(await read('users/alice/backups/kept/records/1', connector), 403);
+  assert.equal(await read('users/alice/integrations/chatgpt', connector), 403);
+  // Plus personne ne peut créer de grant ; le propriétaire peut nettoyer les anciens.
+  assert.equal(await write('chatgpt_grants/other', alice, grant), 403);
+  assert.equal(await read('chatgpt_grants/connector', connector), 403);
+  assert.equal(await read('users/alice/integrations/chatgpt', alice), 200);
+  assert.equal(await remove('users/alice/integrations/chatgpt', alice), 200);
+  assert.equal(await remove('chatgpt_grants/connector', bob), 403);
+  assert.equal(await remove('chatgpt_grants/connector', alice), 200);
+});
+
+test("le propriétaire peut supprimer toutes ses données (suppression de compte)", async () => {
+  assert.equal(await write('users/carol', OWNER, root()), 200);
+  assert.equal(await write('users/carol/backups/b1', OWNER, doc({ fingerprint: str('x') })), 200);
+  assert.equal(await write('users/carol/backups/b1/records/1', OWNER, record(1)), 200);
+  assert.equal(await write('users/carol/records/1', OWNER, record(1)), 200);
+  const carol = token('carol', { email: 'carol@example.invalid' });
+  for (const path of ['users/carol/backups/b1/records/1', 'users/carol/backups/b1', 'users/carol/records/1', 'users/carol']) {
+    assert.equal(await remove(path, bob), 403);
+    assert.equal(await remove(path, carol), 200);
+  }
 });

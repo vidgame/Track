@@ -1,4 +1,4 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -347,32 +347,20 @@ private fun scheduleDailyStepNotification(context: Context, enabled: Boolean) {
         set(java.util.Calendar.MILLISECOND, 0)
         if (timeInMillis <= now.timeInMillis) add(java.util.Calendar.DAY_OF_YEAR, 1)
     }
+    // No permission is requested for this reminder. When the rest timer's exact-alarm
+    // permission is granted, reuse it: an inexact alarm can be delayed by up to an hour.
     try {
-        val canUseExactAlarm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-        if (canUseExactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (TimerManager.canRingOnTime(context)) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
-        } else if (canUseExactAlarm) {
-            @Suppress("DEPRECATION")
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
         } else {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
         }
     } catch (_: SecurityException) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
-        } else {
-            @Suppress("DEPRECATION")
-            alarmManager.set(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
-        }
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pendingIntent)
     }
 }
 
-private fun canScheduleDailyStepNotificationExactly(context: Context): Boolean {
-    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-}
-
-private fun openExactAlarmSettings(context: Context) {
+internal fun openExactAlarmSettings(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     runCatching {
         context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
@@ -391,7 +379,7 @@ class DailyStepNotificationReceiver : BroadcastReceiver() {
             try {
                 val todayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
                 var steps = if (prefs.getString("steps_day", "") == todayKey) prefs.getInt("steps_today", 0).coerceAtLeast(0) else 0
-                runCatching {
+                runCatchingCancellable {
                     val provider = "com.google.android.apps.healthdata"
                     if (HealthConnectClient.getSdkStatus(appContext, provider) == HealthConnectClient.SDK_AVAILABLE) {
                         val client = HealthConnectClient.getOrCreate(appContext, provider)
@@ -455,6 +443,10 @@ object TimerManager {
     private const val FINISH_ALARM_ID = 1001
     private const val CHANNEL_ID_ALERT = "timer_channel_alert"
     private const val CHANNEL_ID_VIBRATE = "timer_channel_vibrate"
+    /** Silent channel for the countdown: only the end of the rest may alert. */
+    private const val CHANNEL_ID_PROGRESS = "timer_channel_progress"
+    /** HyperOS islands do not animate the Android chronometer: they need one update per second. */
+    private val needsPerSecondNotification: Boolean = Build.MANUFACTURER.lowercase(Locale.ROOT) in setOf("xiaomi", "redmi", "poco")
     private var notificationManager: NotificationManager? = null
 
     private var restored = false
@@ -508,8 +500,14 @@ object TimerManager {
                     setSound(null, null)
                     enableVibration(true)
                 }
+                val progressChannel = NotificationChannel(CHANNEL_ID_PROGRESS, "Chronomètre (compte à rebours)", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Temps de repos restant, sans son ni vibration"
+                    setSound(null, null)
+                    enableVibration(false)
+                }
                 notificationManager?.createNotificationChannel(alertChannel)
                 notificationManager?.createNotificationChannel(vibrateChannel)
+                notificationManager?.createNotificationChannel(progressChannel)
             }
         }
     }
@@ -535,13 +533,22 @@ object TimerManager {
         )
     }
 
+    /** Android 14+ no longer grants exact alarms by default: the end of rest could ring late. */
+    fun canRingOnTime(context: Context): Boolean {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+    }
+
     private fun scheduleFinishAlarm(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val triggerAt = targetEndTimeMs.longValue
         if (triggerAt <= 0L) return
         val pi = getFinishPendingIntent(context)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (!canRingOnTime(context)) {
+                // Without the permission, ask for the closest possible inexact alarm.
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             } else {
                 @Suppress("DEPRECATION")
@@ -589,9 +596,19 @@ object TimerManager {
                 val ringtone = RingtoneManager.getRingtone(appContext, uri)
                 ringtone?.play()
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("GymTracker", "Sonnerie de fin de repos impossible", e)
             }
         }
+    }
+
+    private fun notificationsCanAlert(context: Context): Boolean {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = manager.getNotificationChannel(if (isTimerMuted.value) CHANNEL_ID_VIBRATE else CHANNEL_ID_ALERT)
+            if (channel != null && channel.importance < NotificationManager.IMPORTANCE_DEFAULT) return false
+        }
+        return true
     }
 
     fun finishTimer(context: Context) {
@@ -607,7 +624,10 @@ object TimerManager {
             targetEndTimeMs.longValue = 0L
             cancelFinishAlarm(context)
             persist(context)
-            triggerTimerAlert(context)
+            init(context)
+            // One alert only: the notification channel rings and vibrates; the manual
+            // alert is a fallback when notifications cannot alert.
+            if (!notificationsCanAlert(context)) triggerTimerAlert(context)
             updateNotification(context, alertNow = true)
         }
     }
@@ -641,13 +661,20 @@ object TimerManager {
             timerRemaining.intValue % 60
         )
 
-        val channelId = if (isTimerMuted.value) CHANNEL_ID_VIBRATE else CHANNEL_ID_ALERT
+        val finished = timerRemaining.intValue == 0 && timerTotal.intValue > 0
+        val channelId = when {
+            !finished -> CHANNEL_ID_PROGRESS
+            isTimerMuted.value -> CHANNEL_ID_VIBRATE
+            else -> CHANNEL_ID_ALERT
+        }
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+            .setSmallIcon(R.drawable.ic_notification_timer)
             .setContentTitle(title)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (finished) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
+            .setCategory(if (finished) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(isTimerRunning.value)
             .setOnlyAlertOnce(!alertNow)
+            .setSilent(!alertNow)
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -662,21 +689,22 @@ object TimerManager {
             )
         )
 
-        if (timerRemaining.intValue == 0 && timerTotal.intValue > 0) {
+        if (finished) {
             builder.setContentText("Repos terminé")
-            if (alertNow) {
-                if (isTimerMuted.value) {
-                    builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
-                    builder.setSilent(true)
-                } else {
-                    builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-                    builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
-                }
+            if (alertNow && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                // Before Android 8 there are no channels: the notification carries the alert.
+                if (!isTimerMuted.value) builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+                builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
             }
             builder.addAction(android.R.drawable.ic_media_play, "Relancer", getPendingIntent(context, "RESTART_TIMER"))
             builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Fermer", getPendingIntent(context, "STOP_TIMER"))
         } else if (isTimerRunning.value) {
             builder.setContentText(remainingText)
+            // The system animates the countdown: no need to repost every second.
+            builder.setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setWhen(targetEndTimeMs.longValue)
+                .setShowWhen(true)
 
             builder.addAction(android.R.drawable.ic_media_pause, "Pause", getPendingIntent(context, "PAUSE_TIMER"))
             builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Arrêter", getPendingIntent(context, "STOP_TIMER"))
@@ -829,13 +857,15 @@ object TimerManager {
                     } else if (timerRemaining.intValue != diff) {
                         withContext(Dispatchers.Main) {
                             timerRemaining.intValue = diff
-                            // HyperOS does not update the custom island text from Compose state.
-                            // Re-post the same notification once per displayed second so both
-                            // the compact and expanded island receive the new countdown value.
-                            updateNotification(appContext)
+                            // HyperOS does not update the custom island text from Compose state:
+                            // only there, re-post once per displayed second. Elsewhere the
+                            // notification chronometer counts down by itself.
+                            if (needsPerSecondNotification) updateNotification(appContext)
                         }
                     }
-                    delay(200)
+                    // Wake up at the next displayed second instead of polling every 200 ms.
+                    val untilNextSecond = (targetEndTimeMs.longValue - System.currentTimeMillis()) % 1_000L
+                    delay(if (untilNextSecond in 1L..999L) untilNextSecond + 5L else 1_000L)
                 }
             }
         }
@@ -905,6 +935,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.DEBUG) {
+            // Debug builds log disk access on the main thread (reads during composition, commits…).
+            android.os.StrictMode.setThreadPolicy(
+                android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().penaltyLog().build()
+            )
+        }
         // Match the launch theme: present content without a preview/reveal animation.
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
@@ -1196,7 +1232,9 @@ fun ProfileDialog(
     onRewindClick: () -> Unit = {},
     onAnalysisClick: () -> Unit = {},
     onExportClick: () -> Unit,
-    exportBusy: Boolean = false
+    exportBusy: Boolean = false,
+    /** Supprime le compte ; le rappel reçoit null en cas de succès, sinon le message d'erreur. */
+    onDeleteAccount: (onDone: (String?) -> Unit) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
@@ -1222,9 +1260,7 @@ fun ProfileDialog(
             profileImageError = null
             profileImageJob = profileImageScope.launch {
                 try {
-                    withContext(Dispatchers.IO) {
-                        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    }
+                    // No persistable permission: the photo is cropped and copied right away.
                     val pickedBitmap = decodeBitmapFromUri(context, uri)
                     if (pickedBitmap != null) {
                         cropSourceBitmap = pickedBitmap
@@ -1248,7 +1284,7 @@ fun ProfileDialog(
             canManageUpdateConfig = false
             return@LaunchedEffect
         }
-        canManageUpdateConfig = runCatching { AdminUpdateManager.isAdminEmail(userEmail) }.getOrDefault(false)
+        canManageUpdateConfig = runCatchingCancellable { AdminUpdateManager.isAdminEmail(userEmail) }.getOrDefault(false)
     }
     val avatarBitmap by produceState<Bitmap?>(initialValue = null, localPfpPath, localPfpUri) {
         value = loadProfileBitmap(context, localPfpPath, localPfpUri)
@@ -1259,6 +1295,9 @@ fun ProfileDialog(
         var showBodyweightDialog by remember { mutableStateOf(false) }
         var showPseudoDialog by remember { mutableStateOf(false) }
         var showLogoutConfirmDialog by remember { mutableStateOf(false) }
+        var showDeleteAccountDialog by remember { mutableStateOf(false) }
+        var deleteAccountBusy by remember { mutableStateOf(false) }
+        var deleteAccountError by remember { mutableStateOf<String?>(null) }
         var showRestoreConfirmDialog by remember { mutableStateOf(false) }
         var bodyweightInput by remember { mutableStateOf(if (currentBodyweightKg > 0f) currentBodyweightKg.toString() else "") }
         var pseudoInput by remember { mutableStateOf(localPseudo) }
@@ -1296,7 +1335,8 @@ fun ProfileDialog(
                         onSettings = { currentState = "SETTINGS" },
                         onLogout = { showLogoutConfirmDialog = true },
                         onLogin = onLoginClick,
-                        onDismiss = onDismiss
+                        onDismiss = onDismiss,
+                        onDeleteAccount = { deleteAccountError = null; showDeleteAccountDialog = true }
                     )
                 } else if (currentState == "SETTINGS") {
                     ProfileSettings(
@@ -1324,7 +1364,9 @@ fun ProfileDialog(
                     var thresholdInput by remember { mutableStateOf(savedSettings.threshold.toString()) }
                     var previewMessageIndex by remember { mutableIntStateOf(-1) }
                     var testFeedback by remember { mutableStateOf("") }
-                    var exactAlarmsAllowed by remember { mutableStateOf(canScheduleDailyStepNotificationExactly(context)) }
+                    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                        if (!granted) testFeedback = "Notifications refusées : autorise-les dans les paramètres Android pour recevoir le rappel."
+                    }
                     val notificationsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                         androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     val parsedThreshold = thresholdInput.toIntOrNull()?.takeIf { it > 0 }
@@ -1482,26 +1524,15 @@ fun ProfileDialog(
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        if (enabled && !exactAlarmsAllowed) {
-                            Button(
-                                onClick = { openExactAlarmSettings(context) },
-                                colors = ButtonDefaults.buttonColors(containerColor = NeonOrange.copy(alpha = 0.16f)),
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Icon(Icons.Rounded.Alarm, null, tint = NeonOrange)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text("Autoriser les alarmes exactes", color = NeonOrange, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("Cette autorisation est nécessaire pour recevoir le rappel à l’heure exacte.", color = TextGray, fontSize = 12.sp)
+                        if (enabled) {
+                            Text("Le rappel arrive à l’heure choisie si les alarmes exactes sont autorisées pour le minuteur ; sinon Android peut le retarder jusqu’à une heure pour économiser la batterie.", color = TextGray, fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(14.dp))
                         }
                         OutlinedButton(
                             onClick = {
                                 testFeedback = if (postDailyStepNotification(context, PedometerManager.stepsToday.intValue)) "Notification de test envoyée." else "Autorise les notifications de Track dans les paramètres Android, puis réessaie."
                                 if (!notificationsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    (context as? ComponentActivity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+                                    notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -1526,9 +1557,8 @@ fun ProfileDialog(
                                 if (newSettings.enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
                                 ) {
-                                    (context as? ComponentActivity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+                                    notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 }
-                                exactAlarmsAllowed = canScheduleDailyStepNotificationExactly(context)
                                 reminderSnackbarScope.launch {
                                     val confirmation = if (newSettings.enabled) {
                                         "Rappel enregistré à %02d:%02d".format(newSettings.hour, newSettings.minute)
@@ -1572,7 +1602,7 @@ fun ProfileDialog(
                 icon = { Icon(Icons.Rounded.CloudDownload, null, tint = NeonOrange) },
                 title = { Text("Récupérer du cloud ?", color = TextWhite) },
                 text = { Text(
-                    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris seront réinitialisés.\n\nUne copie locale des données remplacées sera conservée par l’application.",
+                    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie locale des données remplacées sera conservée par l’application.",
                     color = TextGray
                 ) },
                 containerColor = CardBg,
@@ -1678,6 +1708,46 @@ fun ProfileDialog(
                     }
                 }
             }
+        }
+
+        if (showDeleteAccountDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!deleteAccountBusy) showDeleteAccountDialog = false },
+                containerColor = CardBg,
+                title = { Text("Supprimer mon compte", color = TextWhite, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        Text(
+                            "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), " +
+                                "les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\n" +
+                                "Le dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. " +
+                                "Pense à exporter tes données avant si tu veux les garder.",
+                            color = TextGray, fontSize = 14.sp
+                        )
+                        deleteAccountError?.let {
+                            Spacer(Modifier.height(12.dp))
+                            Text(it, color = NeonRed, fontSize = 13.sp)
+                        }
+                        if (deleteAccountBusy) {
+                            Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = NeonRed)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !deleteAccountBusy, onClick = {
+                        deleteAccountBusy = true
+                        deleteAccountError = null
+                        onDeleteAccount { error ->
+                            deleteAccountBusy = false
+                            if (error == null) showDeleteAccountDialog = false else deleteAccountError = error
+                        }
+                    }) { Text("Supprimer définitivement", color = NeonRed, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !deleteAccountBusy, onClick = { showDeleteAccountDialog = false }) { Text("Annuler", color = TextGray) }
+                }
+            )
         }
 
         profileImageError?.let { message ->

@@ -5,7 +5,9 @@ export const mean = xs => xs.length ? sum(xs) / xs.length : null;
 export const median = xs => { const a = [...xs].sort((a,b)=>a-b); return a.length ? (a[Math.floor((a.length-1)/2)] + a[Math.ceil((a.length-1)/2)])/2 : null; };
 export const pct = (a,b) => b > 0 ? (a-b)/b*100 : null;
 const dayFormatters = new Map();
-export function dayKey(ms, timezone = 'Europe/Brussels') {
+/** Fuseau du système, utilisé quand la sauvegarde ne précise pas le sien. */
+export function systemTimeZone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } }
+export function dayKey(ms, timezone = systemTimeZone()) {
   if(!dayFormatters.has(timezone))dayFormatters.set(timezone,new Intl.DateTimeFormat('en-CA', {timeZone:timezone, year:'numeric', month:'2-digit', day:'2-digit'}));
   return dayFormatters.get(timezone).format(ms);
 }
@@ -19,7 +21,8 @@ export function normalize(raw) {
   if (raw.weightUnit && raw.weightUnit !== 'kg') throw Error('Seuls les exports en kg sont pris en charge.');
   if (raw.schemaVersion != null && raw.schemaVersion !== 1) throw Error('Version d’export non prise en charge.');
   if (raw.exercises.length > 20000 || raw.records.length > 500000) throw Error('Export trop volumineux (maximum 500 000 séries).');
-  let timezone = raw.timezone || 'Europe/Brussels';
+  const timezoneSource = raw.timezone ? 'data' : 'system';
+  let timezone = raw.timezone || systemTimeZone();
   try { dayKey(Date.now(), timezone); } catch { throw Error('Fuseau horaire invalide dans le fichier.'); }
   const warnings = [], ids = new Set();
   const exercises = raw.exercises.map(e => {
@@ -27,6 +30,7 @@ export function normalize(raw) {
     ids.add(e.id);
     return {id:e.id, name:e.name, category:String(e.category || 'Autres'), isBodyweight:e.isBodyweight===true, bodyweightKg:Number(e.bodyweightKg)||0};
   });
+  const exerciseById = new Map(exercises.map(e => [e.id, e]));
   const recordIds = new Set(); let rejected = 0;
   const records = [];
   for (const r of raw.records) {
@@ -34,14 +38,14 @@ export function normalize(raw) {
     recordIds.add(r.id);
     if (!ids.has(r.exerciseId) || !Number.isFinite(r.date) || r.date < 946684800000 || r.date > Date.now()+DAY || !Number.isFinite(r.weight) || !Number.isInteger(r.reps) || r.reps<=0 || r.reps>1000 || !Number.isFinite(r.bodyweightKg ?? 0) || (r.bodyweightKg ?? 0)<0) { rejected++; continue; }
     // Negative assistance is valid only for bodyweight exercises.
-    if (r.weight < 0 && !exercises.find(e=>e.id===r.exerciseId).isBodyweight) { rejected++; continue; }
+    if (r.weight < 0 && !exerciseById.get(r.exerciseId).isBodyweight) { rejected++; continue; }
     records.push({...r, bodyweightKg:r.bodyweightKg||0, note:typeof r.note==='string'?r.note:'', date:r.date});
   }
   if(rejected) warnings.push(`${rejected} série(s) historique(s) invalide(s) ou sans exercice exclue(s) des calculs.`);
   records.sort((a,b)=>a.date-b.date || a.id-b.id);
   const dailyActivity = (Array.isArray(raw.dailyActivity)?raw.dailyActivity:[]).filter(a=>/^\d{4}-\d{2}-\d{2}$/.test(a.day) && Number.isFinite(a.steps) && a.steps>=0).map(a=>({day:a.day,steps:a.steps,caloriesKcal:Number.isFinite(a.caloriesKcal)&&a.caloriesKcal>0?a.caloriesKcal:null}));
   const activityMap = new Map(dailyActivity.map(a=>[a.day,a]));
-  return {exercises,records,goals:Array.isArray(raw.goals)?raw.goals:[],dailyActivity:[...activityMap.values()].sort((a,b)=>a.day.localeCompare(b.day)),timezone,
+  return {exercises,records,goals:Array.isArray(raw.goals)?raw.goals:[],dailyActivity:[...activityMap.values()].sort((a,b)=>a.day.localeCompare(b.day)),timezone,timezoneSource,
     currentBodyweightKg:Number(raw.currentBodyweightKg)||null,exportedAt:raw.exportedAt||null,favoriteRecordIds:Array.isArray(raw.favoriteRecordIds)?raw.favoriteRecordIds:[],warnings, rejected};
 }
 export function loadFor(e,r) { return e.isBodyweight ? (r.bodyweightKg>0 ? Math.max(0,r.bodyweightKg+r.weight):null) : r.weight; }
@@ -70,7 +74,7 @@ export function correlation(pairs) {
   const xx=sum(pairs.map(p=>(p[0]-mx)**2)),yy=sum(pairs.map(p=>(p[1]-my)**2));
   return xx&&yy ? {r:sum(pairs.map(p=>(p[0]-mx)*(p[1]-my)))/Math.sqrt(xx*yy),n:pairs.length}:null;
 }
-export function performanceFactors(exercise,records,timezone='Europe/Brussels') {
+export function performanceFactors(exercise,records,timezone=systemTimeZone()) {
   const rs=records.filter(r=>r.exerciseId===exercise.id).sort((a,b)=>a.date-b.date);
   const days=[...groupBy(rs,r=>dayKey(r.date,timezone))].map(([day,rows])=>{
     const valid=rows.map(r=>e1rm(exercise,r)).filter(v=>v!==null&&v>0);

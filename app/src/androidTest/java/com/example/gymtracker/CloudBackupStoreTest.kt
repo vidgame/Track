@@ -15,7 +15,7 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Requires a local Firestore emulator on port 8093; never uses the production project. */
+/** Requires a local Firestore emulator on port 8088 (firebase.json); never uses the production project. */
 class CloudBackupStoreTest {
     private fun <T> com.google.android.gms.tasks.Task<T>.waitForTest(): T = Tasks.await(this, 30, TimeUnit.SECONDS)
 
@@ -27,7 +27,7 @@ class CloudBackupStoreTest {
             .setProjectId("demo-track-cloud").setApplicationId("1:123456789:android:cloudtest")
             .setApiKey("test-only-api-key").build(), "cloud-test-${UUID.randomUUID()}")
         val firestore = FirebaseFirestore.getInstance(app)
-        firestore.useEmulator("10.0.2.2", 8093)
+        firestore.useEmulator("10.0.2.2", 8088)
         firestore.firestoreSettings = FirebaseFirestoreSettings.Builder().setPersistenceEnabled(false).build()
         val uid = "test-${UUID.randomUUID()}"
         val user = firestore.collection("users").document(uid)

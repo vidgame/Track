@@ -14,7 +14,7 @@ La dernière vérification automatique réalisée dans ce projet comptait **42 t
 
 Pour les fonctions physiques, utilise au moins un vrai téléphone : écran éteint, vibrations, son, redémarrage, batterie et Santé Connect. Pour la compatibilité, vise un appareil ou émulateur Android 8/8.1 (API 26/27) pour les fonctions de base, Android 12 pour les alarmes exactes et Android 13 ou plus pour l'autorisation de notifications. Sur un système sans Santé Connect disponible, l'application doit rester utilisable.
 
-**Important pour les tests de mise à jour :** `app_config/update` est une configuration partagée par les utilisateurs du projet Firebase. Un simple compte de test n'isole pas cette configuration. Teste les mises à jour bloquantes et les liens invalides avec un projet Firebase de test et une construction configurée pour ce projet, avant toute publication dans la configuration réelle.
+**Important pour les tests de mise à jour :** la dernière release publiée du dépôt GitHub (`UPDATE_GITHUB_REPO`) est proposée à tous les utilisateurs dès sa publication. Teste les mises à jour bloquantes et les liens invalides avec une construction pointant vers un dépôt de test (`UPDATE_GITHUB_REPO=ton-compte/track-test` dans `local.properties`), ou garde la release en brouillon, avant toute publication sur le vrai dépôt.
 
 **2. Installer la mise à jour sans perdre les données — indispensable**
 

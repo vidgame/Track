@@ -8,8 +8,15 @@ internal data class WorkoutSnapshot(
     val exercises: List<Exercise> = emptyList(),
     val records: List<Record> = emptyList(),
     val goals: List<Goal> = emptyList(),
-    val currentBodyweightKg: Float? = null
+    val currentBodyweightKg: Float? = null,
+    /**
+     * Séries favorites. null : information absente (sauvegarde d'une version antérieure),
+     * à ne pas confondre avec un ensemble vide publié par une version qui synchronise les favoris.
+     */
+    val favoriteRecordIds: Set<Int>? = null
 ) {
+    /** Copie sans les champs ajoutés après les empreintes v2/v3, pour les lecteurs plus anciens. */
+    fun withoutFavorites(): WorkoutSnapshot = copy(favoriteRecordIds = null)
     val isEmpty: Boolean get() = exercises.isEmpty() && records.isEmpty() && goals.isEmpty() && (currentBodyweightKg ?: 0f) == 0f
 
     fun validate() {
@@ -30,6 +37,11 @@ internal data class WorkoutSnapshot(
             require(record.id > 0) { "Sauvegarde : identifiant invalide pour une série de l'exercice ${record.exerciseId}." }
             require(record.weight.isFinite() && record.bodyweightKg.isFinite()) { "Sauvegarde : poids invalide dans la série ${record.id} (exercice ${record.exerciseId})." }
         }
+        favoriteRecordIds?.let { favorites ->
+            require(favorites.size <= MAX_CLOUD_FAVORITES) { "Sauvegarde : trop de favoris." }
+            val recordIds = records.mapTo(HashSet()) { it.id }
+            require(favorites.all { it in recordIds }) { "Sauvegarde : favori sans série correspondante." }
+        }
         goals.forEach { goal ->
             require(goal.id.isNotBlank()) { "Sauvegarde : identifiant manquant pour l'objectif « ${goal.name} »." }
             require(goal.targetWeight.isFinite()) { "Sauvegarde : poids invalide pour l'objectif « ${goal.name} »." }
@@ -41,6 +53,7 @@ internal data class WorkoutSnapshot(
         .put("records", JSONArray(records.sortedBy { it.id }.map { JSONObject(it.cloudFields()) }))
         .put("goals", JSONArray(goals.sortedBy { it.id }.map { JSONObject(it.cloudFields()) }))
         .apply { currentBodyweightKg?.let { put("currentBodyweightKg", it.toDouble()) } }
+        .apply { favoriteRecordIds?.let { put("favoriteRecordIds", JSONArray(it.sorted())) } }
         .toString()
 
     // Explicit field order makes this stable across JSON implementations and list ordering.
@@ -50,8 +63,9 @@ internal data class WorkoutSnapshot(
 
     fun matchesStoredFingerprint(stored: String?): Boolean = when {
         stored == null -> false
-        stored.startsWith("v3:") -> stored == fingerprint()
-        stored.startsWith("v2:") -> stored == copy(currentBodyweightKg = null).fingerprint()
+        stored.startsWith("v4:") -> stored == fingerprint()
+        stored.startsWith("v3:") -> stored == withoutFavorites().fingerprint()
+        stored.startsWith("v2:") -> stored == withoutFavorites().copy(currentBodyweightKg = null).fingerprint()
         else -> stored == legacyFingerprint()
     }
 
@@ -90,7 +104,18 @@ internal data class WorkoutSnapshot(
             field("currentBodyweightKg")
             field(currentBodyweightKg)
         }
-        val prefix = if (version == 1) "" else if (currentBodyweightKg == null) "v2:" else "v3:"
+        // v4 covers the favorites. Without favorites the hash stays identical to v2/v3.
+        val favorites = favoriteRecordIds.orEmpty().sorted()
+        if (version == 2 && favorites.isNotEmpty()) {
+            field("favoriteRecordIds")
+            favorites.forEach(::field)
+        }
+        val prefix = when {
+            version == 1 -> ""
+            favorites.isNotEmpty() -> "v4:"
+            currentBodyweightKg == null -> "v2:"
+            else -> "v3:"
+        }
         return prefix + digest.digest().joinToString("") { "%02x".format(it) }
     }
 
@@ -105,7 +130,10 @@ internal data class WorkoutSnapshot(
                 }
             }
             return fromFields(rows("exercises"), rows("records"), rows("goals"))
-                .withCloudProfile(mapOf("currentBodyweightKg" to json.opt("currentBodyweightKg").takeUnless { it == JSONObject.NULL }))
+                .withCloudProfile(mapOf(
+                    "currentBodyweightKg" to json.opt("currentBodyweightKg").takeUnless { it == JSONObject.NULL },
+                    FAVORITES_FIELD to json.optJSONArray("favoriteRecordIds")?.let { array -> (0 until array.length()).map { array.get(it) } }
+                ))
         }
 
         fun fromFields(

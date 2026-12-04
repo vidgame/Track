@@ -1,4 +1,4 @@
-﻿package com.example.gymtracker
+package com.example.gymtracker
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
@@ -206,6 +206,34 @@ class TimerActionReceiver : BroadcastReceiver() {
 }
 
 // ECRAN CHRONOMETRE MODERNE
+/** Without the exact-alarm permission (default on Android 14+), the end of rest can ring late. */
+@Composable
+private fun ExactAlarmNotice() {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var canRingOnTime by remember { mutableStateOf(TimerManager.canRingOnTime(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) canRingOnTime = TimerManager.canRingOnTime(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (canRingOnTime) return
+    Card(
+        colors = CardDefaults.cardColors(containerColor = NeonOrange.copy(alpha = 0.12f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text("La fin du repos peut sonner en retard quand l’app est en arrière-plan.", color = TextWhite, fontSize = 13.sp)
+            TextButton(onClick = { openExactAlarmSettings(context) }) {
+                Text("Autoriser les alarmes exactes", color = NeonOrange, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimerScreen() {
@@ -229,6 +257,7 @@ fun TimerScreen() {
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(modifier = Modifier.height(12.dp))
+            ExactAlarmNotice()
             Spacer(modifier = Modifier.weight(0.6f))
 
             val progress = if (timerTotal > 0) timerRemaining.toFloat() / timerTotal else 0f

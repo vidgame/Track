@@ -74,16 +74,27 @@ internal fun rememberMonthlyRewindLaunch(vm: GymViewModel): MonthlyRewindLaunchS
     val context = androidx.compose.ui.platform.LocalContext.current
     val owner = vm.mediaAccountOwner
     val archive = remember(context, owner) { MonthlyRewindArchive(context.getSharedPreferences("monthly_rewinds", android.content.Context.MODE_PRIVATE), owner) }
-    val firstObserved = remember(archive) { archive.firstObserved() }
+    // SharedPreferences reads and commits stay off the main thread and out of composition.
+    val firstObserved by produceState<LocalDate?>(null, archive) {
+        value = withContext(Dispatchers.IO) { archive.firstObserved() }
+    }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    var activeMonth by rememberSaveable(owner) { mutableStateOf(archive.pendingLaunch()?.toString()) }
+    var activeMonth by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var pendingChecked by remember(owner) { mutableStateOf(false) }
     var error by remember(owner) { mutableStateOf(false) }
     var checked by remember(owner) { mutableStateOf(false) }
     val activityReady = PedometerManager.initialHistoryLoadFinished.value
-    LaunchedEffect(owner, lifecycle, activityReady) {
+    LaunchedEffect(owner, firstObserved) {
+        if (firstObserved == null || pendingChecked) return@LaunchedEffect
+        if (activeMonth == null) activeMonth = withContext(Dispatchers.IO) { archive.pendingLaunch()?.toString() }
+        pendingChecked = true
+    }
+    LaunchedEffect(owner, lifecycle, activityReady, firstObserved, pendingChecked) {
+        val observedSince = firstObserved ?: return@LaunchedEffect
+        if (!pendingChecked) return@LaunchedEffect
         if (activeMonth != null) checked = true
         if (activityReady && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && activeMonth == null) {
-            val nonEmptyMonths = archive.months().filter { archive.read(it)?.hasActivity() == true }.toSet()
+            val nonEmptyMonths = withContext(Dispatchers.IO) { archive.months().filter { archive.read(it)?.hasActivity() == true }.toSet() }
             val month = pendingRewindMonth(LocalDate.now(), nonEmptyMonths)
             if (month != null) {
                 try {
@@ -91,7 +102,7 @@ internal fun rememberMonthlyRewindLaunch(vm: GymViewModel): MonthlyRewindLaunchS
                 val activity = PedometerManager.history.toList()
                 val data = withContext(Dispatchers.Default) { buildMonthlyRewind(workouts.first, workouts.second, activity, month) }
                 val complete = PedometerManager.activityCovers(month)
-                if (data.isEligible(firstObserved)) {
+                if (data.isEligible(observedSince)) {
                     if (withContext(Dispatchers.IO) { archive.save(data, complete, pendingLaunch = true) }) activeMonth = month.toString() else error = true
                 }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -100,8 +111,17 @@ internal fun rememberMonthlyRewindLaunch(vm: GymViewModel): MonthlyRewindLaunchS
             checked = true
         }
     }
-    val summary = activeMonth?.let { runCatching { archive.read(YearMonth.parse(it)) }.getOrNull() }?.takeIf { it.isEligible(firstObserved) }
-    return MonthlyRewindLaunchState(checked, summary, summary?.let { archive.isActivityComplete(it.month) } ?: false, error) {
+    val loaded by produceState<Triple<String, MonthlyRewindData?, Boolean>?>(null, archive, activeMonth, firstObserved) {
+        val month = activeMonth
+        val since = firstObserved
+        value = if (month == null || since == null) null else withContext(Dispatchers.IO) {
+            val data = runCatching { archive.read(YearMonth.parse(month)) }.getOrNull()?.takeIf { it.isEligible(since) }
+            Triple(month, data, data?.let { archive.isActivityComplete(it.month) } ?: false)
+        }
+    }
+    val current = loaded?.takeIf { it.first == activeMonth }
+    val ready = checked && (activeMonth == null || current != null)
+    return MonthlyRewindLaunchState(ready, current?.second, current?.third ?: false, error) {
         archive.acknowledgeLaunch()
         activeMonth = null
         error = false
@@ -119,7 +139,9 @@ internal fun MonthlyRewindLaunch(state: MonthlyRewindLaunchState) {
 internal fun MonthlyRewindLibrary(owner: String, onRecalculate: (suspend (YearMonth) -> MonthlyRewindData)? = null, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val archive = remember(context, owner) { MonthlyRewindArchive(context.getSharedPreferences("monthly_rewinds", android.content.Context.MODE_PRIVATE), owner) }
-    val months = remember(archive) { archive.months().filter { archive.read(it)?.hasActivity() == true } }
+    val months by produceState(emptyList<YearMonth>(), archive) {
+        value = withContext(Dispatchers.IO) { archive.months().filter { archive.read(it)?.hasActivity() == true } }
+    }
     var selected by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var revision by remember(owner) { mutableIntStateOf(0) }

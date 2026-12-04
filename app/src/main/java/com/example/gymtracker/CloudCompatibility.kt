@@ -22,7 +22,7 @@ internal fun selectCloudBackup(
     } else {
         // Backups made before this marker existed cannot prove the legacy data
         // is unchanged. Ask for a choice when the two copies differ.
-        versioned.fingerprint() != fingerprint
+        versioned.withoutFavorites().fingerprint() != fingerprint
     }
     return CloudBackup(
         snapshot = if (legacyChanged || versioned == null) legacy else versioned,

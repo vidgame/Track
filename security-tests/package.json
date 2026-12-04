@@ -1,0 +1,10 @@
+{
+  "name": "track-security-tests",
+  "private": true,
+  "description": "Tests des règles Firestore de Track contre l'émulateur local",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-track-audit --config ../firebase.json \"node --test firestore-rules.test.mjs\"",
+    "test:running-emulator": "node --test firestore-rules.test.mjs"
+  }
+}
