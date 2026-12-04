@@ -13,7 +13,7 @@
     "pack": "npm run build:auth && electron-builder --win --dir",
     "dist": "npm run build:auth && electron-builder --win portable"
   },
-  "devDependencies": { "firebase": "^12.0.0", "electron": "^45.0.0", "electron-builder": "^26.0.0", "esbuild": "^0.25.0" },
+  "devDependencies": { "firebase": "^13.4.0", "electron": "^45.5.0", "electron-builder": "^26.0.0", "esbuild": "^0.28.2" },
   "overrides": { "@grpc/grpc-js": "^1.13.6" },
   "build": {
     "appId": "com.track.desktop",
