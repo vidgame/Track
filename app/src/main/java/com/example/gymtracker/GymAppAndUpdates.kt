@@ -902,6 +902,8 @@ class GymViewModel(
                 mediaContext?.let { context ->
                     SetMediaStore.get(context).deleteOwner(uid)
                     DriveMediaBackup.forgetAccount(context, uid)
+                    // users/{uid}.legal_acceptance est parti avec le document ; on oublie aussi la copie locale.
+                    forgetLegalAcceptance(context, uid)
                 }
                 try {
                     FirebaseAuth.getInstance().currentUser?.takeIf { it.uid == uid }?.delete()?.await()
@@ -1746,6 +1748,11 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     var whatsNewChecked by remember { mutableStateOf(false) }
     var homeSearchMode by remember { mutableStateOf(false) }
     var recordsSearchMode by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val legal = remember(context) { LegalAcceptanceController(context.applicationContext, { Firebase.firestore }) }
+    val legalOwner = if (vm.isRealAccount) vm.mediaAccountOwner else GUEST_ACCOUNT
+    val currentLegalOwner by rememberUpdatedState(legalOwner)
+    val currentIsLoggedIn by rememberUpdatedState(vm.isLoggedIn.value)
 
     LaunchedEffect(updateState) {
         showRecommendedUpdate = updateState is AppUpdateGateState.Recommended
@@ -1760,6 +1767,8 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 installedWhatsNew = context.readInstalledWhatsNew()
+                // Site relu au plus une fois par jour ; sinon seule la date d'entrée en vigueur est réévaluée.
+                if (currentIsLoggedIn) scope.launch { legal.refresh(currentLegalOwner) }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1779,8 +1788,34 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
 
     if (!isLoggedIn) {
         DriveMediaBackupBinding(null, showRecoveryPrompt = false)
-        LoginScreen(onLoginSuccess = { uid, email -> vm.loginUser(uid, email) })
+        LoginScreen(onLoginSuccess = { uid, email ->
+            legal.recordLoginAcceptance(guest = uid == "guest_user")
+            vm.loginUser(uid, email)
+        })
     } else {
+        LaunchedEffect(legalOwner) { legal.refresh(legalOwner) }
+        val legalStatus by legal.status
+        // Refus : l'utilisateur garde l'accès à ses données pour les exporter ou supprimer son compte.
+        var legalRefused by rememberSaveable(legalOwner) { mutableStateOf(false) }
+        var legalAccepting by remember { mutableStateOf(false) }
+        val acceptLegal: () -> Unit = {
+            legalAccepting = true
+            scope.launch {
+                try { legal.accept(legalOwner) } finally { legalAccepting = false; legalRefused = false }
+            }
+        }
+        val requiredLegal = legalStatus as? LegalStatus.Required
+        if (requiredLegal != null && !legalRefused) {
+            DriveMediaBackupBinding(null, showRecoveryPrompt = false)
+            LegalAcceptanceScreen(
+                published = requiredLegal.published,
+                isRealAccount = vm.isRealAccount,
+                accepting = legalAccepting,
+                onAccept = acceptLegal,
+                onRefuse = { legalRefused = true }
+            )
+            return
+        }
         var currentScreen by rememberSaveable { mutableStateOf(if (timerScreenRequest > 0) 2 else 0) }
 
         LaunchedEffect(timerScreenRequest) {
@@ -1805,14 +1840,36 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
             containerColor = DarkBg
         ) { padding ->
             Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-                when (currentScreen) {
-                    0 -> DashboardScreen(vm, onSearchModeChanged = { homeSearchMode = it })
-                    1 -> PerformanceScreen(
-                        vm,
-                        onSearchModeChanged = { recordsSearchMode = it },
-                        openPedometerScreenRequest = pedometerScreenRequest
-                    )
-                    2 -> TimerScreen()
+                val legalNotice = legalStatus as? LegalStatus.Notice
+                val dismissedNotice by legal.noticeDismissed
+                // Les bandeaux poussent l'écran vers le bas au lieu de le recouvrir : le bouton
+                // Profil (export, suppression du compte) doit rester accessible après un refus.
+                Column(Modifier.fillMaxSize()) {
+                    if (requiredLegal != null && legalRefused) {
+                        LegalRefusedBanner(
+                            isRealAccount = vm.isRealAccount,
+                            onReview = { legalRefused = false },
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        )
+                    } else if (legalNotice != null && dismissedNotice != legal.noticeKey(legalNotice)) {
+                        LegalNoticeBanner(
+                            notice = legalNotice,
+                            onAccept = acceptLegal,
+                            onDismiss = { legal.dismissNotice(legalNotice) },
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        )
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (currentScreen) {
+                            0 -> DashboardScreen(vm, onSearchModeChanged = { homeSearchMode = it })
+                            1 -> PerformanceScreen(
+                                vm,
+                                onSearchModeChanged = { recordsSearchMode = it },
+                                openPedometerScreenRequest = pedometerScreenRequest
+                            )
+                            2 -> TimerScreen()
+                        }
+                    }
                 }
 
                 if (vm.isCheckingLoginSync) {

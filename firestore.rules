@@ -87,6 +87,28 @@ service cloud.firestore {
         && optInt(data, 'created_at') && optNumber(data, 'currentBodyweightKg');
     }
 
+    // Version des conditions acceptée (issue #40). Seul le propriétaire l'écrit, et
+    // l'horodatage est celui du serveur : on ne peut pas antidater une acceptation.
+    function validLegalVersion(v) {
+      return v is string && v.matches('^[0-9]{1,4}([.][0-9]{1,4}){0,2}$');
+    }
+
+    function validLegalAcceptance(v) {
+      return v is map
+        && v.keys().hasAll(['terms_version', 'privacy_version', 'accepted_at'])
+        && v.keys().hasOnly(['terms_version', 'privacy_version', 'accepted_at', 'app_version', 'client_accepted_at'])
+        && validLegalVersion(v.terms_version) && validLegalVersion(v.privacy_version)
+        && v.accepted_at == request.time
+        && optString(v, 'app_version', 32) && optInt(v, 'client_accepted_at');
+    }
+
+    // Les autres écritures du document racine (synchronisation) laissent le champ intact :
+    // il n'est revalidé que s'il change. Il ne peut pas être retiré seul (il part avec le document).
+    function legalAcceptanceKeptOrValid(before) {
+      return request.resource.data.get('legal_acceptance', null) == before.get('legal_acceptance', null)
+        || validLegalAcceptance(request.resource.data.get('legal_acceptance', null));
+    }
+
     // Le document racine peut contenir des champs écrits par d'anciennes versions :
     // on valide le type des champs connus et on borne le nombre de champs.
     function validUserRoot(data) {
@@ -103,7 +125,10 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read, delete: if trackOwner(userId);
-      allow create, update: if trackOwner(userId) && validUserRoot(request.resource.data);
+      allow create: if trackOwner(userId) && validUserRoot(request.resource.data)
+        && legalAcceptanceKeptOrValid({});
+      allow update: if trackOwner(userId) && validUserRoot(request.resource.data)
+        && legalAcceptanceKeptOrValid(resource.data);
 
       // Sauvegardes versionnées.
       match /backups/{backupId} {

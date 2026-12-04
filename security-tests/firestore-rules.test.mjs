@@ -169,3 +169,82 @@ test("le propriétaire peut supprimer toutes ses données (suppression de compte
     assert.equal(await remove(path, carol), 200);
   }
 });
+
+// --- Acceptation versionnée des conditions (issue #40) -----------------------------------
+
+// Équivalent REST de `set(..., SetOptions.merge())` avec `FieldValue.serverTimestamp()`.
+async function commit(path, auth, fields, { mask, serverTime = [] } = {}) {
+  const name = `projects/${project}/databases/(default)/documents/${path}`;
+  const response = await fetch(base.replace(/documents\/$/, 'documents:commit'), {
+    method: 'POST',
+    headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      writes: [{
+        update: { name, fields },
+        ...(mask ? { updateMask: { fieldPaths: mask } } : {}),
+        updateTransforms: serverTime.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })),
+      }],
+    }),
+  });
+  await response.text();
+  return response.status;
+}
+
+const legal = (fields = {}) => ({ mapValue: { fields: { terms_version: str('2.0'), privacy_version: str('2.0'), app_version: str('1.2'), client_accepted_at: int(1700000000000), ...fields } } });
+const acceptLegal = (path, auth, fields) => commit(path, auth, { legal_acceptance: legal(fields) }, { mask: ['legal_acceptance'], serverTime: ['legal_acceptance.accepted_at'] });
+
+test("le propriétaire enregistre la version acceptée avec l'heure du serveur", async () => {
+  const dave = token('dave', { email: 'dave@example.invalid' });
+  // Nouvel utilisateur : le document racine est créé par l'acceptation.
+  assert.equal(await acceptLegal('users/dave', dave), 200);
+  assert.equal(await read('users/dave', dave), 200);
+  // Nouvelle version acceptée plus tard (autre appareil, par exemple).
+  assert.equal(await acceptLegal('users/dave', dave, { terms_version: str('2.1'), privacy_version: str('2.0.1') }), 200);
+  // Champs facultatifs absents.
+  assert.equal(await commit('users/dave', dave, { legal_acceptance: { mapValue: { fields: { terms_version: str('3'), privacy_version: str('3') } } } },
+    { mask: ['legal_acceptance'], serverTime: ['legal_acceptance.accepted_at'] }), 200);
+});
+
+test("la synchronisation ne touche pas à l'acceptation déjà enregistrée", async () => {
+  const erin = token('erin', { email: 'erin@example.invalid' });
+  assert.equal(await acceptLegal('users/erin', erin), 200);
+  // Écriture fusionnée de la sauvegarde : l'ancien `accepted_at` n'est pas revalidé.
+  assert.equal(await commit('users/erin', erin, { active_backup: str('b1'), last_sync: int(5), has_data: bool(true) },
+    { mask: ['active_backup', 'last_sync', 'has_data'] }), 200);
+  assert.equal(await commit('users/erin', erin, { last_sync: int(6) }, { mask: ['last_sync'] }), 200);
+  // Retirer le champ seul est refusé ; il part avec le document (suppression du compte).
+  assert.equal(await commit('users/erin', erin, {}, { mask: ['legal_acceptance'] }), 403);
+  assert.equal(await commit('users/erin', erin, { legal_acceptance: nul() }, { mask: ['legal_acceptance'] }), 403);
+});
+
+test("l'acceptation est validée strictement", async () => {
+  const frank = token('frank', { email: 'frank@example.invalid' });
+  // Horodatage fourni par le client au lieu de celui du serveur : antidatage impossible.
+  assert.equal(await commit('users/frank', frank, { legal_acceptance: legal({ accepted_at: { timestampValue: '2020-01-01T00:00:00Z' } }) },
+    { mask: ['legal_acceptance'] }), 403);
+  assert.equal(await commit('users/frank', frank, { legal_acceptance: legal() }, { mask: ['legal_acceptance'] }), 403);
+  assert.equal(await acceptLegal('users/frank', frank, { terms_version: str('2.0-beta') }), 403);
+  assert.equal(await acceptLegal('users/frank', frank, { terms_version: int(2) }), 403);
+  assert.equal(await acceptLegal('users/frank', frank, { privacy_version: str('') }), 403);
+  assert.equal(await acceptLegal('users/frank', frank, { app_version: str('x'.repeat(40)) }), 403);
+  assert.equal(await acceptLegal('users/frank', frank, { client_accepted_at: str('hier') }), 403);
+  assert.equal(await acceptLegal('users/frank', frank, { inconnu: str('x') }), 403);
+  assert.equal(await commit('users/frank', frank, { legal_acceptance: { mapValue: { fields: { terms_version: str('2.0') } } } },
+    { mask: ['legal_acceptance'], serverTime: ['legal_acceptance.accepted_at'] }), 403);
+  assert.equal(await commit('users/frank', frank, { legal_acceptance: str('2.0') }, { mask: ['legal_acceptance'] }), 403);
+  assert.equal(await acceptLegal('users/frank', frank), 200);
+});
+
+test("personne d'autre ne lit ni n'écrit l'acceptation d'un utilisateur", async () => {
+  const gina = token('gina', { email: 'gina@example.invalid' });
+  assert.equal(await acceptLegal('users/gina', gina), 200);
+  assert.equal(await acceptLegal('users/gina', bob), 403);
+  assert.equal(await acceptLegal('users/gina', anonymous), 403);
+  assert.equal(await acceptLegal('users/gina', listedAdmin), 403);
+  assert.equal(await acceptLegal('users/gina', null), 403);
+  assert.equal(await read('users/gina', bob), 403);
+  assert.equal(await read('users/gina', listedAdmin), 403);
+  // Suppression du compte : l'acceptation part avec le document racine.
+  assert.equal(await remove('users/gina', gina), 200);
+  assert.equal(await read('users/gina', OWNER), 404);
+});
