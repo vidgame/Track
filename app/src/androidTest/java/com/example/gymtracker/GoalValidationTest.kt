@@ -71,32 +71,36 @@ class GoalValidationTest {
         compose.waitForIdle()
     }
 
-    @Test fun pendingCreationCannotCompleteANewerHarderTarget() {
+    // La création d'un objectif est sérialisée : il n'apparaît qu'une fois sa validation terminée,
+    // donc aucune modification ne peut se glisser pendant que la lecture de l'historique est en cours.
+    @Test fun pendingCreationIsInvisibleUntilItsValidationEnds() {
         compose.runOnUiThread {
             holdNextRead = true
             vm.addGoal("Objectif", 20f, 1, 1, true, false)
         }
         compose.waitUntil(10_000) { entered.isCompleted }
-        compose.runOnUiThread {
-            vm.updateGoal(vm.goals.value.single().id, "Plus difficile", 200f, 1, 1, true, false)
-        }
+        compose.runOnUiThread { assertTrue(vm.goals.value.isEmpty()) }
         releaseOldResult()
-        assertEquals(200f, vm.goals.value.single().targetWeight)
-        assertFalse(vm.goals.value.single().isCompleted)
+        compose.waitUntil(10_000) { vm.goals.value.size == 1 }
+        assertEquals(20f, vm.goals.value.single().targetWeight)
+        assertTrue("50 kg x 1 atteint l'objectif de 20 kg", vm.goals.value.single().isCompleted)
     }
 
-    @Test fun disablingAutomaticValidationDiscardsItsPendingResult() {
+    @Test fun editingAGoalRevalidatesItAgainstTheNewTarget() {
         compose.runOnUiThread {
             holdNextRead = true
             vm.addGoal("Objectif", 20f, 1, 1, true, false)
         }
         compose.waitUntil(10_000) { entered.isCompleted }
-        compose.runOnUiThread {
-            vm.updateGoal(vm.goals.value.single().id, "Objectif", 20f, 1, 1, false, false)
-        }
         releaseOldResult()
-        assertFalse(vm.goals.value.single().autoValidate)
-        assertFalse(vm.goals.value.single().isCompleted)
+        compose.waitUntil(10_000) { vm.goals.value.singleOrNull()?.isCompleted == true }
+        val id = vm.goals.value.single().id
+        compose.runOnUiThread { vm.updateGoal(id, "Plus difficile", 200f, 1, 1, true, false) }
+        compose.waitUntil(10_000) { vm.goals.value.single().targetWeight == 200f }
+        assertFalse("200 kg n'est pas atteint", vm.goals.value.single().isCompleted)
+        compose.runOnUiThread { vm.updateGoal(id, "Objectif", 20f, 1, 1, true, false) }
+        compose.waitUntil(10_000) { vm.goals.value.single().targetWeight == 20f }
+        assertTrue(vm.goals.value.single().isCompleted)
     }
 
     @Test fun pendingEditCannotUndoManualCompletion() {

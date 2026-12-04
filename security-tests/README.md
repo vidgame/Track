@@ -19,6 +19,14 @@ npm test
 
 Les tests Android instrumentés qui utilisent Firestore (`CloudBackupStoreTest`, `CleanupDataLossTest`) se connectent au même port via `10.0.2.2:8088` depuis l'émulateur Android.
 
+Ils se connectent aussi à l'émulateur Auth (`10.0.2.2:9098`) pour passer par les vraies règles. Pour lancer tous les tests instrumentés (émulateur Android démarré) :
+
+```sh
+firebase emulators:exec --only firestore,auth --project demo-track-cloud --config firebase.json "gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.firestoreEmulator=true"
+```
+
+Attention : `connectedDebugAndroidTest` installe la version debug puis la désinstalle, ce qui efface les données de Track sur l'appareil de test.
+
 ## Administrateurs
 
 Le rôle administrateur repose sur le custom claim `admin: true`. Il s'attribue hors de l'application, avec l'Admin SDK et un compte de service, par exemple :
