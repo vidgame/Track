@@ -248,3 +248,71 @@ test("personne d'autre ne lit ni n'écrit l'acceptation d'un utilisateur", async
   assert.equal(await remove('users/gina', gina), 200);
   assert.equal(await read('users/gina', OWNER), 404);
 });
+
+// --- Suppression de compte : seul le propriétaire, jamais quelqu'un d'autre ---------------------
+
+test("personne d'autre que le propriétaire ne peut effacer ou vider un compte", async () => {
+  const victim = 'victim';
+  const paths = [
+    `users/${victim}/backups/b1/exercises/1`, `users/${victim}/backups/b1/records/1`, `users/${victim}/backups/b1/goals/g1`,
+    `users/${victim}/backups/b1`, `users/${victim}/exercises/1`, `users/${victim}/records/1`, `users/${victim}/goals/g1`,
+    `users/${victim}/integrations/chatgpt`, `users/${victim}`,
+  ];
+  const seed = async () => {
+    assert.equal(await write(`users/${victim}`, OWNER, root()), 200);
+    assert.equal(await write(`users/${victim}/backups/b1`, OWNER, doc({ fingerprint: str('x'), created_at: int(1) })), 200);
+    for (const parent of [`users/${victim}/backups/b1`, `users/${victim}`]) {
+      assert.equal(await write(`${parent}/exercises/1`, OWNER, exercise(1)), 200);
+      assert.equal(await write(`${parent}/records/1`, OWNER, record(1)), 200);
+      assert.equal(await write(`${parent}/goals/g1`, OWNER, goal('g1')), 200);
+    }
+    assert.equal(await write(`users/${victim}/integrations/chatgpt`, OWNER, doc({ enabled: bool(false) })), 200);
+  };
+  await seed();
+  const attackers = [
+    ['autre utilisateur', bob],
+    ['admin listé', listedAdmin],
+    ['admin par custom claim', claimAdmin],
+    ['même uid mais connexion anonyme', token(victim, { provider: 'anonymous' })],
+    ['uid en majuscules', token(victim.toUpperCase())],
+    ['uid préfixe', token(victim.slice(0, 3))],
+    ['uid avec espace', token(`${victim} `)],
+    ['connecteur ChatGPT', token('connector', { verified: false, provider: 'anonymous' })],
+    ['déconnecté', null],
+  ];
+  for (const [name, auth] of attackers) {
+    for (const path of paths) {
+      assert.equal(await remove(path, auth), 403, `${name} a pu supprimer ${path}`);
+    }
+    // Écraser le document racine pour le vider (pointer vers rien) est aussi refusé.
+    assert.equal(await write(`users/${victim}`, auth, doc({ has_data: bool(false) })), 403, `${name} a pu écraser la racine`);
+    assert.equal(await write(`users/${victim}/backups/b1`, auth, doc({ fingerprint: str('vide') })), 403, `${name} a pu écraser la sauvegarde`);
+    // Suppression groupée (commit avec plusieurs effacements) : refusée en bloc.
+    const response = await fetch(base.replace(/documents\/$/, 'documents:commit'), {
+      method: 'POST',
+      headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writes: paths.map((p) => ({ delete: `projects/${project}/databases/(default)/documents/${p}` })) }),
+    });
+    await response.text();
+    assert.equal(response.status, 403, `${name} a pu supprimer en lot`);
+  }
+  // Tout est encore là.
+  for (const path of paths) assert.equal(await read(path, OWNER), 200, `${path} a disparu`);
+  // Le propriétaire, lui, peut tout supprimer.
+  const owner = token(victim, { email: 'victim@example.invalid' });
+  for (const path of paths) assert.equal(await remove(path, owner), 200);
+  for (const path of paths) assert.equal(await read(path, OWNER), 404);
+});
+
+test("supprimer un compte n'efface jamais celui d'un autre", async () => {
+  const keep = ['users/alice', 'users/alice/backups/kept', 'users/alice/backups/kept/records/1'];
+  for (const path of keep) assert.equal(await read(path, OWNER), 200);
+  const zoe = token('zoe', { email: 'zoe@example.invalid' });
+  assert.equal(await write('users/zoe', OWNER, root()), 200);
+  assert.equal(await write('users/zoe/backups/kept/records/1', OWNER, record(1)), 200);
+  // Zoé supprime tout ce qui lui appartient (même identifiant de sauvegarde qu'Alice).
+  for (const path of ['users/zoe/backups/kept/records/1', 'users/zoe']) assert.equal(await remove(path, zoe), 200);
+  // Et ne peut rien toucher chez Alice.
+  for (const path of keep) assert.equal(await remove(path, zoe), 403);
+  for (const path of keep) assert.equal(await read(path, OWNER), 200);
+});

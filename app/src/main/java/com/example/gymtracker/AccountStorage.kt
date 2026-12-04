@@ -10,6 +10,16 @@ data class AccountState(@PrimaryKey val key: String, val value: String)
 
 internal const val GUEST_ACCOUNT = "guest"
 
+/**
+ * Compte que « Supprimer mon compte » peut viser : uniquement le compte Firebase connecté, s'il
+ * est réel et que c'est bien lui qui est chargé dans l'app. Sinon null : rien n'est supprimé.
+ */
+internal fun accountDeletionTarget(isRealAccount: Boolean, signedInUid: String?, loadedAccount: String): String? =
+    signedInUid?.takeIf { isRealAccount && it.isNotBlank() && it == loadedAccount && it != GUEST_ACCOUNT }
+
+/** Seul un retour « OK » de l'écran de verrouillage confirme l'identité (annuler, retour... ne suffit pas). */
+internal fun identityConfirmedByDeviceLock(resultCode: Int): Boolean = resultCode == android.app.Activity.RESULT_OK
+
 internal fun isAccountPreference(key: String): Boolean = key.startsWith("fav_") || key in setOf(
     "goals_data", "bodyweight_kg", "local_pseudo", "local_pfp_path", "local_pfp_uri",
     "last_backup", "sync_baseline", "sync_fingerprint", "auto_sync"

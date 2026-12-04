@@ -284,7 +284,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
     val deviceLockLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val done = pendingDeletion ?: return@rememberLauncherForActivityResult
         pendingDeletion = null
-        if (result.resultCode == android.app.Activity.RESULT_OK) deleteAfterIdentityCheck(done)
+        if (identityConfirmedByDeviceLock(result.resultCode)) deleteAfterIdentityCheck(done)
         else done("Suppression annulée : identité non confirmée.")
     }
     fun confirmIdentityThenDelete(done: (String?) -> Unit) {
