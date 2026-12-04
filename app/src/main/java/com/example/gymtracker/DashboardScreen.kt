@@ -263,6 +263,42 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
             if (e.statusCode != 12501) android.util.Log.w("GymTracker", "Connexion Google impossible (${e.statusCode})", e)
         } catch (e: Exception) { android.util.Log.w("GymTracker", "Connexion Google impossible", e) }
     }
+    // Suppression du compte : verrou de l'appareil (s'il existe), puis reconnexion Google au compte du profil.
+    var pendingDeletion by remember { mutableStateOf<((String?) -> Unit)?>(null) }
+    val deletionCancelled = "Suppression annulée : identité non confirmée."
+    val deletionGoogleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val done = pendingDeletion ?: return@rememberLauncherForActivityResult
+        pendingDeletion = null
+        val idToken = try {
+            GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)?.idToken
+        } catch (e: ApiException) { null }
+        if (idToken == null) { done(deletionCancelled); return@rememberLauncherForActivityResult }
+        vm.deleteAccount(idToken) { outcome ->
+            outcome.onSuccess {
+                // Retire aussi l'autorisation Google accordée à Track.
+                GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).revokeAccess()
+                showProfileDialog = false
+                done(null)
+            }.onFailure { done(userMessage(it, "Suppression impossible. Réessaie plus tard.")) }
+        }
+    }
+    fun askGoogleForDeletion() {
+        val client = GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build())
+        // Sans signOut, le sélecteur reprendrait le compte mémorisé sans rien demander.
+        client.signOut().addOnCompleteListener { deletionGoogleLauncher.launch(client.signInIntent) }
+    }
+    val deviceLockLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) askGoogleForDeletion()
+        else { pendingDeletion?.invoke(deletionCancelled); pendingDeletion = null }
+    }
+    fun confirmIdentityThenDelete(done: (String?) -> Unit) {
+        pendingDeletion = done
+        val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+        @Suppress("DEPRECATION")
+        val lockIntent = keyguard?.takeIf { it.isDeviceSecure }?.createConfirmDeviceCredentialIntent(
+            "Supprimer mon compte", "Confirme ton identité pour supprimer ton compte Track.")
+        if (lockIntent != null) deviceLockLauncher.launch(lockIntent) else askGoogleForDeletion()
+    }
     val isExerciseSearchMode = showExerciseSearch
 
     BackHandler(enabled = showExerciseSearch) {
@@ -477,16 +513,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         onAnalysisClick = { showProfileDialog = false; showTrackAnalysis = true },
         onExportClick = dataExport.launch,
         exportBusy = dataExport.busy,
-        onDeleteAccount = { done ->
-            vm.deleteAccount { result ->
-                result.onSuccess {
-                    // Retire aussi l'autorisation Google accordée à Track.
-                    GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).revokeAccess()
-                    showProfileDialog = false
-                    done(null)
-                }.onFailure { done(userMessage(it, "Suppression impossible. Réessaie plus tard.")) }
-            }
-        }
+        onDeleteAccount = { done -> confirmIdentityThenDelete(done) }
     )
     DataExportFeedback(dataExport)
     if (showRewindLibrary) key(vm.mediaAccountOwner) {

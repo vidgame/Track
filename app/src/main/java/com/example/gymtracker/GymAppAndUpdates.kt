@@ -876,9 +876,10 @@ class GymViewModel(
      * copies, media, Drive settings, cloud cache), then the Firebase Auth account.
      * Files already sent to Google Drive stay in the user's Drive (stated in the dialog).
      */
-    fun deleteAccount(onFinished: (Result<Unit>) -> Unit) {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-        if (!isRealAccount || uid == null || uid != accountOwner) {
+    fun deleteAccount(googleIdToken: String, onFinished: (Result<Unit>) -> Unit) {
+        val user = FirebaseAuth.getInstance().currentUser
+        val uid = user?.uid
+        if (!isRealAccount || user == null || uid != accountOwner) {
             onFinished(Result.failure(IllegalStateException("Connecte-toi au compte à supprimer.")))
             return
         }
@@ -886,6 +887,16 @@ class GymViewModel(
         _sessionReady.value = false
         viewModelScope.launch {
             val result = runCatchingCancellable {
+                // Identité confirmée avant d'effacer quoi que ce soit : le compte Google choisi doit
+                // être celui du profil. La connexion récente permet aussi le delete() final.
+                try {
+                    user.reauthenticate(GoogleAuthProvider.getCredential(googleIdToken, null)).await()
+                } catch (e: com.google.firebase.auth.FirebaseAuthException) {
+                    throw IllegalStateException(
+                        if (e.errorCode == "ERROR_USER_MISMATCH") "Ce compte Google n'est pas celui de ce profil. Rien n'a été supprimé."
+                        else "Identité non confirmée. Rien n'a été supprimé.", e)
+                }
+                check(FirebaseAuth.getInstance().currentUser?.uid == uid) { "Le compte a changé. Rien n'a été supprimé." }
                 syncMutex.withLock {
                     // withTimeout lèverait une CancellationException, relancée par runCatchingCancellable.
                     withTimeoutOrNull(120_000L) { cloudBackups.deleteAccountData(uid) }
