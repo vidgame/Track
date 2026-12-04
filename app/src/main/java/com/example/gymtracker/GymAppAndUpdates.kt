@@ -1840,31 +1840,36 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
             containerColor = DarkBg
         ) { padding ->
             Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-                when (currentScreen) {
-                    0 -> DashboardScreen(vm, onSearchModeChanged = { homeSearchMode = it })
-                    1 -> PerformanceScreen(
-                        vm,
-                        onSearchModeChanged = { recordsSearchMode = it },
-                        openPedometerScreenRequest = pedometerScreenRequest
-                    )
-                    2 -> TimerScreen()
-                }
-
                 val legalNotice = legalStatus as? LegalStatus.Notice
                 val dismissedNotice by legal.noticeDismissed
-                if (requiredLegal != null && legalRefused) {
-                    LegalRefusedBanner(
-                        isRealAccount = vm.isRealAccount,
-                        onReview = { legalRefused = false },
-                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp).zIndex(2f)
-                    )
-                } else if (legalNotice != null && dismissedNotice != legal.noticeKey(legalNotice)) {
-                    LegalNoticeBanner(
-                        notice = legalNotice,
-                        onAccept = acceptLegal,
-                        onDismiss = { legal.dismissNotice(legalNotice) },
-                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp).zIndex(2f)
-                    )
+                // Les bandeaux poussent l'écran vers le bas au lieu de le recouvrir : le bouton
+                // Profil (export, suppression du compte) doit rester accessible après un refus.
+                Column(Modifier.fillMaxSize()) {
+                    if (requiredLegal != null && legalRefused) {
+                        LegalRefusedBanner(
+                            isRealAccount = vm.isRealAccount,
+                            onReview = { legalRefused = false },
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        )
+                    } else if (legalNotice != null && dismissedNotice != legal.noticeKey(legalNotice)) {
+                        LegalNoticeBanner(
+                            notice = legalNotice,
+                            onAccept = acceptLegal,
+                            onDismiss = { legal.dismissNotice(legalNotice) },
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        )
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (currentScreen) {
+                            0 -> DashboardScreen(vm, onSearchModeChanged = { homeSearchMode = it })
+                            1 -> PerformanceScreen(
+                                vm,
+                                onSearchModeChanged = { recordsSearchMode = it },
+                                openPedometerScreenRequest = pedometerScreenRequest
+                            )
+                            2 -> TimerScreen()
+                        }
+                    }
                 }
 
                 if (vm.isCheckingLoginSync) {
