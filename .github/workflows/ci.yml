@@ -23,7 +23,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       # Le plugin google-services exige un fichier : le modèle suffit pour compiler.
       - name: Configuration Firebase factice
         run: cp app/google-services.example.json app/google-services.json
