@@ -699,7 +699,10 @@ object TimerManager {
             builder.addAction(android.R.drawable.ic_media_play, "Relancer", getPendingIntent(context, "RESTART_TIMER"))
             builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Fermer", getPendingIntent(context, "STOP_TIMER"))
         } else if (isTimerRunning.value) {
-            builder.setContentText(remainingText)
+            // Le décompte animé est le chronomètre système (en-tête). Le texte n'est pas reposté chaque
+            // seconde : y mettre le temps restant le figerait. L'heure de fin, elle, reste exacte.
+            val endTime = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(targetEndTimeMs.longValue))
+            builder.setContentText("Fin à $endTime")
             // The system animates the countdown: no need to repost every second.
             builder.setUsesChronometer(true)
                 .setChronometerCountDown(true)
