@@ -175,6 +175,23 @@ internal fun isNewerLegalAcceptance(candidate: LegalAcceptance?, reference: Lega
 internal fun shouldRefreshLegalVersion(lastRefreshMillis: Long, nowMillis: Long, force: Boolean): Boolean =
     force || lastRefreshMillis <= 0L || nowMillis < lastRefreshMillis || nowMillis - lastRefreshMillis >= LEGAL_REFRESH_INTERVAL_MS
 
+/**
+ * Acceptation à rattacher au compte réel [owner] qui vient de s'ouvrir : la case cochée sur
+ * l'écran de connexion, sinon, si l'on vient du mode invité (bouton « Se connecter » du profil,
+ * qui ne repasse pas par cet écran), l'acceptation donnée en invité.
+ */
+internal fun acceptanceToAttach(
+    owner: String,
+    loginPending: LegalAcceptance?,
+    previousOwner: String?,
+    guestAcceptance: LegalAcceptance?
+): LegalAcceptance? = when {
+    owner == GUEST_ACCOUNT -> null
+    loginPending != null -> loginPending
+    previousOwner == GUEST_ACCOUNT -> guestAcceptance
+    else -> null
+}
+
 /** Versions à enregistrer quand l'utilisateur coche « J'accepte » : celles du site, sinon celles de l'app. */
 internal fun legalVersionsToAccept(published: PublishedLegalVersion?): Pair<String, String> =
     published?.let { it.terms to it.privacy } ?: (BUNDLED_TERMS_VERSION to BUNDLED_PRIVACY_VERSION)

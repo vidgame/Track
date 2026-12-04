@@ -71,8 +71,14 @@ internal fun LegalNoticeBanner(
                 IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Masquer", tint = TextGray, modifier = Modifier.size(18.dp)) }
             }
             Text(
-                "Version ${notice.published.terms}. Tu peux les lire et les accepter dès maintenant" +
-                    (if (effective != null && !notice.inForce) " ; elles te seront demandées le ${effective.legalLongDate()}." else "."),
+                when {
+                    effective != null && !notice.inForce ->
+                        "Version ${notice.published.terms}. Tu peux les lire et les accepter dès maintenant ; " +
+                            "elles te seront demandées le ${effective.legalLongDate()}."
+                    // En vigueur mais non confirmé en ligne (hors ligne) : l'accord est déjà attendu.
+                    effective != null -> "Version ${notice.published.terms}, en vigueur depuis le ${effective.legalLongDate()}. Lis-les et accepte-les."
+                    else -> "Version ${notice.published.terms}. Lis-les et accepte-les."
+                },
                 color = TextGray, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(end = 10.dp)
             )
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -143,10 +143,17 @@ internal class LegalAcceptanceController(
         _status.value = legalStatus(cachedPublished, stored(owner)?.acceptance, today(), confirmedOnline)
     }
 
-    /** Coche de l'écran de connexion Google : rattachée au premier compte réel ouvert ensuite. */
+    /**
+     * Coche de l'écran de connexion Google, ou acceptation du mode invité quand on se connecte
+     * depuis le profil invité : rattachée au premier compte réel ouvert ensuite.
+     */
     private fun mergeLoginAcceptance(owner: String) {
-        if (owner == GUEST_ACCOUNT) return
-        val pending = parseStoredLegalAcceptance(prefs.getString(KEY_LOGIN_PENDING, null))?.acceptance ?: return
+        val pending = acceptanceToAttach(
+            owner = owner,
+            loginPending = parseStoredLegalAcceptance(prefs.getString(KEY_LOGIN_PENDING, null))?.acceptance,
+            previousOwner = prefs.getString(KEY_LAST_OWNER, null),
+            guestAcceptance = stored(GUEST_ACCOUNT)?.acceptance
+        ) ?: return
         val current = stored(owner)
         if (isNewerLegalAcceptance(pending, current?.acceptance) || current == null) store(owner, pending, synced = false)
         prefs.edit { remove(KEY_LOGIN_PENDING) }

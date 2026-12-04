@@ -307,7 +307,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = { onLoginSuccess("guest_user", "no_email") },
-                    // Le mode invité suppose aussi l'acceptation des conditions (art. 1 des conditions).
+                    // Le mode invité suppose aussi l'acceptation des conditions (art. 3 des conditions).
                     enabled = acceptedTerms && !isLoading,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(16.dp),

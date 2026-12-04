@@ -140,6 +140,20 @@ class LegalTermsTest {
         assertNull(parseStoredLegalAcceptance("""{"terms_version":"x","privacy_version":"2.0"}"""))
     }
 
+    @Test fun guestAcceptanceFollowsTheSignInFromTheGuestProfile() {
+        val pending = accepted("2.0", at = 2)
+        val guest = accepted("2.0", at = 1)
+        // Case cochée sur l'écran de connexion : prioritaire.
+        assertEquals(pending, acceptanceToAttach("uid", pending, GUEST_ACCOUNT, guest))
+        // « Se connecter » depuis le profil invité : l'acceptation de l'invité suit.
+        assertEquals(guest, acceptanceToAttach("uid", null, GUEST_ACCOUNT, guest))
+        // Changement de compte réel : rien n'est reporté d'un compte à l'autre.
+        assertNull(acceptanceToAttach("uid", null, "autre_uid", guest))
+        assertNull(acceptanceToAttach("uid", null, null, guest))
+        // Le mode invité garde sa propre acceptation.
+        assertNull(acceptanceToAttach(GUEST_ACCOUNT, pending, GUEST_ACCOUNT, guest))
+    }
+
     @Test fun cloudFieldsMatchTheFirestoreSchema() {
         val acceptance = LegalAcceptance("2.0", "2.0", 1234L, "1.2.3-" + "x".repeat(40))
         val fields = acceptance.cloudFields()
