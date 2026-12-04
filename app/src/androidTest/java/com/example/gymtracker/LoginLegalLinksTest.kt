@@ -36,7 +36,10 @@ class LoginLegalLinksTest {
         }
         compose.onNodeWithText("Découvrir Track").assertDoesNotExist()
         compose.onNodeWithText("Continuer avec Google").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Utiliser sans compte (Mode Hors-ligne)").performScrollTo().assertIsDisplayed().performClick()
+        // Sans accepter les conditions, le mode hors-ligne est lui aussi bloqué.
+        compose.onNodeWithText("Utiliser sans compte (Mode Hors-ligne)").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        compose.onNode(isToggleable()).performScrollTo().performClick()
+        compose.onNodeWithText("Utiliser sans compte (Mode Hors-ligne)").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("guest_user", loginToken) }
     }
 

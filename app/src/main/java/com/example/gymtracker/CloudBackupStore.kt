@@ -15,6 +15,10 @@ import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/** Une ancienne sauvegarde ne s'efface que si elle est retirée et n'est pas la sauvegarde active. */
+internal fun canReclaimBackup(id: String, activeBackup: String?, retiredBackups: List<*>?): Boolean =
+    id.isNotBlank() && id != activeBackup && retiredBackups?.contains(id) == true
+
 internal class CloudChangedException : IllegalStateException("La sauvegarde cloud a changé. Relance la synchronisation.")
 
 internal data class PublishedBackup(val revision: String, val root: CloudRootRevision)
@@ -199,7 +203,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
             val root = user.get(Source.SERVER).await()
             val retired = (root.get("retired_backups") as? List<*>)?.filterIsInstance<String>().orEmpty()
             retired.take(3).forEach { id ->
-                if (id == root.getString("active_backup")) return@forEach
+                if (!canReclaimBackup(id, root.getString("active_backup"), root.get("retired_backups") as? List<*>)) return@forEach
                 val backup = user.collection("backups").document(id)
                 for (collection in listOf("exercises", "records", "goals")) {
                     while (true) {
@@ -207,7 +211,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
                         if (rows.isEmpty()) break
                         firestore.runTransaction { transaction ->
                             val current = transaction.get(user)
-                            check(current.getString("active_backup") != id && (current.get("retired_backups") as? List<*>)?.contains(id) == true)
+                            check(canReclaimBackup(id, current.getString("active_backup"), current.get("retired_backups") as? List<*>))
                             rows.forEach { transaction.delete(it.reference) }
                         }.await()
                     }
@@ -215,7 +219,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
                 // Deleting a parent never deletes its subcollections in Firestore.
                 firestore.runTransaction { transaction ->
                     val current = transaction.get(user)
-                    check(current.getString("active_backup") != id && (current.get("retired_backups") as? List<*>)?.contains(id) == true)
+                    check(canReclaimBackup(id, current.getString("active_backup"), current.get("retired_backups") as? List<*>))
                     transaction.delete(backup)
                     transaction.update(user, "retired_backups", FieldValue.arrayRemove(id))
                 }.await()

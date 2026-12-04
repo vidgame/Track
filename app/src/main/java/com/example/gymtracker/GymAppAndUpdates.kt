@@ -878,8 +878,8 @@ class GymViewModel(
      */
     fun deleteAccount(googleIdToken: String?, onFinished: (Result<Unit>) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
-        val uid = user?.uid
-        if (!isRealAccount || user == null || uid != accountOwner) {
+        val uid = accountDeletionTarget(isRealAccount, user?.uid, accountOwner)
+        if (user == null || uid == null) {
             onFinished(Result.failure(IllegalStateException("Connecte-toi au compte à supprimer.")))
             return
         }
