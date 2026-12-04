@@ -29,3 +29,13 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Une interface repensée, plus claire et agréable à utiliser.
 - Des corrections de bugs liés à Google Drive, notamment pour retrouver tes médias.
 - Le Rewind fait son apparition : retrouve un aperçu de ton mois d’entraînement.
+
+## Version 1.2
+
+**Nouveautés de la version 1.2**
+
+- Tes séries favorites sont maintenant sauvegardées dans le cloud et retrouvées sur tous tes appareils.
+- Tu peux supprimer ton compte et toutes tes données directement depuis ton profil.
+- Le minuteur sonne une seule fois, à l'heure, avec un compte à rebours dans la notification.
+- Les mises à jour de Track arrivent désormais depuis GitHub.
+- Synchronisation plus rapide et plus fiable, notamment pour les favoris et les objectifs.
