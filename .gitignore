@@ -44,3 +44,6 @@ ui-debug.log
 app/google-services.json
 track-desktop/electron/firebase-config.json
 node_modules/
+
+# APK et fichiers préparés par tools/TrackPublisher.ps1
+/dist/
