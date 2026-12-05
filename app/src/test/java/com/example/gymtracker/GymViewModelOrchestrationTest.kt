@@ -96,37 +96,67 @@ class GymViewModelOrchestrationTest {
         assertTrue(dao.accountState.keys.any { it.startsWith("before_restore:") })
     }
 
-    @Test fun changesOnBothSidesRaiseAConflictAndKeepTheLocalData() {
+    @Test fun changesOnBothSidesAreMergedRowByRow() {
         signedInAs("uid-a")
         dao.exercises.value = listOf(bench)
+        dao.records.value = listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = 80f, reps = 5))
         val vm = viewModel()
         sync(vm)
-        // Un autre appareil publie, puis le téléphone enregistre une série hors ligne.
-        cloud.seed("uid-a", WorkoutSnapshot(listOf(bench, squat)))
+        // Un autre appareil ajoute une série (id 2) pendant que le téléphone, hors ligne, en ajoute une aussi (id 2).
+        cloud.seed("uid-a", WorkoutSnapshot(listOf(bench, squat), listOf(
+            Record(id = 1, exerciseId = 1, date = 1_000, weight = 80f, reps = 5),
+            Record(id = 2, exerciseId = 2, date = 8_000, weight = 120f, reps = 3))))
         runBlocking { vm.addRecord(Record(exerciseId = 1, date = 9_000, weight = 90f, reps = 3)).join() }
 
         sync(vm)
 
+        assertNull(vm.syncConflict.value)
+        assertEquals("Modifications des deux appareils fusionnées ✅", vm.syncState.value)
+        val expected = listOf(80f, 90f, 120f)
+        assertEquals(expected, dao.records.value.map { it.weight }.sorted())
+        assertEquals(expected, cloud.backups.getValue("uid-a").snapshot.records.map { it.weight }.sorted())
+        // La série du cloud garde son identifiant ; celle du téléphone est renumérotée.
+        assertEquals(120f, dao.records.value.single { it.id == 2 }.weight)
+        // Une copie locale est gardée avant la fusion.
+        assertTrue(dao.accountState.keys.any { it.startsWith("before_restore:") })
+        // La synchronisation suivante est à jour, sans nouvelle publication.
+        val published = cloud.publishCount
+        sync(vm)
+        assertEquals(published, cloud.publishCount)
+    }
+
+    @Test fun theSameSetEditedOnBothSidesRaisesAConflictAndKeepsTheLocalData() {
+        signedInAs("uid-a")
+        dao.exercises.value = listOf(bench)
+        dao.records.value = listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = 80f, reps = 5))
+        val vm = viewModel()
+        sync(vm)
+        cloud.seed("uid-a", WorkoutSnapshot(listOf(bench), listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = 85f, reps = 5))))
+        runBlocking { vm.updateRecord(Record(id = 1, exerciseId = 1, date = 1_000, weight = 82.5f, reps = 5)).join() }
+
+        sync(vm)
+
         assertNotNull(vm.syncConflict.value)
-        assertEquals(1, cloud.publishCount)
-        assertEquals(listOf(90f), dao.records.value.map { it.weight })
-        assertEquals(listOf("Développé couché", "Squat"), cloud.backups.getValue("uid-a").snapshot.exercises.map { it.name })
+        assertTrue(vm.syncConflictMessage.value.orEmpty().contains("modifiée sur les deux appareils"))
+        assertEquals(listOf(82.5f), dao.records.value.map { it.weight })
+        assertEquals(listOf(85f), cloud.backups.getValue("uid-a").snapshot.records.map { it.weight })
     }
 
     @Test fun choosingThePhoneOverwritesTheCloudAfterAConflict() {
         signedInAs("uid-a")
         dao.exercises.value = listOf(bench)
+        dao.records.value = listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = 80f, reps = 5))
         val vm = viewModel()
         sync(vm)
-        cloud.seed("uid-a", WorkoutSnapshot(listOf(squat)))
-        runBlocking { vm.addRecord(Record(exerciseId = 1, date = 9_000, weight = 90f, reps = 3)).join() }
+        cloud.seed("uid-a", WorkoutSnapshot(listOf(bench), listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = 85f, reps = 5))))
+        runBlocking { vm.updateRecord(Record(id = 1, exerciseId = 1, date = 1_000, weight = 82.5f, reps = 5)).join() }
         sync(vm)
         val conflict = checkNotNull(vm.syncConflict.value)
 
         runBlocking { checkNotNull(vm.triggerSync(overwriteRevision = conflict)).join() }
 
         assertNull(vm.syncConflict.value)
-        assertEquals(listOf(90f), cloud.backups.getValue("uid-a").snapshot.records.map { it.weight })
+        assertEquals(listOf(82.5f), cloud.backups.getValue("uid-a").snapshot.records.map { it.weight })
     }
 
     @Test fun logoutArchivesTheAccountAndSigningBackInRestoresIt() {
