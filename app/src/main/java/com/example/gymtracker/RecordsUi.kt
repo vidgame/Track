@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -119,7 +120,7 @@ internal fun RecordsLevelCard(score: ProgressionScore, progress: Float, onLevels
             Text(score.progressLabel,
                 color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 9.dp))
             Text(if (score.exercises.isEmpty()) "Enregistre un exercice sur deux jours pour mesurer tes progrès."
-                else "Basé sur tes meilleures performances · ${score.exercises.size} exercice${if (score.exercises.size > 1) "s" else ""} comparé${if (score.exercises.size > 1) "s" else ""}",
+                else "Basé sur tes meilleures performances · " + pluralStringResource(R.plurals.compared_exercise_count, score.exercises.size, score.exercises.size),
                 color = TextGray, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp))
         }
     }
@@ -265,7 +266,7 @@ internal fun PersonalRecordCard(
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(weight, color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 25.sp, lineHeight = 31.sp)
-                    Text("× ${record.reps} répétition${if (record.reps > 1) "s" else ""}", color = TextGray,
+                    Text(pluralStringResource(R.plurals.reps_times, record.reps, record.reps), color = TextGray,
                         fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                 }
                 Icon(Icons.Rounded.ChevronRight, null, tint = TextDarkGray, modifier = Modifier.size(20.dp))

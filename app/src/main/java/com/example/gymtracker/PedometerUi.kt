@@ -363,11 +363,11 @@ private fun PedometerStatCard(
     }
 }
 
-internal fun formatStepCount(steps: Int): String = NumberFormat.getInstance(Locale.FRANCE).format(steps)
+internal fun formatStepCount(steps: Int): String = NumberFormat.getInstance(uiLocale()).format(steps)
 
-private fun formatCaloriesKcal(calories: Int): String = NumberFormat.getInstance(Locale.FRANCE).format(calories)
+private fun formatCaloriesKcal(calories: Int): String = NumberFormat.getInstance(uiLocale()).format(calories)
 
-private fun formatDayLabel(millis: Long): String = SimpleDateFormat("EEE d MMM", Locale.FRANCE).format(Date(millis))
+private fun formatDayLabel(millis: Long): String = SimpleDateFormat("EEE d MMM", uiLocale()).format(Date(millis))
 
 private fun addDays(millis: Long, days: Int): Long {
     val calendar = Calendar.getInstance().apply {
@@ -378,7 +378,7 @@ private fun addDays(millis: Long, days: Int): Long {
 }
 
 private fun startOfWeek(millis: Long): Long {
-    val calendar = Calendar.getInstance(Locale.FRANCE).apply {
+    val calendar = Calendar.getInstance(uiLocale()).apply {
         firstDayOfWeek = Calendar.MONDAY
         timeInMillis = startOfDay(millis)
         set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
@@ -391,7 +391,7 @@ private fun weekStartForOffset(offset: Int, today: LocalDate): Long =
 
 private fun weekStartForDayKey(dayKey: String): Long = startOfWeek(dayKeyToMillis(dayKey))
 
-private fun formatShortDate(millis: Long): String = SimpleDateFormat("dd/MM", Locale.FRANCE).format(Date(millis))
+private fun formatShortDate(millis: Long): String = SimpleDateFormat("dd/MM", uiLocale()).format(Date(millis))
 
 private fun buildWeekSeries(history: List<StepHistoryEntry>, weekOffset: Int, today: LocalDate): List<StepChartPoint> {
     val byDay = history.associate { it.dayKey to it.steps }

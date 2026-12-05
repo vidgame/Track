@@ -14,7 +14,7 @@ data class LiftShareData(
 )
 
 fun liftShareData(exercise: Exercise, record: Record, isPersonalRecord: Boolean): LiftShareData {
-    val number = NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 2 }
+    val number = NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 2 }
     val weight = number.format(if (exercise.isBodyweight) kotlin.math.abs(record.weight) else record.weight)
     val load = when {
         !exercise.isBodyweight -> "$weight kg"

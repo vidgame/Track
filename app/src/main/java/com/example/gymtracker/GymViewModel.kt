@@ -640,7 +640,7 @@ class GymViewModel(
     }
 
     private fun rememberCloudSync(revision: String, fingerprint: String) {
-        val date = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE).format(Date())
+        val date = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", uiLocale()).format(Date())
         sharedPrefs.edit {
             putString("sync_baseline", revision); putString("sync_fingerprint", fingerprint); putString("last_backup", date)
         }

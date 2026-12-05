@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import androidx.compose.ui.res.pluralStringResource
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.Build
@@ -312,7 +313,8 @@ internal fun SetMediaLibraryDialog(
     selected?.let { item -> MediaViewer(item, store.file(owner, item)) { selected = null } }
 }
 
-private fun mediaCount(count: Int) = "$count média${if (count > 1) "s" else ""}"
+@Composable
+private fun mediaCount(count: Int) = pluralStringResource(R.plurals.media_count, count, count)
 
 @Composable
 private fun MediaRoundButton(icon: ImageVector, label: String, enabled: Boolean = true,
@@ -449,7 +451,7 @@ private fun SeriesMediaPage(
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text(SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.FRANCE).format(Date(record.date)), color = TextGray, fontSize = 12.sp)
+                        Text(SimpleDateFormat("dd MMM yyyy · HH:mm", uiLocale()).format(Date(record.date)), color = TextGray, fontSize = 12.sp)
                     }
                 }
             }
@@ -534,7 +536,7 @@ private fun MediaLibraryCard(item: SetMedia, file: File, favorite: Boolean, link
                              onOpen: () -> Unit, onFavorite: () -> Unit, onDelete: () -> Unit) {
     val fileVersion = mediaFileVersion(file)
     val thumbnail by produceState<Bitmap?>(null, file.path, fileVersion) { value = mediaThumbnail(file, item.isVideo) }
-    val date = remember(item.record.date) { SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.FRANCE).format(Date(item.record.date)) }
+    val date = remember(item.record.date) { SimpleDateFormat("dd MMM yyyy · HH:mm", uiLocale()).format(Date(item.record.date)) }
     Surface(color = CardBg, shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, TextWhite.copy(alpha = 0.055f)),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(enabled = enabled, onClick = onOpen)) {
@@ -650,7 +652,7 @@ private fun MediaViewer(item: SetMedia, file: File, onDismiss: () -> Unit) {
                     }
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
-                    Text(SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.FRANCE).format(Date(item.record.date)),
+                    Text(SimpleDateFormat("dd MMM yyyy · HH:mm", uiLocale()).format(Date(item.record.date)),
                         color = TextGray, fontSize = 12.sp)
                     if (!item.record.note.isNullOrBlank()) Text(item.record.note, color = TextWhite, fontSize = 13.sp,
                         lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp))

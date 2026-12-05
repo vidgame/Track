@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
 import android.app.Notification
@@ -384,7 +385,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                 Row(modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("Mes exercices", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("${filteredExercises.size} exercice${if (filteredExercises.size > 1) "s" else ""}", color = TextGray, fontSize = 13.sp)
+                        Text(pluralStringResource(R.plurals.exercise_count, filteredExercises.size, filteredExercises.size), color = TextGray, fontSize = 13.sp)
                     }
                     IconButton(
                         onClick = { showExerciseSearch = !showExerciseSearch; if (!showExerciseSearch) exerciseSearch = "" },

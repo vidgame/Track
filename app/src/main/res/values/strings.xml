@@ -1,3 +1,35 @@
 <resources>
     <string name="app_name">Track</string>
+
+    <!-- Pluriels (#32). En français, 0 et 1 prennent le singulier (catégorie « one »). -->
+    <plurals name="exercise_count">
+        <item quantity="one">%d exercice</item>
+        <item quantity="many">%d exercices</item>
+        <item quantity="other">%d exercices</item>
+    </plurals>
+    <plurals name="compared_exercise_count">
+        <item quantity="one">%d exercice comparé</item>
+        <item quantity="many">%d exercices comparés</item>
+        <item quantity="other">%d exercices comparés</item>
+    </plurals>
+    <plurals name="goals_in_progress">
+        <item quantity="one">%d objectif en cours</item>
+        <item quantity="many">%d objectifs en cours</item>
+        <item quantity="other">%d objectifs en cours</item>
+    </plurals>
+    <plurals name="records_by_muscle_group">
+        <item quantity="one">%d record · par groupe musculaire</item>
+        <item quantity="many">%d records · par groupe musculaire</item>
+        <item quantity="other">%d records · par groupe musculaire</item>
+    </plurals>
+    <plurals name="reps_times">
+        <item quantity="one">× %d répétition</item>
+        <item quantity="many">× %d répétitions</item>
+        <item quantity="other">× %d répétitions</item>
+    </plurals>
+    <plurals name="media_count">
+        <item quantity="one">%d média</item>
+        <item quantity="many">%d médias</item>
+        <item quantity="other">%d médias</item>
+    </plurals>
 </resources>
