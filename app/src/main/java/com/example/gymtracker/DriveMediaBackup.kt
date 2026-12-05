@@ -89,7 +89,7 @@ internal object DriveMediaBackup {
             prefs.getBoolean(key(owner, "allowMobileData"), true), recoveryArchives(context, owner, "pendingRecovery"))
     }
 
-    private fun recoveryArchives(context: Context, owner: String, field: String): List<DriveMediaArchive> = runCatching {
+    private fun recoveryArchives(context: Context, owner: String, field: String): List<DriveMediaArchive> = runCatchingCancellable {
         val array = org.json.JSONArray(prefs(context).getString(key(owner, field), "[]"))
         (0 until array.length()).map { index ->
             val item = array.getJSONObject(index)
@@ -175,7 +175,7 @@ internal object DriveMediaBackup {
             if (settings.connected && settings.automatic && FirebaseAuth.getInstance().currentUser?.uid == owner) {
                 schedule(context, owner, manual = false)
             }
-        }.onFailure { runCatching { status(context, owner, "Envoi non planifié. Réessaie avec le bouton Google Drive.") } }
+        }.onFailure { runCatchingCancellable { status(context, owner, "Envoi non planifié. Réessaie avec le bouton Google Drive.") } }
     }
 
     fun scheduleRecovery(context: Context, owner: String) {
@@ -426,7 +426,7 @@ internal class DriveMediaApi(private val token: String,
             // appProperties search can be rejected by Drive before any import is offered.
             listAll("'$id' in parents and mimeType='application/zip'").forEach { item ->
                 val archive = DriveMediaArchive(item.getString("id"), item.optJSONObject("appProperties")?.optString("trackMedia").orEmpty(),
-                    runCatching { java.time.Instant.parse(item.getString("modifiedTime")).toEpochMilli() }.getOrDefault(0L), item.optString("size").toLongOrNull() ?: -1L)
+                    runCatchingCancellable { java.time.Instant.parse(item.getString("modifiedTime")).toEpochMilli() }.getOrDefault(0L), item.optString("size").toLongOrNull() ?: -1L)
                 if (validDriveMediaArchive(archive)) result += archive
                 require(result.size <= 20_000) { "Trop d'archives Drive à examiner en une fois." }
             }
@@ -552,7 +552,7 @@ class DriveMediaBackupJobService : JobService() {
             try { DriveMediaBackup.upload(applicationContext, owner, email, params.extras.getBoolean("manual"), params.extras.getBoolean("recoveryOnly"), params.extras.getBoolean("restoreMissing")) }
             catch (e: CancellationException) {
                 withContext(NonCancellable + Dispatchers.Main) {
-                    if (jobs[params.jobId] === operationJob) runCatching {
+                    if (jobs[params.jobId] === operationJob) runCatchingCancellable {
                         DriveMediaBackup.status(applicationContext, owner, "Synchronisation suspendue. Les médias locaux sont conservés.")
                     }
                 }
@@ -575,7 +575,8 @@ class DriveMediaBackupJobService : JobService() {
             } catch (_: IOException) {
                 retry = true
                 DriveMediaBackup.status(applicationContext, owner, "Connexion interrompue : l’envoi reprendra automatiquement.")
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                CrashReporting.recordNonFatal(applicationContext, "Sauvegarde Google Drive", e)
                 DriveMediaBackup.status(applicationContext, owner, "Sauvegarde interrompue. Réessaie avec le bouton Google Drive.")
             }
             finally {

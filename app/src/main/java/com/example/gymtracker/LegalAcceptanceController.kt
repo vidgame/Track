@@ -162,7 +162,7 @@ internal class LegalAcceptanceController(
     /** Lit le fichier du site ; garde la dernière version connue si la lecture échoue. */
     private suspend fun fetchPublished(): Boolean = withContext(Dispatchers.IO) {
         if (!websiteUrl.startsWith("https://") || websiteUrl.contains("example.invalid")) return@withContext false
-        val raw = runCatching {
+        val raw = runCatchingCancellable {
             val connection = URL(websiteUrl + LEGAL_VERSION_FILE).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 10_000
@@ -170,7 +170,7 @@ internal class LegalAcceptanceController(
                 connection.useCaches = false
                 connection.setRequestProperty("Accept", "application/json")
                 connection.setRequestProperty("Cache-Control", "no-cache")
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatchingCancellable null
                 connection.inputStream.use { input ->
                     val bytes = input.readNBytesCompat(MAX_LEGAL_FILE_BYTES + 1)
                     if (bytes.size > MAX_LEGAL_FILE_BYTES) null else String(bytes, Charsets.UTF_8)

@@ -152,7 +152,7 @@ object PedometerManager {
             val now = System.currentTimeMillis()
             val savedPrefs = prefs
             val previousFullReadStart = savedPrefs?.getString(fullReadStartKey, null)
-                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
             val recentFullRead = refreshAll && savedPrefs != null && previousFullReadStart != null &&
                 savedPrefs.getInt(fullReadDaysKey, 0) == permittedHistoryDays &&
                 now - savedPrefs.getLong(fullReadAtKey, 0L) in 0 until fullReadIntervalMs
@@ -372,7 +372,7 @@ object PedometerManager {
                         dayKey = obj.getString("day"),
                         steps = obj.optInt("steps", 0).coerceAtLeast(0),
                         caloriesKcal = obj.optInt("caloriesKcal", 0).coerceAtLeast(0),
-                        calorieKind = runCatching { CalorieKind.valueOf(obj.optString("calorieKind")) }.getOrDefault(CalorieKind.UNKNOWN),
+                        calorieKind = runCatchingCancellable { CalorieKind.valueOf(obj.optString("calorieKind")) }.getOrDefault(CalorieKind.UNKNOWN),
                         observedInTrack = obj.optBoolean("observedInTrack", false)
                     )
                 )
@@ -429,6 +429,6 @@ private fun currentDayKey(): String = dayKey(System.currentTimeMillis())
 internal fun dayKey(millis: Long): String = java.time.Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
     .toLocalDate().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
 
-internal fun dayKeyToMillis(dayKey: String): Long = runCatching {
+internal fun dayKeyToMillis(dayKey: String): Long = runCatchingCancellable {
     SimpleDateFormat("yyyyMMdd", Locale.US).parse(dayKey)?.time ?: System.currentTimeMillis()
 }.getOrDefault(System.currentTimeMillis())

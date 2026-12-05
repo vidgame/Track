@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 // Adresse du site public (accueil, confidentialité, conditions). Non versionnée :
@@ -102,6 +103,11 @@ android {
 
     buildTypes {
         release {
+            // Mapping R8 envoyé à Crashlytics seulement pour une vraie release (pas en CI
+            // ni pour une release de contrôle avec -Ptrack.allowUnconfiguredRelease=true).
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = !providers.gradleProperty("track.allowUnconfiguredRelease").map { it.toBoolean() }.getOrElse(false)
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfigs.findByName("release")?.let { signingConfig = it }
@@ -174,10 +180,12 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
-    // Firebase (Auth + Firestore). Analytics n'est pas inclus : aucune collecte sans consentement.
+    // Firebase (Auth + Firestore + Crashlytics). Analytics n'est pas inclus. Crashlytics est
+    // désactivé par défaut et ne collecte rien sans l'accord de l'utilisateur (CrashReporting.kt).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
+    implementation(libs.firebase.crashlytics)
     implementation(libs.play.services.auth)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.health.connect)

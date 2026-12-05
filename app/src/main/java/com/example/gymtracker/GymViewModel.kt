@@ -199,7 +199,7 @@ class GymViewModel(
                 if (isRealAccount && _isAutoSync.value) syncOnLogin()
                 cleanupLocalFiles()
             } catch (e: Exception) {
-                _syncState.value = "Erreur ouverture des données : ${e.localizedMessage}"
+                _syncState.value = "Erreur à l’ouverture des données. ${userMessage(e, "Redémarre l’application.")}"
             }
     }
 
@@ -369,7 +369,7 @@ class GymViewModel(
                         _isLoggedIn.value = true
                     }
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { _syncState.value = "Erreur ouverture : ${e.localizedMessage}" }
+                catch (e: Exception) { _syncState.value = "Erreur à l’ouverture. ${userMessage(e, "Réessaie.")}" }
                 finally { _sessionReady.value = accountDataReady }
             }
             return
@@ -392,12 +392,12 @@ class GymViewModel(
                         if (_isAutoSync.value) syncOnLogin()
                     } catch (e: Exception) {
                         _isLoggedIn.value = false
-                        _syncState.value = "Erreur : ${e.localizedMessage}"
+                        _syncState.value = "Erreur. ${userMessage(e, "Réessaie.")}"
                     } finally { _sessionReady.value = accountDataReady }
                 }
             }.addOnFailureListener { e ->
                 _sessionReady.value = accountDataReady
-                _syncState.value = "Erreur : ${e.localizedMessage}"
+                _syncState.value = "Erreur. ${userMessage(e, "Réessaie.")}"
             }
     }
 
@@ -413,7 +413,7 @@ class GymViewModel(
                     _syncState.value = "Désactivée"
                 }
             } catch (e: Exception) {
-                _syncState.value = "Erreur déconnexion : ${e.localizedMessage}"
+                _syncState.value = "Erreur à la déconnexion. ${userMessage(e, "Réessaie.")}"
             } finally { _sessionReady.value = accountDataReady }
         }
     }
@@ -633,7 +633,8 @@ class GymViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (accountOwner == uid) _syncState.value = "Erreur Sync : ${e.localizedMessage}"
+                    CrashReporting.recordNonFatal(mediaContext, "Synchronisation", e)
+                    if (accountOwner == uid) _syncState.value = "Erreur de synchronisation. ${userMessage(e, "Réessaie plus tard.")}"
                 }
             }
         }
@@ -664,7 +665,10 @@ class GymViewModel(
                     restoreFromCloudInternal(withTimeout(15_000L) { readCloud(uid) }, uid, localFingerprint)
                 } catch (_: TimeoutCancellationException) { _syncState.value = "Connexion lente : données locales conservées" }
                 catch (e: CancellationException) { throw e }
-                catch (e: Exception) { _syncState.value = "Erreur Récup : ${e.localizedMessage}" }
+                catch (e: Exception) {
+                    CrashReporting.recordNonFatal(mediaContext, "Récupération du cloud", e)
+                    _syncState.value = "Erreur de récupération. ${userMessage(e, "Réessaie plus tard.")}"
+                }
             }
         }
     }

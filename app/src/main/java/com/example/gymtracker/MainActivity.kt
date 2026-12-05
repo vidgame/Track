@@ -1,5 +1,9 @@
 package com.example.gymtracker
 
+import kotlinx.coroutines.Dispatchers
+
+import androidx.lifecycle.lifecycleScope
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -43,6 +47,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Lit le choix de l'utilisateur hors du fil principal ; la collecte reste coupée d'ici là.
+        lifecycleScope.launch(Dispatchers.IO) { CrashReporting.applySavedChoice(applicationContext) }
         if (BuildConfig.DEBUG) {
             // Debug builds log disk access on the main thread (reads during composition, commits…).
             android.os.StrictMode.setThreadPolicy(
@@ -150,7 +156,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openHealthConnectSettingsFallback() {
-        runCatching {
+        runCatchingCancellable {
             startActivity(HealthConnectClient.getHealthConnectManageDataIntent(this, "com.google.android.apps.healthdata"))
         }
     }

@@ -147,7 +147,7 @@ internal class SetMediaStore(private val context: Context,
         entries.value = entries.value + (owner to items)
         contentRevision.value++
         // This index is already committed. Scheduling/reporting must never trigger rollback cleanup.
-        runCatching { if (schedule) scheduleBackup(owner) }.onFailure {
+        runCatchingCancellable { if (schedule) scheduleBackup(owner) }.onFailure {
             android.util.Log.w("TrackMedia", "Média conservé ; planification différée")
         }
     }
@@ -201,7 +201,7 @@ internal class SetMediaStore(private val context: Context,
             // Commit the index before removing the file, so a failed write loses nothing.
             try { write(owner, read(owner).filterNot { it.id == item.id }) }
             catch (e: Exception) {
-                runCatching { writeDeletedIds(owner, previous) }
+                runCatchingCancellable { writeDeletedIds(owner, previous) }
                 throw e
             }
             file(owner, item).delete()
@@ -339,7 +339,7 @@ internal class SetMediaStore(private val context: Context,
                 checkAccount()
                 write(owner, existing.map { repaired[it.id] ?: it } + added, schedule = recoveryMediaId == null)
                 committed = true
-                if (recoveryMediaId == null) runCatching { writeDeletedIds(owner, deletedIds(owner) - items.map { it.id }.toSet()) }
+                if (recoveryMediaId == null) runCatchingCancellable { writeDeletedIds(owner, deletedIds(owner) - items.map { it.id }.toSet()) }
                 added.size + repaired.size
             } finally {
                 if (!committed) moved.forEach { it.delete() }
