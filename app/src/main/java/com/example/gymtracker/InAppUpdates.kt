@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 import java.util.*
 
 // --- CHRONOMETRE GLOBAL ROBUSTE (Arrière-plan sécurisé) ---
-private const val APP_PREFS_NAME = "gym_prefs"
+private const val APP_PREFS_NAME = APP_PREFS
 internal const val UPDATE_PREFS_KEY_LAST_VERSION = "update_reminder_last_version"
 internal const val UPDATE_PREFS_KEY_LAST_SHOWN_AT = "update_reminder_last_shown_at"
 internal const val UPDATE_PREFS_KEY_LAST_APP_VERSION = "update_last_app_version_seen"

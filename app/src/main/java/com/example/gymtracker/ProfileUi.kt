@@ -35,7 +35,7 @@ internal fun ProfileOverview(
     avatar: Bitmap?,
     imageLoading: Boolean,
     isAutoSync: Boolean,
-    syncStatus: String,
+    syncStatus: SyncStatus,
     bodyweightKg: Float,
     version: String,
     onPhoto: () -> Unit,
@@ -102,8 +102,8 @@ internal fun ProfileOverview(
         if (isRealAccount) {
             val dotColor = when {
                 !isAutoSync -> NeonRed
-                syncStatus.contains("À jour") -> NeonGreen
-                syncStatus.contains("Erreur") -> NeonRed
+                syncStatus.isUpToDate -> NeonGreen
+                syncStatus.isError -> NeonRed
                 else -> NeonOrange
             }
             Row(
@@ -113,7 +113,7 @@ internal fun ProfileOverview(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-                Text(if (!isAutoSync) "Sauvegarde désactivée" else "Cloud : $syncStatus",
+                Text(if (!isAutoSync) "Sauvegarde désactivée" else "Cloud : ${syncStatus.label()}",
                     color = if (!isAutoSync) NeonRed else TextGray, fontSize = 11.sp)
             }
         }
