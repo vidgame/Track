@@ -220,16 +220,16 @@ internal class SetMediaStore(private val context: Context,
     suspend fun export(owner: String, destination: Uri, photosOnly: Boolean,
                        onlyIds: Set<String>? = null, resolve: (SetMedia) -> SetMedia): Int = withContext(Dispatchers.IO) {
         mutex.withLock {
+            // Une empreinte déjà connue est vérifiée pendant la copie dans l'archive : le
+            // fichier n'est lu qu'une fois. Les autres sont calculées avant le manifeste.
             val items = read(owner).filter { (!photosOnly || !it.isVideo) && (onlyIds == null || it.id in onlyIds) }.map(resolve).map { item ->
-                val actual = mediaSha256(file(owner, item))
-                check(item.sha256 == null || item.sha256 == actual) { "Média modifié ou endommagé : ${item.id}. La sauvegarde est arrêtée." }
-                item.copy(sha256 = actual)
+                if (item.sha256 != null) item else item.copy(sha256 = mediaSha256(file(owner, item)))
             }
             require(items.isNotEmpty()) { "Aucun média à sauvegarder." }
             require(items.sumOf { file(owner, it).length() } <= MAX_ARCHIVE_BYTES - 8L * 1024 * 1024) {
                 "Sauvegarde trop volumineuse (maximum 4 Go). Choisis les photos uniquement."
             }
-            context.contentResolver.openOutputStream(destination, "wt")?.use { output ->
+            try { context.contentResolver.openOutputStream(destination, "wt")?.use { output ->
                 ZipOutputStream(output.buffered()).use { zip ->
                     // Photos and videos are already compressed: deflating them only costs CPU.
                     zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
@@ -240,11 +240,23 @@ internal class SetMediaStore(private val context: Context,
                     zip.closeEntry()
                     items.forEach { item ->
                         zip.putNextEntry(ZipEntry("${item.id}.media"))
-                        file(owner, item).inputStream().use { copyMediaBounded(it, zip) }
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        java.security.DigestInputStream(file(owner, item).inputStream(), digest).use { copyMediaBounded(it, zip) }
                         zip.closeEntry()
+                        // L'archive incomplète n'est jamais publiée : l'appelant la supprime.
+                        check(digest.digest().joinToString("") { "%02x".format(it) } == item.sha256) {
+                            "Média modifié ou endommagé : ${item.id}. La sauvegarde est arrêtée."
+                        }
                     }
                 }
-            } ?: error("Destination indisponible.")
+            } ?: error("Destination indisponible.") } catch (e: Exception) {
+                // Never leave a truncated archive that looks like a valid backup.
+                runCatching {
+                    if (destination.scheme == "file") java.io.File(checkNotNull(destination.path)).delete()
+                    else android.provider.DocumentsContract.deleteDocument(context.contentResolver, destination)
+                }
+                throw e
+            }
             items.size
         }
     }
