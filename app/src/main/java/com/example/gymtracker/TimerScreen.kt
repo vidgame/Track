@@ -143,8 +143,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
@@ -315,7 +313,7 @@ fun TimerScreen() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val min = timerRemaining / 60
                         val sec = timerRemaining % 60
-                        Text(text = String.format(Locale.getDefault(), "%02d:%02d", min, sec), color = TextWhite, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(text = String.format(Locale.ROOT, "%02d:%02d", min, sec), color = TextWhite, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold)
                         Text(stateLabel, color = if (timerRemaining == 0 && timerTotal > 0) NeonGreen else TextGray, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }

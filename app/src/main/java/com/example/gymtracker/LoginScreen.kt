@@ -143,8 +143,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
@@ -195,16 +193,20 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    val googleWebClientId = androidx.compose.ui.res.stringResource(R.string.google_web_client_id)
-
-    val googleAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        try {
-            val account = task.getResult(ApiException::class.java)
-            if (account?.idToken != null) onLoginSuccess(account.idToken!!, account.email ?: "email")
-            else { errorMessage = "Erreur : Impossible de récupérer le jeton."; isLoading = false }
-        } catch (e: ApiException) { errorMessage = "Erreur ${e.statusCode}: ${e.localizedMessage}" }
-        finally { isLoading = false }
+    val googleSignIn = rememberGoogleAccountSignIn()
+    val scope = rememberCoroutineScope()
+    fun signInWithGoogle() {
+        isLoading = true
+        errorMessage = null
+        scope.launch {
+            try {
+                when (val outcome = googleSignIn.signIn()) {
+                    is GoogleSignInOutcome.SignedIn -> onLoginSuccess(outcome.idToken, outcome.email)
+                    GoogleSignInOutcome.Cancelled -> Unit // L'utilisateur a fermé le sélecteur : pas une erreur.
+                    is GoogleSignInOutcome.Failed -> errorMessage = outcome.message
+                }
+            } finally { isLoading = false }
+        }
     }
 
     BoxWithConstraints(
@@ -295,7 +297,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                 if (errorMessage != null) Text(errorMessage!!, color = NeonRed, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
-                    onClick = { isLoading = true; googleAuthLauncher.launch(GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build()).signInIntent) },
+                    onClick = { signInWithGoogle() },
                     enabled = acceptedTerms && !isLoading,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),

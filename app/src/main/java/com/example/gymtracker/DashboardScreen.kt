@@ -143,8 +143,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
@@ -247,7 +245,8 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         }
     }
     val context = LocalContext.current
-    val googleWebClientId = androidx.compose.ui.res.stringResource(R.string.google_web_client_id)
+    val googleSignIn = rememberGoogleAccountSignIn()
+    val signInScope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
     val (storedProfilePath, storedProfileUri) = rememberProfilePicturePrefs(prefs)
     val profileAvatar by produceState<Bitmap?>(initialValue = null, storedProfilePath, storedProfileUri) {
@@ -257,24 +256,28 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
             storedUri = storedProfileUri
         )
     }
-    val googleAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        try { val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java); if (account != null) { vm.loginUser(account.idToken, account.email ?: "email"); showProfileDialog = false } } catch (e: ApiException) {
-            // 12501: the user closed the account picker, not an error.
-            if (e.statusCode != 12501) android.util.Log.w("GymTracker", "Connexion Google impossible (${e.statusCode})", e)
-        } catch (e: Exception) { android.util.Log.w("GymTracker", "Connexion Google impossible", e) }
+    fun signInWithGoogle() {
+        signInScope.launch {
+            when (val outcome = googleSignIn.signIn()) {
+                is GoogleSignInOutcome.SignedIn -> { vm.loginUser(outcome.idToken, outcome.email); showProfileDialog = false }
+                GoogleSignInOutcome.Cancelled -> Unit // L'utilisateur a fermé le sélecteur : pas une erreur.
+                is GoogleSignInOutcome.Failed -> android.widget.Toast.makeText(context, outcome.message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
     // Suppression du compte : l'utilisateur confirme son identité avec le verrouillage de l'appareil.
     var pendingDeletion by remember { mutableStateOf<((String?) -> Unit)?>(null) }
     fun deleteAfterIdentityCheck(done: (String?) -> Unit) {
         // Jeton Google obtenu sans écran (compte déjà autorisé) : il rafraîchit la connexion
         // Firebase pour que le compte de connexion puisse lui aussi être supprimé.
-        val client = GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build())
-        client.silentSignIn().addOnCompleteListener { task ->
-            val idToken = if (task.isSuccessful) task.result?.idToken else null
+        val email = vm.userEmail
+        signInScope.launch {
+            val idToken = googleSignIn.authorizedIdToken()
             vm.deleteAccount(idToken) { outcome ->
                 outcome.onSuccess {
-                    // Retire aussi l'autorisation Google accordée à Track.
-                    GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).revokeAccess()
+                    // Retire aussi l'autorisation Google accordée à Track (Drive compris).
+                    revokeGoogleAccess(context, email)
+                    signInScope.launch { googleSignIn.signOut() }
                     showProfileDialog = false
                     done(null)
                 }.onFailure { done(userMessage(it, "Suppression impossible. Réessaie plus tard.")) }
@@ -495,9 +498,9 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         syncStatus = vm.syncState.value,
         currentBodyweightKg = vm.bodyweightKg.value,
         onDismiss = { showProfileDialog = false },
-        onLoginClick = { googleAuthLauncher.launch(GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build()).signInIntent) },
+        onLoginClick = { signInWithGoogle() },
         onLogoutClick = {
-            GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
+            signInScope.launch { googleSignIn.signOut() }
             vm.logout()
             showProfileDialog = false
         },
