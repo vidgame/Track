@@ -23,16 +23,16 @@ internal class CloudChangedException : IllegalStateException("La sauvegarde clou
 
 internal data class PublishedBackup(val revision: String, val root: CloudRootRevision)
 
-internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
+internal class CloudBackupStore(private val firestore: FirebaseFirestore) : CloudStore {
     /** Une seule lecture : suffit pour savoir si le cloud a changé depuis la dernière synchronisation. */
-    suspend fun readRoot(uid: String): CloudRootRevision {
+    override suspend fun readRoot(uid: String): CloudRootRevision {
         val root = firestore.collection("users").document(uid).get(Source.SERVER).await()
         return CloudRootRevision(root.getString("active_backup"), root.getLong("last_sync"))
     }
 
     suspend fun read(uid: String): CloudBackup = readWithRoot(uid).second
 
-    suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
+    override suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
         val user = firestore.collection("users").document(uid)
         val root = user.get(Source.SERVER).await()
         val active = root.getString("active_backup")
@@ -65,7 +65,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
             selectCloudBackup(versioned, legacy, active, root.getLong("last_sync"), savedLegacyFingerprint)
     }
 
-    suspend fun publish(uid: String, data: WorkoutSnapshot, expected: CloudBackup): PublishedBackup {
+    override suspend fun publish(uid: String, data: WorkoutSnapshot, expected: CloudBackup): PublishedBackup {
         data.validate()
         val user = firestore.collection("users").document(uid)
         val changes = cloudRowChanges(expected.snapshot, data)
@@ -175,7 +175,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
      * Deletes every document of the account: Firestore never deletes subcollections with
      * their parent, so each known subcollection is emptied first, in batches.
      */
-    suspend fun deleteAccountData(uid: String) {
+    override suspend fun deleteAccountData(uid: String) {
         val user = firestore.collection("users").document(uid)
         suspend fun empty(collection: com.google.firebase.firestore.CollectionReference) {
             while (true) {
@@ -197,7 +197,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         user.delete().await()
     }
 
-    suspend fun reclaimRetiredBackups(uid: String) {
+    override suspend fun reclaimRetiredBackups(uid: String) {
         val user = firestore.collection("users").document(uid)
         try {
             val root = user.get(Source.SERVER).await()
