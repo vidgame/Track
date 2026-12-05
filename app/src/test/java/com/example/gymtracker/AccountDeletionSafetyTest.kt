@@ -117,11 +117,11 @@ class AccountDeletionSafetyTest {
         assertEquals("onDeleteAccount = { done -> confirmIdentityThenDelete(done) }",
             sites.single().line(sources.getValue(sites.single().file)).trim())
 
-        val main = sources.getValue("MainActivity.kt")
+        val main = sources.getValue("ProfileDialog.kt")
         val invocations = calls("""\bonDeleteAccount \{ error ->""")
         assertEquals(invocations.toString(), 1, invocations.size)
         val at = invocations.single().at
-        assertEquals("MainActivity.kt", invocations.single().file)
+        assertEquals("ProfileDialog.kt", invocations.single().file)
         // Dans la boîte de confirmation, sous le bouton « Supprimer définitivement ».
         assertTrue(main.lastIndexOf("if (showDeleteAccountDialog) {", at) in (at - 3000) until at)
         assertTrue(main.indexOf("Supprimer définitivement", at) in at until at + 600)
@@ -133,10 +133,10 @@ class AccountDeletionSafetyTest {
     @Test fun cloudDataIsErasedOnlyAfterTheAccountChecks() {
         val sites = calls("""\bdeleteAccountData\(""")
         assertEquals(sites.toString(), 1, sites.size)
-        assertInside(sites.single(), "GymAppAndUpdates.kt", "deleteAccount")
+        assertInside(sites.single(), "GymViewModel.kt", "deleteAccount")
 
-        val text = sources.getValue("GymAppAndUpdates.kt")
-        val range = body("GymAppAndUpdates.kt", "deleteAccount")
+        val text = sources.getValue("GymViewModel.kt")
+        val range = body("GymViewModel.kt", "deleteAccount")
         val fn = text.substring(range)
         val target = fn.indexOf("accountDeletionTarget(isRealAccount, user?.uid, accountOwner)")
         val refuse = fn.indexOf("if (user == null || uid == null) {")
@@ -154,20 +154,20 @@ class AccountDeletionSafetyTest {
     @Test fun theLoginAccountIsDeletedFromOnePlaceOnlyAndOnlyIfItIsTheSameUser() {
         val sites = calls("""currentUser[^\n]*\.delete\(\)""")
         assertEquals(sites.toString(), 1, sites.size)
-        assertInside(sites.single(), "GymAppAndUpdates.kt", "deleteAccount")
-        assertTrue(sites.single().line(sources.getValue("GymAppAndUpdates.kt")).contains("currentUser?.takeIf { it.uid == uid }?.delete()"))
+        assertInside(sites.single(), "GymViewModel.kt", "deleteAccount")
+        assertTrue(sites.single().line(sources.getValue("GymViewModel.kt")).contains("currentUser?.takeIf { it.uid == uid }?.delete()"))
         for (forbidden in listOf("accounts:delete", "deleteUser(", "FirebaseUser.delete", "getAuth().delete")) {
             assertTrue(forbidden, sources.none { it.value.contains(forbidden) })
         }
     }
 
     @Test fun localAccountDataIsWipedOnlyByTheAccountDeletion() {
-        val text = sources.getValue("GymAppAndUpdates.kt")
+        val text = sources.getValue("GymViewModel.kt")
         val erase = text.indexOf("deleteAccountData(uid)")
         for (call in listOf("""\bremoveAccountArchives\(""", """\.deleteOwner\(""", """\bforgetAccount\(""", """\bforgetLegalAcceptance\(""")) {
             val sites = calls(call)
             assertEquals("$call : $sites", 1, sites.size)
-            assertInside(sites.single(), "GymAppAndUpdates.kt", "deleteAccount")
+            assertInside(sites.single(), "GymViewModel.kt", "deleteAccount")
             assertTrue("$call après l'effacement cloud", sites.single().at > erase)
         }
     }
