@@ -330,7 +330,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         val cleanNote = note.trim().ifBlank { null }
                         onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote))
                     } else validationError = true
-                }, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) "Valider" else "Enregistrer", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) "Valider" else "Enregistrer", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
             }
         }
     }

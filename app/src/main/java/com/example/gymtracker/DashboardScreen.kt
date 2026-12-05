@@ -420,7 +420,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                                 if (exerciseSearch.isNotEmpty()) exerciseSearch = ""
                                 else showExerciseSearch = false
                             }) {
-                                Icon(Icons.Default.Close, null, tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, if (exerciseSearch.isNotEmpty()) "Effacer la recherche" else "Fermer la recherche", tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         },
                         shape = RoundedCornerShape(16.dp),

@@ -253,7 +253,7 @@ internal fun MonthlyRewindScreen(data: MonthlyRewindData, activityComplete: Bool
                     }
                     Button(
                         onClick = { if (page == 5) onClose() else scope.launch { pager.animateScrollToPage(page + 1) } },
-                        modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 54.dp), shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = RewindInk)
                     ) {
                         Text(if (page == 5) "C’est parti pour la suite" else if (page == 0) "Voir mon mois" else "La suite", fontWeight = FontWeight.Bold)

@@ -452,7 +452,7 @@ fun ManualTimeDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
                 Button(onClick = {
                     val duration = parseTimerDuration(min, sec)
                     if (duration == null) invalidDuration = true else onConfirm(duration)
-                }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonOrange), shape = RoundedCornerShape(16.dp)) { Text("Appliquer", color = Color.Black, fontWeight = FontWeight.Bold) }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonOrange), shape = RoundedCornerShape(16.dp)) { Text("Appliquer", color = Color.Black, fontWeight = FontWeight.Bold) }
             }
         }
     }

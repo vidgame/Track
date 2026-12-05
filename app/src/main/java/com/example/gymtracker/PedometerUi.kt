@@ -128,7 +128,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                     title = { Text("Podomètre", color = TextWhite, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Rounded.Close, null, tint = TextWhite)
+                            Icon(Icons.Rounded.Close, "Fermer", tint = TextWhite)
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)

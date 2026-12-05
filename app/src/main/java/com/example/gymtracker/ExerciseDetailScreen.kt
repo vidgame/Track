@@ -96,7 +96,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             containerColor = DarkBg,
-            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = TextWhite) } }, actions = { IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, null, tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, null, tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
+            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Fermer", tint = TextWhite) } }, actions = { IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, "Modifier l’exercice", tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, "Supprimer l’exercice", tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
             floatingActionButton = { FloatingActionButton(onClick = { showLogDialog = true }, containerColor = NeonBlue, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, null, tint = Color.Black) } }
         ) { padding ->
             LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(24.dp)) {

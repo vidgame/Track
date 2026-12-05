@@ -360,7 +360,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
                                 if (searchQuery.isNotEmpty()) searchQuery = ""
                                 else showSearch = false
                             }) {
-                                Icon(Icons.Default.Close, null, tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, if (searchQuery.isNotEmpty()) "Effacer la recherche" else "Fermer la recherche", tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         },
                         shape = RoundedCornerShape(16.dp),

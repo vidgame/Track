@@ -153,7 +153,7 @@ internal fun LegalAcceptanceScreen(
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onAccept, enabled = !accepting,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
                 shape = RoundedCornerShape(18.dp)
             ) {
@@ -162,7 +162,7 @@ internal fun LegalAcceptanceScreen(
             }
             OutlinedButton(
                 onClick = { confirmRefusal = true }, enabled = !accepting,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
             ) { Text("Refuser", color = TextGray) }
