@@ -197,3 +197,29 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
+
+// ktlint (#24) : `./gradlew ktlintCheck` vérifie le style Kotlin, `./gradlew ktlintFormat`
+// corrige ce qui peut l'être. Règles dans .editorconfig.
+val ktlint: Configuration by configurations.creating
+dependencies {
+    ktlint(libs.ktlint.cli) {
+        attributes { attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL)) }
+    }
+}
+val ktlintSources = listOf("src/**/*.kt", "*.kts", "../*.kts")
+tasks.register<JavaExec>("ktlintCheck") {
+    group = "verification"
+    description = "Vérifie le style Kotlin (ktlint)."
+    classpath = ktlint
+    mainClass.set("com.pinterest.ktlint.Main")
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args(listOf("--relative") + ktlintSources)
+}
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    description = "Corrige le style Kotlin (ktlint -F)."
+    classpath = ktlint
+    mainClass.set("com.pinterest.ktlint.Main")
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args(listOf("-F", "--relative") + ktlintSources)
+}

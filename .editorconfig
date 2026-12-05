@@ -12,6 +12,9 @@ indent_size = 4
 [*.{kt,kts}]
 max_line_length = 160
 ktlint_standard_no-wildcard-imports = enabled
+ktlint_code_style = android_studio
+# Les composables Compose s'écrivent en PascalCase.
+ktlint_function_naming_ignore_when_annotated_with = Composable
 
 [*.{js,mjs,cjs,json,yml,yaml,html,css}]
 indent_size = 2
