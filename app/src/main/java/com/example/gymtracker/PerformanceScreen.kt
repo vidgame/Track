@@ -564,7 +564,7 @@ fun LogItem(record: Record, performance: Float, weightDisplay: String, medalText
                     Text(" x ${record.reps}", color = TextGray, fontSize = 16.sp)
                     if (medalText != null && medalColor != null) { Spacer(modifier = Modifier.width(8.dp)); Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                 }
-                Text("1RM Est: ${performance.toInt()}kg", color = NeonBlue, fontSize = 12.sp)
+                Text("Performance : ${performance.toInt()} kg", color = NeonBlue, fontSize = 12.sp)
             }
         }
     }

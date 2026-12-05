@@ -41,7 +41,7 @@ internal fun WorkoutPlot(
     selectedIndex: Int?,
     onPointSelected: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    seriesLabel: String = "1RM estimé",
+    seriesLabel: String = "Performance",
     footer: String = "Touchez un point pour voir la séance",
     summary: String? = null,
     defaultHighlightedIndex: Int = values.lastIndex
