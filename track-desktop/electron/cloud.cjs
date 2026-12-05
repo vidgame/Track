@@ -61,13 +61,16 @@ function decode(v){
   return null;
 }
 function doc(d){return Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,decode(v)]));}
-async function readCloud(auth){
+// previous : dernière lecture cloud de ce compte. Si la sauvegarde n'a pas changé (même pointeur
+// et même date de synchro), on la réutilise : 1 lecture Firestore au lieu de toutes les séries (#3).
+async function readCloud(auth,previous=null){
   requireConfig();
   const base=`https://firestore.googleapis.com/v1/projects/${CONFIG.projectId}/databases/(default)/documents/users/${encodeURIComponent(auth.uid)}`;
   async function get(url,optional=false){const r=await fetch(url,{headers:{Authorization:`Bearer ${auth.idToken}`},signal:AbortSignal.timeout(30000)});if(optional&&r.status===404)return {};if(!r.ok)throw Error(r.status===403?'Accès refusé. Utilise le même compte Google que dans Track et vérifie les règles Firestore.':`Lecture cloud impossible (${r.status}).`);return r.json();}
   async function rows(parent,name){let result=[],token;do{const q=new URLSearchParams({pageSize:'1000'});if(token)q.set('pageToken',token);const j=await get(`${parent}/${name}?${q}`);result.push(...(j.documents||[]).map(d=>{const x=doc(d);if(x.id==null){const id=d.name.split('/').at(-1);x.id=name==='goals'?id:Number(id);}return x;}));token=j.nextPageToken;if(result.length>500000)throw Error('Sauvegarde trop volumineuse.');}while(token);return result;}
   async function snapshot(parent){const [exercises,records,goals]=await Promise.all(['exercises','records','goals'].map(n=>rows(parent,n)));return {exercises,records,goals};}
   const root=doc(await get(base,true)),active=root.active_backup;
+  if(previous&&previous.uid===auth.uid&&root.last_sync!=null&&previous.lastSync===root.last_sync&&previous.active===(active||null))return {unchanged:true};
   const legacy=await snapshot(base);
   let data=legacy,alternative=null;
   if(active){
