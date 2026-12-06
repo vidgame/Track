@@ -292,7 +292,7 @@ private fun HistorySetRow(
                     Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
-            Text("1RM Est: ${performance.toInt()}kg", color = NeonBlue, fontSize = 12.sp)
+            Text("Performance : ${performance.toInt()} kg", color = NeonBlue, fontSize = 12.sp)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextGray, modifier = Modifier.size(20.dp))
     }
