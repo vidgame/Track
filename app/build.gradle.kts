@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.kover)
 }
 
 // Adresse du site public (accueil, confidentialité, conditions). Non versionnée :
@@ -102,6 +104,11 @@ android {
 
     buildTypes {
         release {
+            // Mapping R8 envoyé à Crashlytics seulement pour une vraie release (pas en CI
+            // ni pour une release de contrôle avec -Ptrack.allowUnconfiguredRelease=true).
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = !providers.gradleProperty("track.allowUnconfiguredRelease").map { it.toBoolean() }.getOrElse(false)
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfigs.findByName("release")?.let { signingConfig = it }
@@ -123,6 +130,10 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+    testOptions {
+        // android.util.Log et autres appels du SDK renvoient une valeur par défaut dans les tests JVM.
+        unitTests.isReturnDefaultValues = true
     }
     sourceSets {
         // Schémas Room exportés, utilisés par MigrationTestHelper dans les tests instrumentés.
@@ -174,10 +185,12 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
-    // Firebase (Auth + Firestore). Analytics n'est pas inclus : aucune collecte sans consentement.
+    // Firebase (Auth + Firestore + Crashlytics). Analytics n'est pas inclus. Crashlytics est
+    // désactivé par défaut et ne collecte rien sans l'accord de l'utilisateur (CrashReporting.kt).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
+    implementation(libs.firebase.crashlytics)
     implementation(libs.play.services.auth)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.health.connect)
@@ -187,6 +200,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     // Vrai org.json pour les tests JVM (le android.jar ne fournit que des bouchons).
     testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.junit)
@@ -196,4 +210,17 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+// Couverture des tests JVM : ./gradlew koverHtmlReportDebug (rapport dans app/build/reports/kover).
+kover {
+    reports {
+        filters {
+            excludes {
+                // Écrans Compose et code généré : couverts par les tests instrumentés, pas par la JVM.
+                annotatedBy("androidx.compose.runtime.Composable")
+                classes("*.BuildConfig", "*_Impl", "*_Impl\$*", "*ComposableSingletons*")
+            }
+        }
+    }
 }

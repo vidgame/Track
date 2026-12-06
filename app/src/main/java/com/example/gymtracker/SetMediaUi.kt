@@ -133,7 +133,10 @@ internal fun SetMediaLibraryDialog(
         scope.launch {
             try { message = block() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message = e.localizedMessage ?: "L’opération a échoué. Réessaie." }
+            catch (e: Exception) {
+                CrashReporting.recordNonFatal(context, "Médias de série", e)
+                message = userMessage(e, "L’opération a échoué. Réessaie.")
+            }
             finally { busy = false }
         }
     }
@@ -142,7 +145,7 @@ internal fun SetMediaLibraryDialog(
         loadError = false
         try {
             store.load(owner); loaded = true
-            runCatching { DriveMediaBackup.scheduleRecovery(context, owner) }
+            runCatchingCancellable { DriveMediaBackup.scheduleRecovery(context, owner) }
         }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { loadError = true; message = "Impossible d’ouvrir la médiathèque. Réessaie." }

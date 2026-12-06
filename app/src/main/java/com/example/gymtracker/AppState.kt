@@ -28,20 +28,24 @@ internal sealed interface SyncStatus {
     data object SlowConnection : SyncStatus
     data object CloudEmpty : SyncStatus
     data object UnreadableGoals : SyncStatus
+    /** Modifications des deux appareils fusionnées ligne à ligne (#15). */
+    data object Merged : SyncStatus
+    /** Fusion faite localement, mais le cloud a encore changé : la prochaine synchro refusionne. */
+    data object MergePending : SyncStatus
     data class ChoiceRequired(val legacyBackup: Boolean) : SyncStatus
     data class Error(val step: ErrorStep, val detail: String?) : SyncStatus
 
     enum class ErrorStep(val label: String) {
-        OpenData("Erreur ouverture des données"),
-        OpenAccount("Erreur ouverture"),
+        OpenData("Erreur à l’ouverture des données"),
+        OpenAccount("Erreur à l’ouverture"),
         SignIn("Erreur"),
-        SignOut("Erreur déconnexion"),
-        Sync("Erreur Sync"),
-        Restore("Erreur Récup"),
+        SignOut("Erreur à la déconnexion"),
+        Sync("Erreur de synchronisation"),
+        Restore("Erreur de récupération"),
     }
 
     val isError: Boolean get() = this is Error
-    val isUpToDate: Boolean get() = this == UpToDate
+    val isUpToDate: Boolean get() = this == UpToDate || this == Merged
 
     fun label(): String = when (this) {
         NotChecked -> "Non vérifiée"
@@ -53,8 +57,10 @@ internal sealed interface SyncStatus {
         SlowConnection -> "Connexion lente : données locales conservées"
         CloudEmpty -> "Cloud vide : données locales conservées"
         UnreadableGoals -> "Objectifs illisibles : récupère la sauvegarde cloud"
+        Merged -> "Modifications des deux appareils fusionnées ✅"
+        MergePending -> "Fusion en attente : le cloud a encore changé"
         is ChoiceRequired -> if (legacyBackup) "Ancienne sauvegarde différente : choix requis" else "Données différentes : choix requis"
-        is Error -> "${step.label} : ${detail.orEmpty()}"
+        is Error -> if (detail.isNullOrBlank()) step.label else "${step.label}. $detail"
     }
 }
 

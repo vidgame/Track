@@ -73,7 +73,7 @@ internal fun splitReleaseBody(body: String): Pair<String, ReleaseUpdateSettings>
     val end = body.indexOf(METADATA_SUFFIX, start + METADATA_PREFIX.length)
     if (end < 0) return body.trim() to ReleaseUpdateSettings()
     val notes = (body.substring(0, start) + body.substring(end + METADATA_SUFFIX.length)).trim()
-    val settings = runCatching {
+    val settings = runCatchingCancellable {
         val json = JSONObject(body.substring(start + METADATA_PREFIX.length, end))
         ReleaseUpdateSettings(
             mandatory = json.optBoolean("mandatory", false),
@@ -178,7 +178,7 @@ internal class GitHubReleasesClient(
     fun deleteRelease(release: GitHubRelease) {
         request("DELETE", "$repoUrl/releases/${release.id}", allowNotFound = true)
         // Le tag n'existe pas encore pour un brouillon : un 404/422 ici est attendu.
-        runCatching { request("DELETE", "$repoUrl/git/refs/tags/${enc(release.tag)}", allowNotFound = true) }
+        runCatchingCancellable { request("DELETE", "$repoUrl/git/refs/tags/${enc(release.tag)}", allowNotFound = true) }
     }
 
     fun deleteAsset(assetId: Long) {
@@ -258,7 +258,7 @@ internal class GitHubReleasesClient(
     }
 
     private fun describeError(code: Int, body: String): String {
-        val message = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
+        val message = runCatchingCancellable { JSONObject(body).optString("message") }.getOrNull().orEmpty()
         return when {
             code == 404 && token.isBlank() -> "GitHub (404) : dépôt introuvable ou privé."
             message.isNotBlank() -> "GitHub ($code) : $message"

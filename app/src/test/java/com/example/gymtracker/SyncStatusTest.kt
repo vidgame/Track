@@ -9,7 +9,7 @@ class SyncStatusTest {
     @Test fun labelsAreProducedFromTheTypedState() {
         assertEquals("À jour ✅", SyncStatus.UpToDate.label())
         assertEquals("Ancienne sauvegarde différente : choix requis", SyncStatus.ChoiceRequired(legacyBackup = true).label())
-        assertEquals("Erreur Sync : délai dépassé", SyncStatus.Error(SyncStatus.ErrorStep.Sync, "délai dépassé").label())
+        assertEquals("Erreur de synchronisation. Délai dépassé.", SyncStatus.Error(SyncStatus.ErrorStep.Sync, "Délai dépassé.").label())
     }
 
     @Test fun errorsAreRecognisedWithoutParsingTheLabel() {

@@ -15,6 +15,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -254,6 +264,10 @@ internal fun ProfileSettings(
             Text("Connectez-vous pour accéder aux paramètres Cloud et de synchronisation.", color = TextGray,
                 fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 4.dp))
         }
+        Spacer(Modifier.height(24.dp))
+        Text("CONFIDENTIALITÉ", color = TextGray, fontSize = 10.sp, letterSpacing = 1.5.sp,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+        CrashReportsSetting()
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -293,4 +307,32 @@ private fun ProfileActionContent(label: String, icon: ImageVector, accent: Color
 @Composable
 private fun ProfileRowDivider() {
     HorizontalDivider(Modifier.padding(start = 62.dp, end = 16.dp), color = TextWhite.copy(alpha = 0.055f))
+}
+
+/** Accord pour les rapports de plantage (Crashlytics), désactivé par défaut. */
+@Composable
+private fun CrashReportsSetting() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { enabled = withContext(Dispatchers.IO) { CrashReporting.isEnabled(context) } }
+    val scope = rememberCoroutineScope()
+    ProfilePanel {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Envoyer les rapports de plantage", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("Aide à corriger les bugs. Contient l’erreur et le modèle du téléphone, jamais tes séances ni tes notes.",
+                    color = TextGray, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 5.dp))
+            }
+            Switch(checked = enabled == true, enabled = enabled != null,
+                onCheckedChange = { checked ->
+                    enabled = checked
+                    scope.launch(Dispatchers.IO) { CrashReporting.setEnabled(context, checked) }
+                },
+                colors = SwitchDefaults.colors(checkedThumbColor = NeonBlue,
+                    checkedTrackColor = NeonBlue.copy(alpha = 0.25f), checkedBorderColor = Color.Transparent,
+                    uncheckedThumbColor = TextGray, uncheckedTrackColor = DarkBg,
+                    uncheckedBorderColor = TextDarkGray))
+        }
+    }
 }

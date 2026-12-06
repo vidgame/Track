@@ -151,7 +151,7 @@ internal fun scheduleDailyStepNotification(context: Context, enabled: Boolean) {
 
 internal fun openExactAlarmSettings(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    runCatching {
+    runCatchingCancellable {
         context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
             data = Uri.parse("package:${context.packageName}")
         })
