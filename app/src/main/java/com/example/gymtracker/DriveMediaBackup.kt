@@ -74,6 +74,8 @@ internal fun prepareDriveMediaBackup(
     return item.copy(favoriteAtBackup = gymPrefs.getBoolean("fav_${item.record.id}", item.favoriteAtBackup), sha256 = digest)
 }
 
+internal const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+
 internal object DriveMediaBackup {
     private val operationMutex = Mutex()
     val states = MutableStateFlow<Map<String, DriveMediaState>>(emptyMap())
@@ -121,7 +123,7 @@ internal object DriveMediaBackup {
 
     fun request(email: String): AuthorizationRequest = AuthorizationRequest.builder()
         .setAccount(Account(email, "com.google"))
-        .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.file"))).build()
+        .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE))).build()
 
     fun connect(context: Context, owner: String, automatic: Boolean, manual: Boolean = true) {
         check(FirebaseAuth.getInstance().currentUser?.uid == owner) { "Le compte Track a changé. Réessaie." }

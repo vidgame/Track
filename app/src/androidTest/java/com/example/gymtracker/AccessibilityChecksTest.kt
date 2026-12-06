@@ -23,7 +23,7 @@ class AccessibilityChecksTest {
     @Test fun loginScreenPassesAccessibilityChecks() {
         compose.enableAccessibilityChecks()
         compose.setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) { LoginScreen { _, _ -> } }
+            MaterialTheme(colorScheme = darkColorScheme()) { LoginScreen { } }
         }
         compose.onNode(isToggleable()).performScrollTo().performClick()
         compose.onNodeWithText("Continuer avec Google").performScrollTo()

@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.google.services)
@@ -75,7 +74,7 @@ val releaseStoreFile = signingValue("storeFile", "TRACK_KEYSTORE_FILE")
 
 android {
     namespace = "com.example.gymtracker"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.example.gymtracker"
@@ -125,6 +124,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
     packaging {
         resources {
@@ -138,12 +138,6 @@ android {
     sourceSets {
         // Schémas Room exportés, utilisés par MigrationTestHelper dans les tests instrumentés.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
@@ -190,6 +184,11 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
+    // Connexion Google : Credential Manager (GoogleSignIn est déprécié). play-services-auth
+    // reste pour l'autorisation Google Drive (Identity.getAuthorizationClient).
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     implementation(libs.firebase.crashlytics)
     implementation(libs.play.services.auth)
     implementation(libs.kotlinx.coroutines.play.services)

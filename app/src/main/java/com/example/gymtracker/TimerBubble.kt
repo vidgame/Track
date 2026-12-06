@@ -99,7 +99,7 @@ internal fun DraggableTimerBubble(
 
     val bubbleOffset = bubbleOffsetPx ?: normalizedToOffset(bubblePosition.value)
     val currentBubbleOffset by rememberUpdatedState(bubbleOffset)
-    val timeText = if (timerRemaining == 0 && timerTotal > 0) "Terminé" else String.format(Locale.getDefault(), "%02d:%02d", timerRemaining / 60, timerRemaining % 60)
+    val timeText = if (timerRemaining == 0 && timerTotal > 0) "Terminé" else String.format(Locale.ROOT, "%02d:%02d", timerRemaining / 60, timerRemaining % 60)
     val stateText = if (timerRemaining == 0 && timerTotal > 0) "Repos fini" else if (isTimerRunning) "En cours" else "Pause"
 
     Box(
