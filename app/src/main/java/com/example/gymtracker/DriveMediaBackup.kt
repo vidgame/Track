@@ -13,6 +13,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.PersistableBundle
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -89,7 +90,7 @@ internal object DriveMediaBackup {
             prefs.getBoolean(key(owner, "allowMobileData"), true), recoveryArchives(context, owner, "pendingRecovery"))
     }
 
-    private fun recoveryArchives(context: Context, owner: String, field: String): List<DriveMediaArchive> = runCatching {
+    private fun recoveryArchives(context: Context, owner: String, field: String): List<DriveMediaArchive> = runCatchingCancellable {
         val array = org.json.JSONArray(prefs(context).getString(key(owner, field), "[]"))
         (0 until array.length()).map { index ->
             val item = array.getJSONObject(index)
@@ -175,7 +176,7 @@ internal object DriveMediaBackup {
             if (settings.connected && settings.automatic && FirebaseAuth.getInstance().currentUser?.uid == owner) {
                 schedule(context, owner, manual = false)
             }
-        }.onFailure { runCatching { status(context, owner, "Envoi non planifié. Réessaie avec le bouton Google Drive.") } }
+        }.onFailure { runCatchingCancellable { status(context, owner, "Envoi non planifié. Réessaie avec le bouton Google Drive.") } }
     }
 
     fun scheduleRecovery(context: Context, owner: String) {
@@ -192,10 +193,18 @@ internal object DriveMediaBackup {
             putString("owner", owner); putString("email", user.email); putBoolean("manual", manual); putBoolean("recoveryOnly", recoveryOnly)
             putBoolean("restoreMissing", restoreMissing)
         }
-        val job = JobInfo.Builder(jobId(owner) + if (recoveryOnly) 1_000_000 else 0, ComponentName(context, DriveMediaBackupJobService::class.java))
+        fun build(userInitiated: Boolean) = JobInfo.Builder(jobId(owner) + if (recoveryOnly) 1_000_000 else 0, ComponentName(context, DriveMediaBackupJobService::class.java))
             .setExtras(extras).setRequiredNetworkType(if (state(context, owner).allowMobileData) JobInfo.NETWORK_TYPE_ANY else JobInfo.NETWORK_TYPE_UNMETERED).setPersisted(true)
-            .setBackoffCriteria(60_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL).build()
-        val result = scheduler(context).schedule(job)
+            .setBackoffCriteria(60_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .apply { if (userInitiated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) setUserInitiated(true) }
+            .build()
+        // Android 14+ : un envoi lancé par l'utilisateur devient un « user-initiated data
+        // transfer job », que le système n'interrompt pas au bout de 10 minutes. Il n'est
+        // accepté que si l'app est visible : sinon, on retombe sur un job classique.
+        val result = if (manual && !recoveryOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try { scheduler(context).schedule(build(userInitiated = true)) }
+            catch (_: RuntimeException) { scheduler(context).schedule(build(userInitiated = false)) }
+        } else scheduler(context).schedule(build(userInitiated = false))
         status(context, owner, if (result == JobScheduler.RESULT_SUCCESS) {
             if (recoveryOnly) "Vérification des médias sur Google Drive…" else "En attente de synchronisation Google Drive…"
         } else "Synchronisation non planifiée. Réessaie.")
@@ -275,7 +284,7 @@ internal object DriveMediaBackup {
         }
         if (recoveryOnly) { status(context, owner, recoveryMessage); return@withLock }
         val settings = prefs(context)
-        val gymPrefs = context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
+        val gymPrefs = context.appPrefs()
         val allItems = store.snapshot(owner)
         val items = allItems.filter { store.file(owner, it).exists() && driveMediaEligible(it.isVideo, state(context, owner).includeVideos) }
             .map { item -> prepareDriveMediaBackup(store, owner, item, gymPrefs, settings) }
@@ -284,6 +293,9 @@ internal object DriveMediaBackup {
             return@withLock
         }
         val folder = api.folder(owner)
+        // Un seul listage du dossier remplace une requête Drive par média. Il n'est fait
+        // que si au moins un média doit être vérifié.
+        val driveVersions by lazy { api.mediaVersions(folder) }
         var sent = 0
         items.forEachIndexed { index, item ->
             currentCoroutineContext().ensureActive()
@@ -294,7 +306,7 @@ internal object DriveMediaBackup {
             if (!manual && settings.getString(savedKey, null) == fingerprint) return@forEachIndexed
             status(context, owner, "Vérification des sauvegardes · ${index + 1}/${items.size}", running = true)
             // Each distinct version gets its own file. Existing Drive copies are never overwritten.
-            val existing = api.findMediaVersion(folder, item.id, fingerprint)
+            val existing = driveVersions[item.id to fingerprint]
             if (existing?.optJSONObject("appProperties")?.optString("trackVersion") != fingerprint) {
                 status(context, owner, "Préparation du média · ${index + 1}/${items.size}", running = true)
                 val ownerTag = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -331,7 +343,7 @@ internal object DriveMediaBackup {
             settings.edit().putString(savedKey, fingerprint).commit()
         }
         checkAccount()
-        val date = SimpleDateFormat("dd/MM à HH:mm", Locale.FRANCE).format(Date())
+        val date = SimpleDateFormat("dd/MM à HH:mm", uiLocale()).format(Date())
         status(context, owner, if (recovery.restored > 0 || recovery.missing > 0) recoveryMessage
             else if (sent == 0) "Tous les médias sont déjà sauvegardés." else "Sauvegarde Drive à jour · $date")
     }
@@ -396,6 +408,17 @@ internal class DriveMediaApi(private val token: String,
     fun findMediaVersion(folder: String, mediaId: String, fingerprint: String): JSONObject? =
         find("'$folder' in parents and appProperties has { key='trackMedia' and value='$mediaId' } and appProperties has { key='trackVersion' and value='$fingerprint' }")
 
+    /** Versions déjà présentes dans le dossier, indexées par (média, version). */
+    fun mediaVersions(folder: String): Map<Pair<String, String>, JSONObject> {
+        require(folder.matches(Regex("[A-Za-z0-9_-]{1,256}")))
+        return listAll("'$folder' in parents and mimeType='application/zip'").mapNotNull { file ->
+            val properties = file.optJSONObject("appProperties") ?: return@mapNotNull null
+            val media = properties.optString("trackMedia").ifEmpty { return@mapNotNull null }
+            val version = properties.optString("trackVersion").ifEmpty { return@mapNotNull null }
+            (media to version) to file
+        }.toMap()
+    }
+
     private fun listAll(query: String): List<JSONObject> {
         val rows = mutableListOf<JSONObject>()
         val seenTokens = mutableSetOf<String>()
@@ -426,7 +449,7 @@ internal class DriveMediaApi(private val token: String,
             // appProperties search can be rejected by Drive before any import is offered.
             listAll("'$id' in parents and mimeType='application/zip'").forEach { item ->
                 val archive = DriveMediaArchive(item.getString("id"), item.optJSONObject("appProperties")?.optString("trackMedia").orEmpty(),
-                    runCatching { java.time.Instant.parse(item.getString("modifiedTime")).toEpochMilli() }.getOrDefault(0L), item.optString("size").toLongOrNull() ?: -1L)
+                    runCatchingCancellable { java.time.Instant.parse(item.getString("modifiedTime")).toEpochMilli() }.getOrDefault(0L), item.optString("size").toLongOrNull() ?: -1L)
                 if (validDriveMediaArchive(archive)) result += archive
                 require(result.size <= 20_000) { "Trop d'archives Drive à examiner en une fois." }
             }
@@ -537,6 +560,21 @@ internal class DriveMediaApi(private val token: String,
     }
 }
 
+private const val DRIVE_NOTIFICATION_CHANNEL = "drive_media_backup"
+private const val DRIVE_NOTIFICATION_ID = 41_070
+
+private fun driveTransferNotification(context: Context): android.app.Notification {
+    val manager = context.getSystemService(android.app.NotificationManager::class.java)
+    manager.createNotificationChannel(android.app.NotificationChannel(
+        DRIVE_NOTIFICATION_CHANNEL, "Sauvegarde Google Drive", android.app.NotificationManager.IMPORTANCE_LOW))
+    return android.app.Notification.Builder(context, DRIVE_NOTIFICATION_CHANNEL)
+        .setSmallIcon(android.R.drawable.stat_sys_upload)
+        .setContentTitle("Sauvegarde des médias sur Google Drive")
+        .setContentText("Envoi en cours…")
+        .setOngoing(true)
+        .build()
+}
+
 class DriveMediaBackupJobService : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = mutableMapOf<Int, Job>()
@@ -546,13 +584,17 @@ class DriveMediaBackupJobService : JobService() {
         val email = params.extras.getString("email") ?: return false
         if (FirebaseAuth.getInstance().currentUser?.uid != owner) return false
         if (!params.extras.getBoolean("manual") && !params.extras.getBoolean("recoveryOnly") && !DriveMediaBackup.state(this, owner).automatic) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && params.isUserInitiatedJob) {
+            // Obligatoire pour un job lancé par l'utilisateur : sinon le système l'arrête.
+            setNotification(params, DRIVE_NOTIFICATION_ID, driveTransferNotification(this), JOB_END_NOTIFICATION_POLICY_REMOVE)
+        }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val operationJob = currentCoroutineContext()[Job]
             var retry = false
             try { DriveMediaBackup.upload(applicationContext, owner, email, params.extras.getBoolean("manual"), params.extras.getBoolean("recoveryOnly"), params.extras.getBoolean("restoreMissing")) }
             catch (e: CancellationException) {
                 withContext(NonCancellable + Dispatchers.Main) {
-                    if (jobs[params.jobId] === operationJob) runCatching {
+                    if (jobs[params.jobId] === operationJob) runCatchingCancellable {
                         DriveMediaBackup.status(applicationContext, owner, "Synchronisation suspendue. Les médias locaux sont conservés.")
                     }
                 }
@@ -575,7 +617,8 @@ class DriveMediaBackupJobService : JobService() {
             } catch (_: IOException) {
                 retry = true
                 DriveMediaBackup.status(applicationContext, owner, "Connexion interrompue : l’envoi reprendra automatiquement.")
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                CrashReporting.recordNonFatal(applicationContext, "Sauvegarde Google Drive", e)
                 DriveMediaBackup.status(applicationContext, owner, "Sauvegarde interrompue. Réessaie avec le bouton Google Drive.")
             }
             finally {

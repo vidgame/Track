@@ -204,7 +204,7 @@ fun RecordActionDialog(
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$weightDisplay x ${record.reps}", color = TextWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                Text(SimpleDateFormat("dd MMMM yyyy", Locale.FRANCE).format(Date(record.date)), color = TextGray, fontSize = 14.sp)
+                Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(record.date)), color = TextGray, fontSize = 14.sp)
                 if (!record.note.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(record.note!!, color = TextGray, fontSize = 12.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -257,7 +257,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
         Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(listOf(CardBgElevated, CardBg))).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))) {
             Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(NeonBlue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Icon(if (existingRecord != null) Icons.Default.Edit else Icons.Default.Add, null, tint = NeonBlue, modifier = Modifier.size(32.dp)) }; Spacer(modifier = Modifier.height(16.dp)); Text(if(existingRecord!=null) "Modifier la série" else "Nouvelle Série", color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(24.dp))
-                Card(modifier = Modifier.fillMaxWidth().clickable { datePicker.show() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", Locale.FRANCE).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
+                Card(modifier = Modifier.fillMaxWidth().clickable { datePicker.show() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = weight,
@@ -330,7 +330,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         val cleanNote = note.trim().ifBlank { null }
                         onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote))
                     } else validationError = true
-                }, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) "Valider" else "Enregistrer", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) "Valider" else "Enregistrer", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
             }
         }
     }

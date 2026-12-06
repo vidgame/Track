@@ -88,7 +88,7 @@ internal fun buildMonthlyRewind(
         else RewindRecord(exercise, best, if (baseline > 0f) (performance / baseline - 1f) * 100f else null)
     }.sortedByDescending { it.gainPercent ?: 0f }
     val activityByDate = activity.mapNotNull { entry ->
-        val day = runCatching { LocalDate.parse(entry.dayKey, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() ?: return@mapNotNull null
+        val day = runCatchingCancellable { LocalDate.parse(entry.dayKey, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() ?: return@mapNotNull null
         if (YearMonth.from(day) != month || day.isAfter(through)) null else day to entry
     }.toMap()
     val steps = activityByDate.values.filter { it.steps > 0 }

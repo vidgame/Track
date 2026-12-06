@@ -11,3 +11,5 @@ Implémentations : `estimatedOneRepMax` (`app/src/main/java/com/example/gymtrack
 ## Records de l'application
 
 Les écrans Records, médailles et objectifs d'Android affichent la **performance** de la meilleure série (`calculatePerformance`). Elle applique Epley sans limite de répétitions, pour qu'un exercice fait uniquement en séries longues ait quand même un record. Ce n'est pas le 1RM estimé ci-dessus : un record Android peut donc venir d'une série que l'analyse PC ignore.
+
+Pour éviter la confusion, l'application appelle cette valeur **« Performance »** partout (records, historique, graphique, Rewind) et réserve « 1RM estimé » au score de progression. Le bouton ⓘ de l'écran Records explique les deux calculs et le cas des exercices au poids du corps (`EstimationMethods.kt`).

@@ -190,7 +190,7 @@ import kotlin.coroutines.resumeWithException
 
 // --- Écran de connexion ---
 @Composable
-fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
+internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -201,7 +201,8 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
         try {
             val account = task.getResult(ApiException::class.java)
-            if (account?.idToken != null) onLoginSuccess(account.idToken!!, account.email ?: "email")
+            val idToken = account?.idToken
+            if (idToken != null) onLogin(LoginRequest.Google(idToken, account.email ?: "email"))
             else { errorMessage = "Erreur : Impossible de récupérer le jeton."; isLoading = false }
         } catch (e: ApiException) { errorMessage = "Erreur ${e.statusCode}: ${e.localizedMessage}" }
         finally { isLoading = false }
@@ -253,9 +254,10 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                         }
                         Spacer(modifier = Modifier.height(36.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AssistChip(onClick = { }, label = { Text("Notes & PR", color = TextWhite) }, colors = AssistChipDefaults.assistChipColors(containerColor = CardBg))
-                            AssistChip(onClick = { }, label = { Text("Sync cloud", color = TextWhite) }, colors = AssistChipDefaults.assistChipColors(containerColor = CardBg))
-                            AssistChip(onClick = { }, label = { Text("podomètre", color = TextWhite) }, colors = AssistChipDefaults.assistChipColors(containerColor = CardBg))
+                            // Étiquettes décoratives : du texte, pas des boutons (TalkBack les lit sans « bouton »).
+                            FeatureTag("Notes & PR")
+                            FeatureTag("Sync cloud")
+                            FeatureTag("Podomètre")
                         }
                     }
                 }
@@ -297,7 +299,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                 Button(
                     onClick = { isLoading = true; googleAuthLauncher.launch(GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build()).signInIntent) },
                     enabled = acceptedTerms && !isLoading,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
                     shape = RoundedCornerShape(18.dp)
                 ) {
@@ -306,10 +308,10 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
-                    onClick = { onLoginSuccess("guest_user", "no_email") },
+                    onClick = { onLogin(LoginRequest.Guest) },
                     // Le mode invité suppose aussi l'acceptation des conditions (art. 3 des conditions).
                     enabled = acceptedTerms && !isLoading,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
                 ) { Text("Utiliser sans compte (Mode Hors-ligne)", color = TextGray, fontSize = 13.sp) }
@@ -334,4 +336,11 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun FeatureTag(label: String) {
+    Text(label, color = TextWhite, fontSize = 14.sp,
+        modifier = Modifier.border(1.dp, TextDarkGray.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+            .background(CardBg, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp))
 }

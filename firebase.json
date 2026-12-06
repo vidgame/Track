@@ -1,9 +1,29 @@
 {
-  "firestore": { "rules": "firestore.rules" },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        "test",
+        ".git",
+        "*.log"
+      ]
+    }
+  ],
   "emulators": {
-    "firestore": { "port": 8088 },
-    "auth": { "port": 9098 },
-    "ui": { "enabled": false },
+    "firestore": {
+      "port": 8088
+    },
+    "auth": {
+      "port": 9098
+    },
+    "ui": {
+      "enabled": false
+    },
     "singleProjectMode": true
   }
 }

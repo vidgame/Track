@@ -5,6 +5,8 @@ import org.junit.Test
 import java.time.ZoneId
 
 class ProgressionScoreTest {
+    @get:org.junit.Rule val locale = LocaleRule()
+
     private val zone = ZoneId.of("UTC")
     private val exercise = Exercise(1, "Couché", "Pectoraux")
     private val day = 86_400_000L

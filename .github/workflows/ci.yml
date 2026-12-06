@@ -28,7 +28,19 @@ jobs:
       - name: Configuration Firebase factice
         run: cp app/google-services.example.json app/google-services.json
       - name: Tests, lint et build
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest koverXmlReportDebug koverHtmlReportDebug lintDebug assembleDebug
+      - name: Couverture (résumé)
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/reports/kover/reportDebug.xml"):
+              root = ET.parse(path).getroot()
+              for counter in root.findall("counter"):
+                  if counter.get("type") == "LINE":
+                      missed, covered = int(counter.get("missed")), int(counter.get("covered"))
+                      print(f"Couverture des lignes (tests JVM) : {100 * covered / (missed + covered):.1f} %")
+          PY
       - name: Rapports
         if: always()
         uses: actions/upload-artifact@v7
@@ -37,6 +49,7 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
+            app/build/reports/kover/
           if-no-files-found: ignore
 
   desktop:
@@ -56,8 +69,28 @@ jobs:
       - run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm run format:check
+      - run: npm run lint
       - run: npm test
       - run: npm run check
+
+  functions:
+    name: Cloud Functions (logique de nettoyage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: node -e "require('./index.js')"
 
   firestore-rules:
     name: Règles Firestore (émulateur)

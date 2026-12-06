@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
 import android.app.Notification
@@ -248,7 +249,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
     }
     val context = LocalContext.current
     val googleWebClientId = androidx.compose.ui.res.stringResource(R.string.google_web_client_id)
-    val prefs = remember { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { context.appPrefs() }
     val (storedProfilePath, storedProfileUri) = rememberProfilePicturePrefs(prefs)
     val profileAvatar by produceState<Bitmap?>(initialValue = null, storedProfilePath, storedProfileUri) {
         value = loadProfileBitmap(
@@ -258,7 +259,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         )
     }
     val googleAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        try { val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java); if (account != null) { vm.loginUser(account.idToken, account.email ?: "email"); showProfileDialog = false } } catch (e: ApiException) {
+        try { val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java); account?.idToken?.let { token -> vm.loginUser(LoginRequest.Google(token, account.email ?: "email")); showProfileDialog = false } } catch (e: ApiException) {
             // 12501: the user closed the account picker, not an error.
             if (e.statusCode != 12501) android.util.Log.w("GymTracker", "Connexion Google impossible (${e.statusCode})", e)
         } catch (e: Exception) { android.util.Log.w("GymTracker", "Connexion Google impossible", e) }
@@ -384,7 +385,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                 Row(modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("Mes exercices", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("${filteredExercises.size} exercice${if (filteredExercises.size > 1) "s" else ""}", color = TextGray, fontSize = 13.sp)
+                        Text(pluralStringResource(R.plurals.exercise_count, filteredExercises.size, filteredExercises.size), color = TextGray, fontSize = 13.sp)
                     }
                     IconButton(
                         onClick = { showExerciseSearch = !showExerciseSearch; if (!showExerciseSearch) exerciseSearch = "" },
@@ -420,7 +421,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                                 if (exerciseSearch.isNotEmpty()) exerciseSearch = ""
                                 else showExerciseSearch = false
                             }) {
-                                Icon(Icons.Default.Close, null, tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, if (exerciseSearch.isNotEmpty()) "Effacer la recherche" else "Fermer la recherche", tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
