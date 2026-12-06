@@ -1,5 +1,47 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connexion à Track Analytics</title>
-<style>body{background:#0b0e14;color:#edf1fa;font:16px system-ui;max-width:520px;margin:12vh auto;padding:32px}h1{font-size:40px}p{color:#a5b1c7;line-height:1.7}button{background:#b5f36c;border:0;border-radius:12px;padding:18px 24px;font:600 16px system-ui;cursor:pointer}#status{white-space:pre-wrap}</style>
-<h1>Track<span style="color:#b5f36c">.</span></h1><h2>Ton entraînement, sur grand écran.</h2><p>Connecte le même compte Google que dans Track. L’application PC lira ta sauvegarde pour calculer tes analyses.</p>
-<button id="login">Continuer avec Google</button><p id="status" role="status"></p>
-<script id="config" type="application/json">__CONFIG__</script><div id="nonce" hidden>__NONCE__</div><script src="/auth.bundle.js"></script></html>
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Connexion à Track Analytics
+  </title>
+  <style>
+    body {
+      background: #0b0e14;
+      color: #edf1fa;
+      font: 16px system-ui;
+      max-width: 520px;
+      margin: 12vh auto;
+      padding: 32px;
+    }
+    h1 {
+      font-size: 40px;
+    }
+    p {
+      color: #a5b1c7;
+      line-height: 1.7;
+    }
+    button {
+      background: #b5f36c;
+      border: 0;
+      border-radius: 12px;
+      padding: 18px 24px;
+      font: 600 16px system-ui;
+      cursor: pointer;
+    }
+    #status {
+      white-space: pre-wrap;
+    }
+  </style>
+  <h1>Track<span style="color: #b5f36c">.</span></h1>
+  <h2>Ton entraînement, sur grand écran.</h2>
+  <p>
+    Connecte le même compte Google que dans Track. L’application PC lira ta sauvegarde pour calculer tes
+    analyses.
+  </p>
+  <button id="login">Continuer avec Google</button>
+  <p id="status" role="status"></p>
+  <script id="config" type="application/json">
+    __CONFIG__
+  </script>
+  <div id="nonce" hidden>__NONCE__</div>
+  <script src="/auth.bundle.js"></script>
+</html>
