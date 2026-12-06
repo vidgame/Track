@@ -343,7 +343,7 @@ internal object DriveMediaBackup {
             settings.edit().putString(savedKey, fingerprint).commit()
         }
         checkAccount()
-        val date = SimpleDateFormat("dd/MM à HH:mm", Locale.FRANCE).format(Date())
+        val date = SimpleDateFormat("dd/MM à HH:mm", uiLocale()).format(Date())
         status(context, owner, if (recovery.restored > 0 || recovery.missing > 0) recoveryMessage
             else if (sent == 0) "Tous les médias sont déjà sauvegardés." else "Sauvegarde Drive à jour · $date")
     }

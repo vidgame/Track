@@ -654,7 +654,7 @@ class GymViewModel internal constructor(
         try { dao.putAccountState(AccountState("$SYNC_BASE_PREFIX$accountOwner", synced.toJson())) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { dao.removeAccountState("$SYNC_BASE_PREFIX$accountOwner") } // sans base : pas de fusion, un choix sera demandé
-        val date = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE).format(Date())
+        val date = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", uiLocale()).format(Date())
         sharedPrefs.edit {
             putString("sync_baseline", revision); putString("sync_fingerprint", fingerprint); putString("last_backup", date)
         }

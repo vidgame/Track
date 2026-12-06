@@ -209,7 +209,7 @@ internal fun renderLiftShareCard(context: Context, data: LiftShareData, showDate
         if (paint.measureText(value) > maxWidth) paint.textSize *= maxWidth / paint.measureText(value)
         canvas.drawText(value, x, y, paint)
     }
-    text(data.category.uppercase(Locale.FRANCE), 94f, 87f, 25f, accent, true, 620f)
+    text(data.category.uppercase(uiLocale()), 94f, 87f, 25f, accent, true, 620f)
     val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFAFAFA.toInt(); textSize = 46f; typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
@@ -246,7 +246,7 @@ internal fun renderLiftShareCard(context: Context, data: LiftShareData, showDate
     text("PERFORMANCE", 62f, 326f, 24f, 0xFFA1A1AA.toInt(), true)
     text(data.load, 58f, 435f, 98f, 0xFFFAFAFA.toInt(), true)
     text("× ${data.repetitions}", 62f, 508f, 44f, accent, true)
-    if (showDate) text(SimpleDateFormat("d MMMM yyyy", Locale.FRANCE).format(Date(data.date)), 62f, 578f, 30f, 0xFFA1A1AA.toInt())
+    if (showDate) text(SimpleDateFormat("d MMMM yyyy", uiLocale()).format(Date(data.date)), 62f, 578f, 30f, 0xFFA1A1AA.toInt())
     paint.color = 0xFF34343A.toInt(); canvas.drawRect(62f, 662f, 1018f, 664f, paint)
     val logo = BitmapFactory.decodeResource(context.resources, R.drawable.logo, BitmapFactory.Options().apply { inSampleSize = 4; inScaled = false })
     if (logo != null) {

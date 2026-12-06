@@ -94,7 +94,7 @@ internal fun postDailyStepNotification(
     }
     val body = messageTemplate.replace(
         "{nombre_de_pas}",
-        NumberFormat.getInstance(Locale.FRANCE).format(steps.coerceAtLeast(0))
+        NumberFormat.getInstance(uiLocale()).format(steps.coerceAtLeast(0))
     )
     val openPedometerIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

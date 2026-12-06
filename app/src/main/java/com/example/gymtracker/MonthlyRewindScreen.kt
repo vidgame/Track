@@ -60,8 +60,8 @@ private val RewindInk = Color(0xFF0B0E14)
 private val RewindWhite = Color(0xFFF6F4ED)
 private val RewindMuted = Color(0xFFA3A8B5)
 private val RewindAccents = listOf(Color(0xFFC3FF74), Color(0xFFB5A0FF), Color(0xFFFFC56E), Color(0xFF76D9FF), Color(0xFFFF96BF), Color(0xFFC3FF74))
-private fun rewindNumber(value: Number): String = NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 0 }.format(value)
-private fun rewindDecimal(value: Number): String = NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 1 }.format(value)
+private fun rewindNumber(value: Number): String = NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 0 }.format(value)
+private fun rewindDecimal(value: Number): String = NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 1 }.format(value)
 
 internal data class MonthlyRewindLaunchState(
     val ready: Boolean, val summary: MonthlyRewindData?, val activityComplete: Boolean,
@@ -162,7 +162,7 @@ internal fun MonthlyRewindLibrary(owner: String, onRecalculate: (suspend (YearMo
                         Surface(onClick = { selected = month.toString() }, shape = RoundedCornerShape(18.dp), color = RewindWhite.copy(alpha = .06f)) {
                             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.AutoAwesome, null, tint = RewindAccents[0])
-                                Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE)).replaceFirstChar { it.titlecase(Locale.FRANCE) }, Modifier.weight(1f).padding(start = 14.dp), color = RewindWhite, fontWeight = FontWeight.Bold)
+                                Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", uiLocale())).replaceFirstChar { it.titlecase(uiLocale()) }, Modifier.weight(1f).padding(start = 14.dp), color = RewindWhite, fontWeight = FontWeight.Bold)
                                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = RewindMuted)
                             }
                         }
@@ -293,8 +293,8 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
             .graphicsLayer { alpha = reveal.value; translationY = (1f - reveal.value) * 35f },
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        val monthName = data.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE))
-        Text(when (page) { 0 -> monthName.uppercase(Locale.FRANCE); 1 -> "01 / LA RÉGULARITÉ"; 2 -> "02 / LES RECORDS"; 3 -> "03 / LE TRAVAIL ACCOMPLI"; 4 -> "04 / AU QUOTIDIEN"; else -> "05 / TON EMPREINTE" }, color = accent, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        val monthName = data.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", uiLocale()))
+        Text(when (page) { 0 -> monthName.uppercase(uiLocale()); 1 -> "01 / LA RÉGULARITÉ"; 2 -> "02 / LES RECORDS"; 3 -> "03 / LE TRAVAIL ACCOMPLI"; 4 -> "04 / AU QUOTIDIEN"; else -> "05 / TON EMPREINTE" }, color = accent, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         when (page) {
             0 -> {
                 RewindTitle("Un mois.\nTa progression.")
@@ -342,7 +342,7 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                                 Text(pr.exercise.name, color = RewindWhite, fontWeight = FontWeight.Bold)
                                 Text(if (pr.exercise.isBodyweight) "PDC${if (pr.record.bodyweightKg > 0) " ${rewindDecimal(pr.record.bodyweightKg)} kg" else ""} + ${rewindDecimal(pr.record.weight)} kg × ${pr.record.reps}" else "${rewindDecimal(pr.record.weight)} kg × ${pr.record.reps} reps", color = RewindMuted, fontSize = 12.sp)
                             }
-                            Text(pr.gainPercent?.let { "+${String.format(Locale.FRANCE, "%.1f", it)} %" } ?: "PR", color = accent, fontWeight = FontWeight.Black, fontSize = 21.sp)
+                            Text(pr.gainPercent?.let { "+${String.format(uiLocale(), "%.1f", it)} %" } ?: "PR", color = accent, fontWeight = FontWeight.Black, fontSize = 21.sp)
                         }
                     }
                     RewindNote("Progression de la performance · les ${minOf(3, data.records.size)} plus fortes hausses${if (data.records.size > 3) " sur ${data.records.size} exercices" else ""}.")
@@ -385,7 +385,7 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                     CategoryGraphic(data, accent)
                 }
                 Text(if (data.setCount == 0) "La prochaine page\ns’écrit à la salle." else "La suite s’écrit\nune série à la fois.", color = accent, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
-                RewindNote("TRACK REWIND · ${monthName.uppercase(Locale.FRANCE)}")
+                RewindNote("TRACK REWIND · ${monthName.uppercase(uiLocale())}")
             }
         }
     }
@@ -489,7 +489,7 @@ private fun StepsGraphic(data: MonthlyRewindData, accent: Color, reveal: Float) 
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("01", color = RewindMuted, fontSize = 10.sp)
-            Text("${data.month.lengthOfMonth()} ${data.month.format(DateTimeFormatter.ofPattern("MMM", Locale.FRANCE))}", color = RewindMuted, fontSize = 10.sp)
+            Text("${data.month.lengthOfMonth()} ${data.month.format(DateTimeFormatter.ofPattern("MMM", uiLocale()))}", color = RewindMuted, fontSize = 10.sp)
         }
     }
 }

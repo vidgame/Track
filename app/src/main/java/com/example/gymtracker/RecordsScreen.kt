@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
 import android.app.Notification
@@ -297,7 +298,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Meilleures séries", color = TextWhite, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${visibleRecords.size} record${if (visibleRecords.size > 1) "s" else ""} · par groupe musculaire",
+                        Text(pluralStringResource(R.plurals.records_by_muscle_group, visibleRecords.size, visibleRecords.size),
                             color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                     }
                     IconButton(onClick = { showMethods = true }, modifier = Modifier.size(44.dp)) {
