@@ -208,6 +208,8 @@ dependencies {
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
+    // Vérifications d'accessibilité (Accessibility Test Framework) dans les tests UI.
+    androidTestImplementation(libs.androidx.ui.test.junit4.accessibility)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }

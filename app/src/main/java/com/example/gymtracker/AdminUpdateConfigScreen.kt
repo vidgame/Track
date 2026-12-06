@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -572,7 +573,7 @@ fun AdminUpdateConfigScreen(
             colors = ButtonDefaults.buttonColors(containerColor = NeonOrange),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .heightIn(min = 54.dp),
             shape = RoundedCornerShape(18.dp)
         ) {
             Icon(Icons.Default.Update, contentDescription = null, tint = DarkBg)

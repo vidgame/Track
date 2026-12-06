@@ -18,6 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -162,6 +167,23 @@ internal fun DraggableTimerBubble(
             modifier = Modifier
                 .offset { IntOffset(bubbleOffset.x.roundToInt(), bubbleOffset.y.roundToInt()) }
                 .onSizeChanged { bubbleSize = it }
+                // Le glisser n'est pas accessible avec TalkBack : mêmes possibilités par actions.
+                .semantics(mergeDescendants = false) {
+                    contentDescription = "Minuteur de repos : $timeText, $stateText"
+                    onClick(label = "Ouvrir le minuteur") { onOpenTimer(); true }
+                    fun move(dx: Float, dy: Float): Boolean {
+                        val current = bubblePosition.value
+                        bubblePosition.value = NormalizedBubblePosition((current.x + dx).coerceIn(0f, 1f), (current.y + dy).coerceIn(0f, 1f))
+                        saveTimerBubblePosition(prefs, bubblePosition.value)
+                        return true
+                    }
+                    customActions = listOf(
+                        CustomAccessibilityAction("Déplacer vers le haut") { move(0f, -0.25f) },
+                        CustomAccessibilityAction("Déplacer vers le bas") { move(0f, 0.25f) },
+                        CustomAccessibilityAction("Déplacer vers la gauche") { move(-1f, 0f) },
+                        CustomAccessibilityAction("Déplacer vers la droite") { move(1f, 0f) }
+                    )
+                }
                 .clip(RoundedCornerShape(999.dp))
                 .background(CardBgElevated.copy(alpha = 0.9f))
                 .border(1.dp, NeonOrange.copy(alpha = 0.35f), RoundedCornerShape(999.dp))

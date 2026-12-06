@@ -259,7 +259,7 @@ internal fun ProfileDialog(
                                     TimePickerDialog(context, { _, hour, minute -> selectedHour = hour; selectedMinute = minute }, selectedHour, selectedMinute, true).show()
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated, disabledContainerColor = CardBgElevated),
-                                modifier = Modifier.fillMaxWidth().height(78.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 78.dp),
                                 shape = RoundedCornerShape(20.dp)
                             ) {
                                 Icon(Icons.Rounded.Schedule, null, tint = NeonBlue, modifier = Modifier.size(24.dp))
@@ -372,7 +372,7 @@ internal fun ProfileDialog(
                                     notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.5f))
                         ) { Icon(Icons.Rounded.Send, null, tint = NeonBlue); Spacer(modifier = Modifier.width(8.dp)); Text("Tester la notification", color = NeonBlue, fontWeight = FontWeight.Bold) }
@@ -411,7 +411,7 @@ internal fun ProfileDialog(
                                 disabledContainerColor = CardBgElevated,
                                 disabledContentColor = TextDarkGray
                             ),
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Icon(Icons.Rounded.Check, null, tint = if (canSave) Color.Black else TextDarkGray)
