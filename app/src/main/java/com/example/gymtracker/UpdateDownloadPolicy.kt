@@ -16,4 +16,4 @@ internal fun validateUpdateDownloadSize(bytes: Long) {
 }
 
 /** A mandatory update is only enforced when its APK can actually be downloaded. */
-internal fun isUsableUpdateUrl(raw: String): Boolean = raw.isNotBlank() && runCatching { validateUpdateDownloadUrl(raw) }.isSuccess
+internal fun isUsableUpdateUrl(raw: String): Boolean = raw.isNotBlank() && runCatchingCancellable { validateUpdateDownloadUrl(raw) }.isSuccess

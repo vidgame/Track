@@ -4,6 +4,7 @@ agp = "8.10.1"
 kotlin = "2.0.21"
 ksp = "2.0.21-1.0.25"
 googleServices = "4.4.4"
+crashlyticsPlugin = "3.0.8"
 composeBom = "2026.02.01"
 firebaseBom = "34.10.0"
 coreKtx = "1.17.0"
@@ -42,6 +43,7 @@ androidx-health-connect = { module = "androidx.health.connect:connect-client", v
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-firestore = { module = "com.google.firebase:firebase-firestore" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }
+firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutinesPlayServices" }
 junit = { module = "junit:junit", version.ref = "junit" }
@@ -57,3 +59,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "crashlyticsPlugin" }

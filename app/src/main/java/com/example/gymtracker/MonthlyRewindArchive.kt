@@ -10,23 +10,23 @@ internal class MonthlyRewindArchive(private val prefs: SharedPreferences, privat
     private val prefix = "$owner|"
     fun firstObserved(today: LocalDate = LocalDate.now()): LocalDate {
         val key = "firstObserved|$owner"
-        val saved = prefs.getString(key, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val saved = prefs.getString(key, null)?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
         if (saved != null) return saved
         check(prefs.edit().putString(key, today.toString()).commit())
         return today
     }
     fun pendingLaunch(): YearMonth? = prefs.getString("pendingLaunch|$owner", null)?.let {
-        runCatching { YearMonth.parse(it) }.getOrNull()?.takeIf { month -> read(month)?.isEligible(firstObserved()) == true }
+        runCatchingCancellable { YearMonth.parse(it) }.getOrNull()?.takeIf { month -> read(month)?.isEligible(firstObserved()) == true }
     }
     fun acknowledgeLaunch() { prefs.edit().remove("pendingLaunch|$owner").commit() }
     fun months(): List<YearMonth> = prefs.all.keys.asSequence().filter { it.startsWith(prefix) }
-        .mapNotNull { runCatching { YearMonth.parse(it.removePrefix(prefix)) }.getOrNull() }
+        .mapNotNull { runCatchingCancellable { YearMonth.parse(it.removePrefix(prefix)) }.getOrNull() }
         .filter { read(it) != null }.sortedDescending().toList()
     fun read(month: YearMonth): MonthlyRewindData? = prefs.getString(prefix + month, null)?.let {
-        runCatching { rewindFromJson(JSONObject(it)) }.getOrNull()
+        runCatchingCancellable { rewindFromJson(JSONObject(it)) }.getOrNull()
     }
     fun isActivityComplete(month: YearMonth): Boolean = prefs.getString(prefix + month, null)?.let {
-        runCatching { JSONObject(it).optBoolean("activityComplete", false) }.getOrDefault(false)
+        runCatchingCancellable { JSONObject(it).optBoolean("activityComplete", false) }.getOrDefault(false)
     } ?: false
     fun revisions(month: YearMonth): List<String> = prefs.all.filterKeys { it.startsWith("revision|$prefix$month|") }.values.filterIsInstance<String>()
     fun save(data: MonthlyRewindData, activityComplete: Boolean = false, pendingLaunch: Boolean = false): Boolean {

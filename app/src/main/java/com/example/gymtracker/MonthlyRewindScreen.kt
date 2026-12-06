@@ -115,7 +115,7 @@ internal fun rememberMonthlyRewindLaunch(vm: GymViewModel): MonthlyRewindLaunchS
         val month = activeMonth
         val since = firstObserved
         value = if (month == null || since == null) null else withContext(Dispatchers.IO) {
-            val data = runCatching { archive.read(YearMonth.parse(month)) }.getOrNull()?.takeIf { it.isEligible(since) }
+            val data = runCatchingCancellable { archive.read(YearMonth.parse(month)) }.getOrNull()?.takeIf { it.isEligible(since) }
             Triple(month, data, data?.let { archive.isActivityComplete(it.month) } ?: false)
         }
     }
