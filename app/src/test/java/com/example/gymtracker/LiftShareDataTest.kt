@@ -3,7 +3,10 @@ package com.example.gymtracker
 import org.junit.Assert.*
 import org.junit.Test
 
+
 class LiftShareDataTest {
+    @get:org.junit.Rule val locale = LocaleRule()
+
     private val exercise = Exercise(1, "Mon exercice personnalisé", "Dos", true, 83f)
     private val record = Record(1, 1, 1000L, 0f, 8, 83f, "Note privée")
 
@@ -38,4 +41,5 @@ class LiftShareDataTest {
         assertEquals(exercise.name, data.exerciseName)
         assertTrue(data.isPersonalRecord)
     }
+
 }

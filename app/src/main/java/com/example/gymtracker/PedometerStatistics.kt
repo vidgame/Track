@@ -21,7 +21,7 @@ internal fun summarizePedometerWeek(
     val start = pedometerWeekStart(today, weekOffset)
     val end = minOf(start.plusDays(6), today)
     val entries = history.associateBy { it.dayKey }.values.filter {
-        val date = runCatching { LocalDate.parse(it.dayKey, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
+        val date = runCatchingCancellable { LocalDate.parse(it.dayKey, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
         date != null && !date.isBefore(start) && !date.isAfter(end)
     }
     val steps = entries.filter { it.steps > 0 || (it.steps == 0 && it.observedInTrack) }

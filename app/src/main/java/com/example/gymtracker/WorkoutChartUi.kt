@@ -41,7 +41,7 @@ internal fun WorkoutPlot(
     selectedIndex: Int?,
     onPointSelected: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    seriesLabel: String = "1RM estimé",
+    seriesLabel: String = "Performance",
     footer: String = "Touchez un point pour voir la séance",
     summary: String? = null,
     defaultHighlightedIndex: Int = values.lastIndex
@@ -57,7 +57,7 @@ internal fun WorkoutPlot(
     val topPad = with(density) { 12.dp.toPx() }
     val bottomPad = with(density) { 30.dp.toPx() }
     val numberFormat = remember {
-        NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 2 }
+        NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 2 }
     }
     val labelPaint = remember(density) {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {

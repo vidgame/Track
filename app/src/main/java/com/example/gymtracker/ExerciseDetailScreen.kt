@@ -96,7 +96,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             containerColor = DarkBg,
-            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = TextWhite) } }, actions = { IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, null, tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, null, tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
+            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Fermer", tint = TextWhite) } }, actions = { IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, "Modifier l’exercice", tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, "Supprimer l’exercice", tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
             floatingActionButton = { FloatingActionButton(onClick = { showLogDialog = true }, containerColor = NeonBlue, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, null, tint = Color.Black) } }
         ) { padding ->
             LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(24.dp)) {
@@ -266,7 +266,7 @@ private fun HistorySetRow(
     isFavorite: Boolean,
     onClick: () -> Unit
 ) {
-    val time = remember(record.date) { SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(record.date)) }
+    val time = remember(record.date) { SimpleDateFormat("HH:mm", uiLocale()).format(Date(record.date)) }
     Row(
         modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -292,7 +292,7 @@ private fun HistorySetRow(
                     Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
-            Text("1RM Est: ${performance.toInt()}kg", color = NeonBlue, fontSize = 12.sp)
+            Text("Performance : ${performance.toInt()} kg", color = NeonBlue, fontSize = 12.sp)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextGray, modifier = Modifier.size(20.dp))
     }
@@ -404,8 +404,8 @@ private fun OneRmBasisSelector(selected: OneRmBasis, onSelect: (OneRmBasis) -> U
 @Composable
 private fun ChartComponentPro(points: List<ChartPoint>, onPointClick: (Record) -> Unit) {
     if (points.isEmpty()) return
-    val dateFormat = remember { SimpleDateFormat("dd/MM", Locale.FRANCE) }
-    val numberFormat = remember { NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 1 } }
+    val dateFormat = remember { SimpleDateFormat("dd/MM", uiLocale()) }
+    val numberFormat = remember { NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 1 } }
     var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
     val labelIndices = if (points.size <= 3) points.indices.toList() else listOf(0, points.size / 2, points.lastIndex)
     val shownPoint = points[selectedIndex ?: points.lastIndex]
@@ -440,7 +440,7 @@ private fun RepMaxChart(points: List<RepPoint>) {
             .associateWith { "${points[it].reps}" },
         accent = NeonGreen,
         header = if (selectedIndex == null) "1 répétition" else "${shownPoint.reps} reps",
-        valueLabel = "${String.format(Locale.FRANCE, "%.1f", shownPoint.weight)} kg",
+        valueLabel = "${String.format(uiLocale(), "%.1f", shownPoint.weight)} kg",
         selectedIndex = selectedIndex,
         onPointSelected = { selectedIndex = it },
         seriesLabel = "Poids estimé",

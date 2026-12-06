@@ -261,11 +261,11 @@ fun TopBarWithProfile(onProfileClick: () -> Unit, avatarBitmap: Bitmap? = null, 
 }
 
 @Composable
-fun GymBottomBar(current: Int, onSelect: (Int) -> Unit) {
+internal fun GymBottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
     NavigationBar(containerColor = CardBg, contentColor = NeonBlue, tonalElevation = 0.dp) {
-        NavigationBarItem(selected = current == 0, onClick = { onSelect(0) }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Accueil") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonBlue.copy(alpha = 0.2f), selectedIconColor = NeonBlue, unselectedIconColor = TextGray, selectedTextColor = NeonBlue, unselectedTextColor = TextGray))
-        NavigationBarItem(selected = current == 1, onClick = { onSelect(1) }, icon = { Icon(Icons.Default.EmojiEvents, null) }, label = { Text("Records") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonPurple.copy(alpha = 0.2f), selectedIconColor = NeonPurple, unselectedIconColor = TextGray, selectedTextColor = NeonPurple, unselectedTextColor = TextGray))
-        NavigationBarItem(selected = current == 2, onClick = { onSelect(2) }, icon = { Icon(Icons.Default.Timer, null) }, label = { Text("Pause") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonOrange.copy(alpha = 0.2f), selectedIconColor = NeonOrange, unselectedIconColor = TextGray, selectedTextColor = NeonOrange, unselectedTextColor = TextGray))
+        NavigationBarItem(selected = current == MainTab.Home, onClick = { onSelect(MainTab.Home) }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Accueil") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonBlue.copy(alpha = 0.2f), selectedIconColor = NeonBlue, unselectedIconColor = TextGray, selectedTextColor = NeonBlue, unselectedTextColor = TextGray))
+        NavigationBarItem(selected = current == MainTab.Performance, onClick = { onSelect(MainTab.Performance) }, icon = { Icon(Icons.Default.EmojiEvents, null) }, label = { Text("Records") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonPurple.copy(alpha = 0.2f), selectedIconColor = NeonPurple, unselectedIconColor = TextGray, selectedTextColor = NeonPurple, unselectedTextColor = TextGray))
+        NavigationBarItem(selected = current == MainTab.Timer, onClick = { onSelect(MainTab.Timer) }, icon = { Icon(Icons.Default.Timer, null) }, label = { Text("Pause") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonOrange.copy(alpha = 0.2f), selectedIconColor = NeonOrange, unselectedIconColor = TextGray, selectedTextColor = NeonOrange, unselectedTextColor = TextGray))
     }
 }
 

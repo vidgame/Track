@@ -19,7 +19,7 @@ internal data class DriveRecoveryResult(val restored: Int, val missing: Int)
 
 internal fun validDriveMediaArchive(archive: DriveMediaArchive): Boolean =
     archive.fileId.matches(Regex("[A-Za-z0-9_-]{1,256}")) &&
-        runCatching { UUID.fromString(archive.mediaId).toString() == archive.mediaId }.getOrDefault(false) &&
+        runCatchingCancellable { UUID.fromString(archive.mediaId).toString() == archive.mediaId }.getOrDefault(false) &&
         archive.size in 1..MAX_DRIVE_MEDIA_ARCHIVE_BYTES
 
 internal interface DriveRecoverySource {

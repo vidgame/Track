@@ -203,7 +203,7 @@ sealed class AppUpdateGateState {
 
 internal fun Context.openUpdateUrl(url: String) {
     if (url.isBlank()) return
-    runCatching {
+    runCatchingCancellable {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
@@ -257,7 +257,7 @@ internal fun compareAppVersionLabels(left: String, right: String): Int {
 }
 
 private fun Context.readAssetVersionLabel(): String? {
-    return runCatching {
+    return runCatchingCancellable {
         assets.open("app_version.json").bufferedReader().use { reader ->
             val json = JSONObject(reader.readText())
             val unifiedVersion = json.optString("version", "").trim()

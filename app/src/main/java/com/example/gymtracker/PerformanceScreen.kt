@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.DatePickerDialog
 import android.app.Notification
@@ -304,7 +305,7 @@ internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLev
             item(key = "goal-overview", contentType = "heading") {
                 Column(Modifier.padding(top = 16.dp, bottom = 8.dp)) {
                     RecordsSectionHeading("Mes objectifs", "$completedCount / ${goals.size} atteints")
-                    Text(if (completedCount == goals.size) "Chaque objectif compte." else "${goals.size - completedCount} objectif${if (goals.size - completedCount > 1) "s" else ""} en cours",
+                    Text(if (completedCount == goals.size) "Chaque objectif compte." else pluralStringResource(R.plurals.goals_in_progress, goals.size - completedCount, goals.size - completedCount),
                         color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                 }
             }
@@ -375,7 +376,7 @@ fun PRDetailsDialog(exercise: Exercise, record: Record, isFavorite: Boolean, onT
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PersonalRecordSheet(exercise, record, formatWeightDisplay(exercise, record),
             "${calculatePerformance(exercise, record).toInt()}kg",
-            SimpleDateFormat("dd MMMM yyyy", Locale.FRANCE).format(Date(record.date)), isFavorite,
+            SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(record.date)), isFavorite,
             onFavorite = onToggleFavorite, onMedia = { showMedia = true }, onShare = { showShare = true }, onBack = onDismiss)
     }
     if (showMedia) SetMediaLibraryDialog(mediaOwner, listOf(exercise), listOf(record),
@@ -436,7 +437,7 @@ internal fun LevelsDialog(score: ProgressionScore, onDismiss: () -> Unit) {
                         visibleExercises.forEach { item ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(item.exercise.name, color = TextWhite, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                                Text(String.format(Locale.FRANCE, "+%.1f pts", item.points), color = NeonPurple, fontSize = 12.sp,
+                                Text(String.format(uiLocale(), "+%.1f pts", item.points), color = NeonPurple, fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -562,7 +563,7 @@ fun LogItem(record: Record, performance: Float, weightDisplay: String, medalText
                     Text(" x ${record.reps}", color = TextGray, fontSize = 16.sp)
                     if (medalText != null && medalColor != null) { Spacer(modifier = Modifier.width(8.dp)); Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                 }
-                Text("1RM Est: ${performance.toInt()}kg", color = NeonBlue, fontSize = 12.sp)
+                Text("Performance : ${performance.toInt()} kg", color = NeonBlue, fontSize = 12.sp)
             }
         }
     }

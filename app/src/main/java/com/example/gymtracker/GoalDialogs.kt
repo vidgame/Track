@@ -562,7 +562,7 @@ fun PremiumGoalDialog(
                                     FilterChip(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(48.dp),
+                                            .heightIn(min = 48.dp),
                                         selected = !exactMatch,
                                         onClick = { exactMatch = false },
                                         label = { Text("Équivalente", maxLines = 1) },
@@ -577,7 +577,7 @@ fun PremiumGoalDialog(
                                     FilterChip(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(48.dp),
+                                            .heightIn(min = 48.dp),
                                         selected = exactMatch,
                                         onClick = { exactMatch = true },
                                         label = { Text("Précise", maxLines = 1) },

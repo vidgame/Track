@@ -186,7 +186,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 
-// --- CHRONOMETRE GLOBAL ROBUSTE (Arrière-plan sécurisé) ---
+// --- Actions des notifications du minuteur ---
 class TimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         TimerManager.restore(context, resume = false)
@@ -203,7 +203,7 @@ class TimerActionReceiver : BroadcastReceiver() {
     }
 }
 
-// ECRAN CHRONOMETRE MODERNE
+// --- Écran du minuteur ---
 /** Without the exact-alarm permission (default on Android 14+), the end of rest can ring late. */
 @Composable
 private fun ExactAlarmNotice() {
@@ -450,7 +450,7 @@ fun ManualTimeDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
                 Button(onClick = {
                     val duration = parseTimerDuration(min, sec)
                     if (duration == null) invalidDuration = true else onConfirm(duration)
-                }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonOrange), shape = RoundedCornerShape(16.dp)) { Text("Appliquer", color = Color.Black, fontWeight = FontWeight.Bold) }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonOrange), shape = RoundedCornerShape(16.dp)) { Text("Appliquer", color = Color.Black, fontWeight = FontWeight.Bold) }
             }
         }
     }

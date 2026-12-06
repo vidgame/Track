@@ -43,8 +43,8 @@ private fun PedometerHistoryChart(points: List<StepChartPoint>) {
     if (points.isEmpty()) return
 
     val density = LocalDensity.current
-    val axisDateFormat = remember { SimpleDateFormat("dd/MM", Locale.FRANCE) }
-    val tooltipDateFormat = remember { SimpleDateFormat("EEE d MMM", Locale.FRANCE) }
+    val axisDateFormat = remember { SimpleDateFormat("dd/MM", uiLocale()) }
+    val tooltipDateFormat = remember { SimpleDateFormat("EEE d MMM", uiLocale()) }
     val maxVal = (points.maxOf { it.steps }.toFloat() * 1.15f).coerceAtLeast(1f)
     val minVal = 0f
     val range = (maxVal - minVal).coerceAtLeast(1f)
@@ -192,8 +192,8 @@ internal fun PedometerWeeklyBarChart(points: List<StepChartPoint>, selectedWeekO
     if (points.isEmpty()) return
 
     val density = LocalDensity.current
-    val axisDateFormat = remember { SimpleDateFormat("EEE", Locale.FRANCE) }
-    val tooltipDateFormat = remember { SimpleDateFormat("EEE d MMM", Locale.FRANCE) }
+    val axisDateFormat = remember { SimpleDateFormat("EEE", uiLocale()) }
+    val tooltipDateFormat = remember { SimpleDateFormat("EEE d MMM", uiLocale()) }
     val todayStart = startOfDay(System.currentTimeMillis())
     val maxVal = (points.maxOf { it.steps }.toFloat() * 1.15f).coerceAtLeast(1f)
     val gridLines = 4

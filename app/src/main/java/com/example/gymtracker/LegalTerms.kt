@@ -84,10 +84,10 @@ internal fun compareLegalVersions(left: String, right: String): Int {
 }
 
 private fun parseLegalDate(raw: String?): LocalDate? =
-    raw?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it.trim()) }.getOrNull() }
+    raw?.takeIf { it.isNotBlank() }?.let { runCatchingCancellable { LocalDate.parse(it.trim()) }.getOrNull() }
 
 /** Lit `legal-version.json`. Un fichier illisible ou incohérent donne null (on ne bloque jamais dessus). */
-internal fun parsePublishedLegalVersion(raw: String): PublishedLegalVersion? = runCatching {
+internal fun parsePublishedLegalVersion(raw: String): PublishedLegalVersion? = runCatchingCancellable {
     val json = JSONObject(raw)
     if (json.optInt("schema", 1) != 1) return null
     val terms = json.optString("terms").trim()
@@ -208,7 +208,7 @@ internal fun LegalAcceptance.toJson(synced: Boolean): String = JSONObject()
 
 internal data class StoredLegalAcceptance(val acceptance: LegalAcceptance, val synced: Boolean)
 
-internal fun parseStoredLegalAcceptance(raw: String?): StoredLegalAcceptance? = runCatching {
+internal fun parseStoredLegalAcceptance(raw: String?): StoredLegalAcceptance? = runCatchingCancellable {
     val json = JSONObject(raw ?: return null)
     val terms = json.getString("terms_version")
     val privacy = json.getString("privacy_version")

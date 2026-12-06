@@ -19,7 +19,7 @@ internal data class ProgressionScore(val points: Int, val exercises: List<Exerci
     val level: ProgressionLevel get() = PROGRESSION_LEVELS[levelIndex]
     val nextLevel: ProgressionLevel? get() = PROGRESSION_LEVELS.getOrNull(levelIndex + 1)
     val progressLabel: String get() = nextLevel?.let {
-        val percent = String.format(java.util.Locale.FRANCE, "%.1f", progress * 100)
+        val percent = String.format(uiLocale(), "%.1f", progress * 100)
         "Palier ${level.title} → ${it.title} : ${points - level.minimumPoints} / ${it.minimumPoints - level.minimumPoints} pts · $percent %"
     } ?: "Tous les niveaux atteints"
     val progressScale: String get() = nextLevel?.let {
