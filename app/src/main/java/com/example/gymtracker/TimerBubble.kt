@@ -57,14 +57,14 @@ private fun saveTimerBubblePosition(prefs: SharedPreferences, position: Normaliz
 
 @Composable
 internal fun DraggableTimerBubble(
-    currentScreen: Int,
+    currentScreen: MainTab,
     timerRemaining: Int,
     timerTotal: Int,
     isTimerRunning: Boolean,
     prefs: SharedPreferences,
     onOpenTimer: () -> Unit
 ) {
-    if (currentScreen == 2) return
+    if (currentScreen == MainTab.Timer) return
     if (!(timerRemaining > 0 || (timerRemaining == 0 && timerTotal > 0))) return
 
     val context = LocalContext.current

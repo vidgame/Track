@@ -248,7 +248,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
     }
     val context = LocalContext.current
     val googleWebClientId = androidx.compose.ui.res.stringResource(R.string.google_web_client_id)
-    val prefs = remember { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { context.appPrefs() }
     val (storedProfilePath, storedProfileUri) = rememberProfilePicturePrefs(prefs)
     val profileAvatar by produceState<Bitmap?>(initialValue = null, storedProfilePath, storedProfileUri) {
         value = loadProfileBitmap(
@@ -258,7 +258,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         )
     }
     val googleAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        try { val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java); if (account != null) { vm.loginUser(account.idToken, account.email ?: "email"); showProfileDialog = false } } catch (e: ApiException) {
+        try { val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java); account?.idToken?.let { token -> vm.loginUser(LoginRequest.Google(token, account.email ?: "email")); showProfileDialog = false } } catch (e: ApiException) {
             // 12501: the user closed the account picker, not an error.
             if (e.statusCode != 12501) android.util.Log.w("GymTracker", "Connexion Google impossible (${e.statusCode})", e)
         } catch (e: Exception) { android.util.Log.w("GymTracker", "Connexion Google impossible", e) }

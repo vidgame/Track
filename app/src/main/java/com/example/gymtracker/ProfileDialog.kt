@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +47,12 @@ import kotlinx.coroutines.CancellationException
 import java.util.*
 
 @Composable
-fun ProfileDialog(
+internal fun ProfileDialog(
     userEmail: String?,
     isRealAccount: Boolean,
     isAutoSync: Boolean,
     lastBackup: String,
-    syncStatus: String,
+    syncStatus: SyncStatus,
     currentBodyweightKg: Float,
     onDismiss: () -> Unit,
     onLoginClick: () -> Unit,
@@ -68,7 +70,7 @@ fun ProfileDialog(
     onDeleteAccount: (onDone: (String?) -> Unit) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { context.appPrefs() }
     val reminderSnackbarHostState = remember { SnackbarHostState() }
     val reminderSnackbarScope = rememberCoroutineScope()
     var localPseudo by remember { mutableStateOf(prefs.getString("local_pseudo", "") ?: "") }
@@ -104,14 +106,14 @@ fun ProfileDialog(
         }
     }
 
-    var currentState by remember { mutableStateOf("MAIN") } // MAIN / SETTINGS / NOTIFICATIONS / ADMIN_UPDATE
+    var currentState by rememberSaveable { mutableStateOf(ProfileRoute.Main) }
     var canManageUpdateConfig by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentState, isRealAccount, userEmail) {
-        if (currentState == "ADMIN_UPDATE") {
+        if (currentState == ProfileRoute.AdminUpdate) {
             return@LaunchedEffect
         }
-        if (currentState != "SETTINGS" || !isRealAccount || userEmail.isNullOrBlank()) {
+        if (currentState != ProfileRoute.Settings || !isRealAccount || userEmail.isNullOrBlank()) {
             canManageUpdateConfig = false
             return@LaunchedEffect
         }
@@ -122,6 +124,10 @@ fun ProfileDialog(
     }
     
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // Retour : on remonte d'une page dans la fiche profil avant de la fermer.
+        BackHandler(enabled = currentState != ProfileRoute.Main) {
+            currentState = if (currentState == ProfileRoute.Settings) ProfileRoute.Main else ProfileRoute.Settings
+        }
         val displayPseudo = if (localPseudo.isNotBlank()) localPseudo else (userEmail ?: "Athlète")
         var showBodyweightDialog by remember { mutableStateOf(false) }
         var showPseudoDialog by remember { mutableStateOf(false) }
@@ -133,7 +139,7 @@ fun ProfileDialog(
         var bodyweightInput by remember { mutableStateOf(if (currentBodyweightKg > 0f) currentBodyweightKg.toString() else "") }
         var pseudoInput by remember { mutableStateOf(localPseudo) }
 
-        val refreshedScreen = currentState == "MAIN" || currentState == "SETTINGS"
+        val refreshedScreen = currentState == ProfileRoute.Main || currentState == ProfileRoute.Settings
         val dialogShape = RoundedCornerShape(if (refreshedScreen) 32.dp else 28.dp)
         Card(
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -147,7 +153,7 @@ fun ProfileDialog(
             }
         ) {
             Box(modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(colors = listOf(CardBg, DarkBg)))) {
-                if (currentState == "MAIN") {
+                if (currentState == ProfileRoute.Main) {
                     ProfileOverview(
                         displayName = if (isRealAccount) displayPseudo else "Mode Invité",
                         isRealAccount = isRealAccount,
@@ -163,13 +169,13 @@ fun ProfileDialog(
                         onAnalysis = onAnalysisClick,
                         onMedia = onMediaClick,
                         onRewind = onRewindClick,
-                        onSettings = { currentState = "SETTINGS" },
+                        onSettings = { currentState = ProfileRoute.Settings },
                         onLogout = { showLogoutConfirmDialog = true },
                         onLogin = onLoginClick,
                         onDismiss = onDismiss,
                         onDeleteAccount = { deleteAccountError = null; showDeleteAccountDialog = true }
                     )
-                } else if (currentState == "SETTINGS") {
+                } else if (currentState == ProfileRoute.Settings) {
                     ProfileSettings(
                         isRealAccount = isRealAccount,
                         driveOwner = FirebaseAuth.getInstance().currentUser?.uid?.takeIf { isRealAccount },
@@ -177,16 +183,16 @@ fun ProfileDialog(
                         lastBackup = lastBackup,
                         canExport = userEmail != null,
                         canManageUpdate = canManageUpdateConfig,
-                        onBack = { currentState = "MAIN" },
-                        onNotifications = { currentState = "NOTIFICATIONS" },
+                        onBack = { currentState = ProfileRoute.Main },
+                        onNotifications = { currentState = ProfileRoute.Notifications },
                         onToggleSync = onToggleSync,
                         onBackup = onManualSync,
                         onRestore = { showRestoreConfirmDialog = true },
                         onExport = onExportClick,
-                        onAdminUpdate = { currentState = "ADMIN_UPDATE" },
+                        onAdminUpdate = { currentState = ProfileRoute.AdminUpdate },
                         exportBusy = exportBusy
                     )
-                } else if (currentState == "NOTIFICATIONS") {
+                } else if (currentState == ProfileRoute.Notifications) {
                     var savedSettings by remember { mutableStateOf(loadStepNotificationSettings(prefs)) }
                     var enabled by remember { mutableStateOf(savedSettings.enabled) }
                     var selectedHour by remember { mutableIntStateOf(savedSettings.hour) }
@@ -216,7 +222,7 @@ fun ProfileDialog(
                     }
                     Column(modifier = Modifier.fillMaxWidth().padding(24.dp).verticalScroll(rememberScrollState())) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            IconButton(onClick = { currentState = "SETTINGS" }, modifier = Modifier.size(40.dp).clip(CircleShape).background(CardBgElevated)) {
+                            IconButton(onClick = { currentState = ProfileRoute.Settings }, modifier = Modifier.size(40.dp).clip(CircleShape).background(CardBgElevated)) {
                                 Icon(Icons.Default.ArrowBack, contentDescription = "Retour", tint = TextWhite, modifier = Modifier.size(18.dp))
                             }
                             Spacer(modifier = Modifier.width(12.dp))
@@ -413,10 +419,10 @@ fun ProfileDialog(
                             Text("Enregistrer le rappel", color = if (canSave) Color.Black else TextDarkGray, fontWeight = FontWeight.Bold)
                         }
                     }
-                } else if (currentState == "ADMIN_UPDATE" && !userEmail.isNullOrBlank() && canManageUpdateConfig) {
+                } else if (currentState == ProfileRoute.AdminUpdate && !userEmail.isNullOrBlank() && canManageUpdateConfig) {
                     AdminUpdateConfigScreen(
                         adminEmail = userEmail,
-                        onBack = { currentState = "SETTINGS" }
+                        onBack = { currentState = ProfileRoute.Settings }
                     )
                 }
                 SnackbarHost(

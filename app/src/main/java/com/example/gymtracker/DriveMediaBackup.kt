@@ -284,7 +284,7 @@ internal object DriveMediaBackup {
         }
         if (recoveryOnly) { status(context, owner, recoveryMessage); return@withLock }
         val settings = prefs(context)
-        val gymPrefs = context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
+        val gymPrefs = context.appPrefs()
         val allItems = store.snapshot(owner)
         val items = allItems.filter { store.file(owner, it).exists() && driveMediaEligible(it.isVideo, state(context, owner).includeVideos) }
             .map { item -> prepareDriveMediaBackup(store, owner, item, gymPrefs, settings) }

@@ -38,7 +38,7 @@ internal const val EXTRA_OPEN_PEDOMETER_SCREEN = "com.example.gymtracker.OPEN_PE
 
 // --- MAIN ACTIVITY ---
 class MainActivity : ComponentActivity() {
-    private val prefs by lazy { getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
+    private val prefs by lazy { appPrefs() }
     private val openTimerScreenRequests = MutableStateFlow(0)
     private val openPedometerScreenRequests = MutableStateFlow(0)
     private lateinit var healthConnectPermissionLauncher: ActivityResultLauncher<Set<String>>

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,9 +40,9 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         Box(Modifier.fillMaxSize().background(DarkBg), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = NeonBlue)
-                Text(vm.syncState.value,
+                Text(vm.syncState.value.label(),
                     color = TextGray, modifier = Modifier.padding(24.dp))
-                if (vm.syncState.value.startsWith("Erreur")) {
+                if (vm.syncState.value.isError) {
                     TextButton(onClick = { vm.initializeSession() }) { Text("Réessayer") }
                 }
             }
@@ -75,7 +76,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     val timerScreenRequest by timerScreenRequests.collectAsState()
     val pedometerScreenRequest by pedometerScreenRequests.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val prefs = remember(context) { context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.appPrefs() }
     val updateState by vm.updateGateState
     val inAppUpdateState = InAppUpdateInstaller.state
     var showRecommendedUpdate by remember { mutableStateOf(false) }
@@ -123,9 +124,9 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
 
     if (!isLoggedIn) {
         DriveMediaBackupBinding(null, showRecoveryPrompt = false)
-        LoginScreen(onLoginSuccess = { uid, email ->
-            legal.recordLoginAcceptance(guest = uid == "guest_user")
-            vm.loginUser(uid, email)
+        LoginScreen(onLogin = { request ->
+            legal.recordLoginAcceptance(guest = request == LoginRequest.Guest)
+            vm.loginUser(request)
         })
     } else {
         LaunchedEffect(legalOwner) { legal.refresh(legalOwner) }
@@ -151,24 +152,26 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
             )
             return
         }
-        var currentScreen by rememberSaveable { mutableStateOf(if (timerScreenRequest > 0) 2 else 0) }
+        var currentScreen by rememberSaveable { mutableStateOf(if (timerScreenRequest > 0) MainTab.Timer else MainTab.Home) }
+        // Retour depuis Records ou Minuteur : on revient à l'accueil au lieu de quitter l'app.
+        BackHandler(enabled = currentScreen != MainTab.Home) { currentScreen = MainTab.Home }
 
         LaunchedEffect(timerScreenRequest) {
-            if (timerScreenRequest > 0) currentScreen = 2
+            if (timerScreenRequest > 0) currentScreen = MainTab.Timer
         }
 
         LaunchedEffect(pedometerScreenRequest) {
-            if (pedometerScreenRequest > 0) currentScreen = 1
+            if (pedometerScreenRequest > 0) currentScreen = MainTab.Performance
         }
 
         LaunchedEffect(currentScreen) {
-            if (currentScreen != 0) homeSearchMode = false
-            if (currentScreen != 1) recordsSearchMode = false
+            if (currentScreen != MainTab.Home) homeSearchMode = false
+            if (currentScreen != MainTab.Performance) recordsSearchMode = false
         }
 
         Scaffold(
             bottomBar = {
-                if (!(currentScreen == 0 && homeSearchMode) && !(currentScreen == 1 && recordsSearchMode)) {
+                if (!(currentScreen == MainTab.Home && homeSearchMode) && !(currentScreen == MainTab.Performance && recordsSearchMode)) {
                     GymBottomBar(currentScreen) { currentScreen = it }
                 }
             },
@@ -196,13 +199,13 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (currentScreen) {
-                            0 -> DashboardScreen(vm, onSearchModeChanged = { homeSearchMode = it })
-                            1 -> PerformanceScreen(
+                            MainTab.Home -> DashboardScreen(vm, onSearchModeChanged = { homeSearchMode = it })
+                            MainTab.Performance -> PerformanceScreen(
                                 vm,
                                 onSearchModeChanged = { recordsSearchMode = it },
                                 openPedometerScreenRequest = pedometerScreenRequest
                             )
-                            2 -> TimerScreen()
+                            MainTab.Timer -> TimerScreen()
                         }
                     }
                 }
@@ -221,7 +224,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                     timerTotal = timerTotal,
                     isTimerRunning = isTimerRunning,
                     prefs = prefs,
-                    onOpenTimer = { currentScreen = 2 }
+                    onOpenTimer = { currentScreen = MainTab.Timer }
                 )
 
                 androidx.compose.animation.AnimatedVisibility(

@@ -134,15 +134,15 @@ class GymViewModel internal constructor(
     private val _isLoggedIn = mutableStateOf(sharedPrefs.getBoolean("is_logged_in", false))
     val isLoggedIn: State<Boolean> = _isLoggedIn
     val userEmail: String? get() = sharedPrefs.getString("user_email", null)
-    val isRealAccount: Boolean get() = accountDataReady && _isLoggedIn.value && !userEmail.isNullOrBlank() && userEmail != "no_email" &&
+    val isRealAccount: Boolean get() = accountDataReady && _isLoggedIn.value && !userEmail.isNullOrBlank() && userEmail != GUEST_EMAIL &&
         auth.currentUid == accountOwner && accountOwner != GUEST_ACCOUNT
 
     private val _isAutoSync = mutableStateOf(sharedPrefs.getBoolean("auto_sync", true))
     val isAutoSync: State<Boolean> = _isAutoSync
     private val _lastBackupDate = mutableStateOf(sharedPrefs.getString("last_backup", "Jamais") ?: "Jamais")
     val lastBackupDate: State<String> = _lastBackupDate
-    private val _syncState = mutableStateOf(if (sharedPrefs.getBoolean("auto_sync", true)) "Non vérifiée" else "Désactivée")
-    val syncState: State<String> = _syncState
+    private val _syncState = mutableStateOf<SyncStatus>(if (sharedPrefs.getBoolean("auto_sync", true)) SyncStatus.NotChecked else SyncStatus.Disabled)
+    internal val syncState: State<SyncStatus> = _syncState
     private val _bodyweightKg = mutableStateOf(sharedPrefs.getFloat("bodyweight_kg", 0f))
     val bodyweightKg: State<Float> = _bodyweightKg
     private val _updateGateState = mutableStateOf<AppUpdateGateState>(AppUpdateGateState.None)
@@ -185,8 +185,8 @@ class GymViewModel internal constructor(
                         dao.removeAccountState("pending_preferences")
                     }
                     val authUid = auth.currentUid
-                    if (userEmail != "no_email" && authUid == null) _isLoggedIn.value = false
-                    val target = if (_isLoggedIn.value && userEmail != "no_email") authUid ?: GUEST_ACCOUNT else GUEST_ACCOUNT
+                    if (userEmail != GUEST_EMAIL && authUid == null) _isLoggedIn.value = false
+                    val target = if (_isLoggedIn.value && userEmail != GUEST_EMAIL) authUid ?: GUEST_ACCOUNT else GUEST_ACCOUNT
                     activateAccount(target)
                     if (target != GUEST_ACCOUNT) {
                         sharedPrefs.edit {
@@ -201,7 +201,7 @@ class GymViewModel internal constructor(
                 if (isRealAccount && _isAutoSync.value) syncOnLogin()
                 cleanupLocalFiles()
             } catch (e: Exception) {
-                _syncState.value = "Erreur à l’ouverture des données. ${userMessage(e, "Redémarre l’application.")}"
+                _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.OpenData, userMessage(e, "Redémarre l’application."))
             }
     }
 
@@ -252,7 +252,7 @@ class GymViewModel internal constructor(
     fun toggleAutoSync(enabled: Boolean) {
         _isAutoSync.value = enabled
         sharedPrefs.edit { putBoolean("auto_sync", enabled) }
-        if (enabled) { _syncState.value = "Non vérifiée"; if (isRealAccount) triggerSync() } else { _syncState.value = "Désactivée" }
+        if (enabled) { _syncState.value = SyncStatus.NotChecked; if (isRealAccount) triggerSync() } else { _syncState.value = SyncStatus.Disabled }
     }
 
     fun updateBodyweightKg(newWeight: Float) {
@@ -358,34 +358,34 @@ class GymViewModel internal constructor(
         maybeAutoSync()
     }
 
-    fun loginUser(googleIdToken: String?, email: String) {
-        if (!_sessionReady.value || googleIdToken == null) return
+    internal fun loginUser(request: LoginRequest) {
+        if (!_sessionReady.value) return
         _sessionReady.value = false
-        if (googleIdToken == "guest_user") {
+        if (request !is LoginRequest.Google) {
             viewModelScope.launch {
                 try {
                     dataMutex.withLock {
                         auth.signOut()
                         activateAccount(GUEST_ACCOUNT)
-                        sharedPrefs.edit { putBoolean("is_logged_in", true); putString("user_email", "no_email"); remove("user_uid") }
+                        sharedPrefs.edit { putBoolean("is_logged_in", true); putString("user_email", GUEST_EMAIL); remove("user_uid") }
                         _isLoggedIn.value = true
                     }
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { _syncState.value = "Erreur à l’ouverture. ${userMessage(e, "Réessaie.")}" }
+                catch (e: Exception) { _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.OpenAccount, userMessage(e, "Réessaie.")) }
                 finally { _sessionReady.value = accountDataReady }
             }
             return
         }
-        _syncState.value = "Identification..."
+        _syncState.value = SyncStatus.SigningIn
         viewModelScope.launch {
             try {
-                val (uid, accountEmail) = auth.signInWithGoogle(googleIdToken)
+                val (uid, accountEmail) = auth.signInWithGoogle(request.idToken)
                 dataMutex.withLock {
                     activateAccount(uid)
                     sharedPrefs.edit {
                         putBoolean("is_logged_in", true)
                         putString("user_uid", uid)
-                        putString("user_email", accountEmail ?: email)
+                        putString("user_email", accountEmail ?: request.email)
                     }
                     _isLoggedIn.value = true
                 }
@@ -394,7 +394,7 @@ class GymViewModel internal constructor(
                 throw e
             } catch (e: Exception) {
                 _isLoggedIn.value = false
-                _syncState.value = "Erreur. ${userMessage(e, "Réessaie.")}"
+                _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.SignIn, userMessage(e, "Réessaie."))
             } finally { _sessionReady.value = accountDataReady }
         }
     }
@@ -408,10 +408,10 @@ class GymViewModel internal constructor(
                     auth.signOut()
                     sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
                     _isLoggedIn.value = false
-                    _syncState.value = "Désactivée"
+                    _syncState.value = SyncStatus.Disabled
                 }
             } catch (e: Exception) {
-                _syncState.value = "Erreur à la déconnexion. ${userMessage(e, "Réessaie.")}"
+                _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.SignOut, userMessage(e, "Réessaie."))
             } finally { _sessionReady.value = accountDataReady }
         }
     }
@@ -451,7 +451,7 @@ class GymViewModel internal constructor(
                         dao.removeAccountArchives(listOf("workouts:$uid", "preferences:$uid", "$SYNC_BASE_PREFIX$uid"))
                         sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
                         _isLoggedIn.value = false
-                        _syncState.value = "Désactivée"
+                        _syncState.value = SyncStatus.Disabled
                     }
                 }
                 cloudCache?.let { withContext(Dispatchers.IO) { it.clear(uid) } }
@@ -566,7 +566,7 @@ class GymViewModel internal constructor(
         return viewModelScope.launch {
             syncMutex.withLock sync@ {
                 if (accountOwner != uid || !isRealAccount) return@sync
-                _syncState.value = "Synchronisation..."
+                _syncState.value = SyncStatus.Syncing
                 val readsBefore = cloudBackups.documentReads()
                 try {
                     val remote = withTimeout(15_000L) { readCloud(uid) }
@@ -589,7 +589,7 @@ class GymViewModel internal constructor(
                         SyncDecision.UPLOAD -> {
                             if (goalsUnreadable) {
                                 // Never publish a snapshot without the goals that could not be read.
-                                _syncState.value = "Objectifs illisibles : récupère la sauvegarde cloud"
+                                _syncState.value = SyncStatus.UnreadableGoals
                                 return@sync
                             }
                             val published = try {
@@ -619,7 +619,7 @@ class GymViewModel internal constructor(
                             _syncConflictMessage.value = null
                             if (!remote.requiresLegacyReview && overwriteRevision == null &&
                                 mergeWithCloud(uid, local, remote, previousFingerprint)) return@sync
-                            _syncState.value = if (remote.requiresLegacyReview) "Ancienne sauvegarde différente : choix requis" else "Données différentes : choix requis"
+                            _syncState.value = SyncStatus.ChoiceRequired(legacyBackup = remote.requiresLegacyReview)
                             _syncConflictMessage.value = if (remote.requiresLegacyReview) {
                                 "Les sauvegardes de l'ancienne et de la nouvelle version sont différentes. " +
                                     "L'ancienne sauvegarde contient ${remote.snapshot.exercises.size} exercices, ${remote.snapshot.records.size} séries et ${remote.snapshot.goals.size} objectifs. " +
@@ -631,12 +631,12 @@ class GymViewModel internal constructor(
                         }
                     }
                 } catch (_: TimeoutCancellationException) {
-                    if (accountOwner == uid) _syncState.value = "Connexion lente : données locales conservées"
+                    if (accountOwner == uid) _syncState.value = SyncStatus.SlowConnection
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     CrashReporting.recordNonFatal(mediaContext, "Synchronisation", e)
-                    if (accountOwner == uid) _syncState.value = "Erreur de synchronisation. ${userMessage(e, "Réessaie plus tard.")}"
+                    if (accountOwner == uid) _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.Sync, userMessage(e, "Réessaie plus tard."))
                 } finally {
                     if (BuildConfig.DEBUG) {
                         android.util.Log.d("TrackSync", "Synchronisation : ${cloudBackups.documentReads() - readsBefore} document(s) Firestore lus")
@@ -659,7 +659,7 @@ class GymViewModel internal constructor(
             putString("sync_baseline", revision); putString("sync_fingerprint", fingerprint); putString("last_backup", date)
         }
         _lastBackupDate.value = date
-        _syncState.value = "À jour ✅"
+        _syncState.value = SyncStatus.UpToDate
         _syncConflict.value = null
     }
 
@@ -704,12 +704,12 @@ class GymViewModel internal constructor(
         } catch (e: CloudChangedException) {
             // Un autre appareil a publié entre-temps : la prochaine synchronisation refusionne.
             maybeAutoSync()
-            _syncState.value = "Fusion en attente : le cloud a encore changé"
+            _syncState.value = SyncStatus.MergePending
             return true
         }
         if (accountOwner == uid && isRealAccount) {
             rememberCloudSync(published.revision, merged.fingerprint(), merged)
-            _syncState.value = "Modifications des deux appareils fusionnées ✅"
+            _syncState.value = SyncStatus.Merged
         }
         return true
     }
@@ -746,17 +746,17 @@ class GymViewModel internal constructor(
             syncMutex.withLock {
                 if (accountOwner != uid || !isRealAccount) return@withLock
                 try {
-                    _syncState.value = "Récupération..."
+                    _syncState.value = SyncStatus.Restoring
                     val localFingerprint = dataMutex.withLock {
                         if (accountOwner != uid || !isRealAccount) return@launch
                         getLocalSnapshot().fingerprint()
                     }
                     restoreFromCloudInternal(withTimeout(15_000L) { readCloud(uid) }, uid, localFingerprint)
-                } catch (_: TimeoutCancellationException) { _syncState.value = "Connexion lente : données locales conservées" }
+                } catch (_: TimeoutCancellationException) { _syncState.value = SyncStatus.SlowConnection }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     CrashReporting.recordNonFatal(mediaContext, "Récupération du cloud", e)
-                    _syncState.value = "Erreur de récupération. ${userMessage(e, "Réessaie plus tard.")}"
+                    _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.Restore, userMessage(e, "Réessaie plus tard."))
                 }
             }
         }
@@ -772,7 +772,7 @@ class GymViewModel internal constructor(
         remote.snapshot.validate()
         // A missing legacy backup is not evidence of an intentional deletion.
         if (remote.snapshot.isEmpty && remote.revision.startsWith("legacy:") && !getLocalSnapshot().isEmpty) {
-            _syncState.value = "Cloud vide : données locales conservées"
+            _syncState.value = SyncStatus.CloudEmpty
             return@withLock
         }
         isRestoring.set(true)
@@ -1025,7 +1025,7 @@ class GymViewModel internal constructor(
             android.util.Log.e("GymTracker", "Objectifs illisibles", e)
             goalsUnreadable = true
             sharedPrefs.edit { putString("goals_data_unreadable_copy", jsonStr) }
-            _syncState.value = "Objectifs illisibles : récupère la sauvegarde cloud"
+            _syncState.value = SyncStatus.UnreadableGoals
         }
     }
     private fun calculateCategoryProgress(exercises: List<Exercise>, records: List<Record>): Map<String, Int?> {

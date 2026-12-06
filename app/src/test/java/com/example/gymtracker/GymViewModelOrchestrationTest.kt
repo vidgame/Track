@@ -68,7 +68,7 @@ class GymViewModelOrchestrationTest {
 
         assertEquals(1, cloud.publishCount)
         assertEquals(listOf(80f), cloud.backups.getValue("uid-a").snapshot.records.map { it.weight })
-        assertEquals("À jour ✅", vm.syncState.value)
+        assertEquals(SyncStatus.UpToDate, vm.syncState.value)
         assertEquals(cloud.backups.getValue("uid-a").revision, prefs.getString("sync_baseline", null))
     }
 
@@ -79,7 +79,7 @@ class GymViewModelOrchestrationTest {
         sync(vm)
         sync(vm)
         assertEquals(1, cloud.publishCount)
-        assertEquals("À jour ✅", vm.syncState.value)
+        assertEquals(SyncStatus.UpToDate, vm.syncState.value)
     }
 
     @Test fun anEmptyPhoneDownloadsTheCloudBackup() {
@@ -111,7 +111,7 @@ class GymViewModelOrchestrationTest {
         sync(vm)
 
         assertNull(vm.syncConflict.value)
-        assertEquals("Modifications des deux appareils fusionnées ✅", vm.syncState.value)
+        assertEquals(SyncStatus.Merged, vm.syncState.value)
         val expected = listOf(80f, 90f, 120f)
         assertEquals(expected, dao.records.value.map { it.weight }.sorted())
         assertEquals(expected, cloud.backups.getValue("uid-a").snapshot.records.map { it.weight }.sorted())
@@ -169,7 +169,7 @@ class GymViewModelOrchestrationTest {
         assertTrue("Le mode invité commence vide", dao.exercises.value.isEmpty())
         assertNull(auth.uid)
 
-        vm.loginUser("a", "uid-a@example.com") // FakeAuthSession : jeton « a » → uid « uid-a »
+        vm.loginUser(LoginRequest.Google("a", "uid-a@example.com")) // FakeAuthSession : jeton « a » → uid « uid-a »
         eventually { vm.sessionReady.value.takeIf { it && vm.isLoggedIn.value } }
         assertEquals(listOf("Développé couché"), dao.exercises.value.map { it.name })
         assertTrue(vm.isRealAccount)
