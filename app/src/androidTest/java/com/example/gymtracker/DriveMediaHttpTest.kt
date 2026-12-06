@@ -55,6 +55,23 @@ class DriveMediaHttpTest {
         assertTrue(requests.all { it.getRequestProperty("Authorization") == "Bearer synthetic-token" })
     }
 
+    @Test fun mediaVersionsListsTheFolderOnceAndIndexesTrackVersions() {
+        var requests = 0
+        val api = DriveMediaApi("synthetic", openConnection = { url ->
+            requests++
+            assertTrue(URLDecoder.decode(url.query, "UTF-8").contains("'folder1' in parents"))
+            val files = JSONArray()
+                .put(JSONObject().put("id", "a").put("appProperties", JSONObject().put("trackMedia", "m1").put("trackVersion", "v1")))
+                .put(JSONObject().put("id", "b").put("appProperties", JSONObject().put("trackMedia", "m1").put("trackVersion", "v2")))
+                .put(JSONObject().put("id", "unrelated"))
+            Reply(url, JSONObject().put("files", files).toString().toByteArray())
+        }, checkNetwork = {})
+        val versions = api.mediaVersions("folder1")
+        assertEquals(1, requests)
+        assertEquals(setOf("m1" to "v1", "m1" to "v2"), versions.keys)
+        assertEquals("b", versions.getValue("m1" to "v2").getString("id"))
+    }
+
     @Test fun repeatedPageTokenStopsDiscoveryInsteadOfLoopingForever() {
         var requests = 0
         val api = DriveMediaApi("synthetic", openConnection = { url ->
