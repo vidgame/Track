@@ -35,7 +35,10 @@ handler('cancel-login',async()=>{generation++;cloud.cancelLogin();});
 handler('sync',async()=>{
   if(!auth)throw Error('Connecte ton compte Google pour lire la sauvegarde Track.');
   const ticket=generation,next=await cloud.refresh(auth);if(ticket!==generation)throw Error('Lecture annulée.');auth=next;await saveAuth();
-  const result=await cloud.readCloud(auth);if(ticket!==generation)throw Error('Lecture annulée.');return saveData({...result,source:'cloud',email:auth.email,importedAt:Date.now()});
+  const previous=lastData?.source==='cloud'&&lastData.uid===auth.uid?lastData:null;
+  const result=await cloud.readCloud(auth,previous);if(ticket!==generation)throw Error('Lecture annulée.');
+  if(result.unchanged)return previous;
+  return saveData({...result,source:'cloud',email:auth.email,uid:auth.uid,importedAt:Date.now()});
 });
 handler('logout',async()=>{generation++;cloud.cancelLogin();auth=null;await fs.rm(userFile('account.bin'),{force:true});if(lastData?.source==='cloud'){lastData=null;await removeSnapshot();}return true;});
 handler('forget',async()=>{generation++;lastData=null;await removeSnapshot();return true;});

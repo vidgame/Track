@@ -85,3 +85,13 @@ test('loopback login serves only the nonce page and verifies Google tokens befor
     assert.equal(complete.status,200);const result=await pending;assert.equal(result.uid,'owner');assert.equal(result.idToken,'verified-token');
   }finally{c.cancelLogin();}
 });
+
+test('an unchanged backup is not read again',async()=>{
+  const {fetch,calls}=fake({[rootUrl]:fields({active_backup:'v3',last_sync:1700000000000})});
+  const previous={uid:'user',active:'v3',lastSync:1700000000000};
+  assert.equal((await client(fetch).readCloud(auth,previous)).unchanged,true);
+  assert.equal(calls.length,1);
+  // Une autre synchro, un autre pointeur ou un autre compte relisent tout.
+  for(const other of [{...previous,lastSync:1},{...previous,active:'v2'},{...previous,uid:'other'}])
+    await assert.rejects(()=>client(fake({[rootUrl]:fields({active_backup:'v3',last_sync:1700000000000})}).fetch).readCloud(auth,other),/Unexpected request/);
+});
