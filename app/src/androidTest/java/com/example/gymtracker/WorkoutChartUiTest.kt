@@ -37,7 +37,7 @@ class WorkoutChartUiTest {
         }
         compose.onNodeWithText("11,7 kg").assertIsDisplayed()
         capture("workout-chart-progression")
-        compose.onNodeWithContentDescription("1RM estimé, Dernière séance · 27/03, 11,7 kg. 3 points.")
+        compose.onNodeWithContentDescription("Performance, Dernière séance · 27/03, 11,7 kg. 3 points.")
             .performTouchInput { click(Offset(width * 0.55f, height * 0.2f)) }
         compose.runOnIdle { assertEquals(1, selected) }
     }

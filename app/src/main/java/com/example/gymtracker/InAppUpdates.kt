@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 import java.util.*
 
 // --- CHRONOMETRE GLOBAL ROBUSTE (Arrière-plan sécurisé) ---
-private const val APP_PREFS_NAME = "gym_prefs"
+private const val APP_PREFS_NAME = APP_PREFS
 internal const val UPDATE_PREFS_KEY_LAST_VERSION = "update_reminder_last_version"
 internal const val UPDATE_PREFS_KEY_LAST_SHOWN_AT = "update_reminder_last_shown_at"
 internal const val UPDATE_PREFS_KEY_LAST_APP_VERSION = "update_last_app_version_seen"
@@ -129,7 +129,7 @@ internal object InAppUpdateInstaller {
         )
 
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 downloadApk(appContext, info).also { file ->
                     try {
                         validateUpdateApk(appContext, file, info.targetVersion)
@@ -150,7 +150,7 @@ internal object InAppUpdateInstaller {
                         totalBytes = file.length(),
                         message = "Téléchargement terminé. Installation en attente."
                     )
-                    runCatching { openInstaller(appContext, file) }
+                    runCatchingCancellable { openInstaller(appContext, file) }
                         .onFailure { error ->
                             state = InAppUpdateDownloadState(
                                 phase = InAppUpdatePhase.Failed,
@@ -177,7 +177,7 @@ internal object InAppUpdateInstaller {
             lastUpdateInfo?.let { start(context, it) }
             return
         }
-        runCatching { openInstaller(context.applicationContext, apkFile) }
+        runCatchingCancellable { openInstaller(context.applicationContext, apkFile) }
             .onSuccess { state = state.copy(phase = InAppUpdatePhase.Installing) }
             .onFailure { error ->
                 state = state.copy(

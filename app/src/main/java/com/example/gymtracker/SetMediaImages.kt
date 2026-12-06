@@ -26,7 +26,7 @@ internal suspend fun decodeSetPhoto(file: File, maxSide: Int = 2048): Bitmap? = 
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
             val options = BitmapFactory.Options().apply { inSampleSize = bitmapSampleSize(bounds.outWidth, bounds.outHeight, maxSide) }
             val bitmap = BitmapFactory.decodeFile(file.path, options) ?: return@withContext null
-            val orientation = runCatching { ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)
+            val orientation = runCatchingCancellable { ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)
             val matrix = Matrix().apply {
                 when (orientation) {
                     2 -> setScale(-1f, 1f)

@@ -23,11 +23,11 @@ class LoginLegalLinksTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun legalPagesAndGuestAccessRemainReachableOnAShortScreen() {
-        var loginToken: String? = null
+        var login: LoginRequest? = null
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Box(Modifier.requiredSize(320.dp, 460.dp)) {
-                    LoginScreen { token, _ -> loginToken = token }
+                    LoginScreen { login = it }
                 }
             }
         }
@@ -40,14 +40,14 @@ class LoginLegalLinksTest {
         compose.onNodeWithText("Utiliser sans compte (Mode Hors-ligne)").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
         compose.onNode(isToggleable()).performScrollTo().performClick()
         compose.onNodeWithText("Utiliser sans compte (Mode Hors-ligne)").performScrollTo().assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals("guest_user", loginToken) }
+        compose.runOnIdle { assertEquals(LoginRequest.Guest, login) }
     }
 
     @Test fun termsChoiceSurvivesStateRestoration() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                LoginScreen { _, _ -> }
+                LoginScreen { }
             }
         }
         compose.onNode(isToggleable()).performScrollTo().performClick()

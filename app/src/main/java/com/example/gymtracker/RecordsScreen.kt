@@ -196,6 +196,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
     var selectedFilter by remember { mutableStateOf<String?>(null) }
     var selectedPR by rememberSaveable(stateSaver = MediaPersonalRecordSaver) { mutableStateOf<Triple<Exercise, Record?, Int>?>(null) }
     var showSearch by remember { mutableStateOf(false) }
+    var showMethods by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var recordSearchFocused by remember { mutableStateOf(false) }
     val searchGeometry = remember { DashboardSearchGeometry() }
@@ -234,6 +235,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
         }
     }
     val isSearchMode = showSearch
+    if (showMethods) EstimationMethodsDialog(onDismiss = { showMethods = false })
 
     BackHandler(enabled = showSearch) {
         if (imeVisible && recordSearchBackStage == 0) {
@@ -299,6 +301,10 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
                         Text(pluralStringResource(R.plurals.records_by_muscle_group, visibleRecords.size, visibleRecords.size),
                             color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                     }
+                    IconButton(onClick = { showMethods = true }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Rounded.Info, "Comment Track calcule les records", tint = TextGray, modifier = Modifier.size(21.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
                     IconButton(onClick = { showSearch = true }, modifier = Modifier.size(44.dp)
                         .background(CardBg, RoundedCornerShape(14.dp)).onGloballyPositioned { searchGeometry.button = it }) {
                         Icon(Icons.Rounded.Search, "Rechercher", tint = TextGray, modifier = Modifier.size(21.dp))

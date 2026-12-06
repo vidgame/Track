@@ -4,6 +4,7 @@ agp = "8.10.1"
 kotlin = "2.0.21"
 ksp = "2.0.21-1.0.25"
 googleServices = "4.4.4"
+crashlyticsPlugin = "3.0.8"
 composeBom = "2026.02.01"
 firebaseBom = "34.10.0"
 coreKtx = "1.17.0"
@@ -14,6 +15,8 @@ healthConnect = "1.1.0"
 room = "2.6.1"
 coroutinesPlayServices = "1.9.0"
 junit = "4.13.2"
+coroutinesTest = "1.9.0"
+kover = "0.9.11"
 orgJson = "20240303"
 androidxJunit = "1.1.5"
 espressoCore = "3.5.1"
@@ -40,9 +43,11 @@ androidx-health-connect = { module = "androidx.health.connect:connect-client", v
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-firestore = { module = "com.google.firebase:firebase-firestore" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }
+firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutinesPlayServices" }
 junit = { module = "junit:junit", version.ref = "junit" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 org-json = { module = "org.json:json", version.ref = "orgJson" }
 androidx-junit = { module = "androidx.test.ext:junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espressoCore" }
@@ -52,4 +57,6 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "crashlyticsPlugin" }

@@ -127,7 +127,7 @@ internal fun scheduleDailyStepNotification(context: Context, enabled: Boolean) {
     )
     alarmManager.cancel(pendingIntent)
     if (!enabled) return
-    val prefs = context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
+    val prefs = context.appPrefs()
     val now = java.util.Calendar.getInstance()
     val next = java.util.Calendar.getInstance().apply {
         set(java.util.Calendar.HOUR_OF_DAY, prefs.getInt(STEP_NOTIFICATION_HOUR, 20))
@@ -151,7 +151,7 @@ internal fun scheduleDailyStepNotification(context: Context, enabled: Boolean) {
 
 internal fun openExactAlarmSettings(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    runCatching {
+    runCatchingCancellable {
         context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
             data = Uri.parse("package:${context.packageName}")
         })
@@ -161,7 +161,7 @@ internal fun openExactAlarmSettings(context: Context) {
 class DailyStepNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
-        val prefs = appContext.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
+        val prefs = appContext.appPrefs()
         if (!prefs.getBoolean(STEP_NOTIFICATION_ENABLED, false)) return
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -211,7 +211,7 @@ class DailyStepNotificationBootReceiver : BroadcastReceiver() {
                 Intent.ACTION_TIMEZONE_CHANGED,
                 AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
             )) return
-        val prefs = context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
+        val prefs = context.appPrefs()
         scheduleDailyStepNotification(context, prefs.getBoolean(STEP_NOTIFICATION_ENABLED, false))
         TimerManager.restore(context)
     }

@@ -325,7 +325,7 @@ internal fun PersonalRecordSheet(
                         modifier = Modifier.padding(top = 5.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("1RM Est.", color = TextGray, fontSize = 11.sp)
+                    Text("Performance", color = TextGray, fontSize = 11.sp)
                     Text(performance, color = NeonPurple, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 5.dp))
                 }

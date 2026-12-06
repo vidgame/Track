@@ -190,7 +190,7 @@ import kotlin.coroutines.resumeWithException
 
 // --- LE RESTE DES ECRANS (Login, Dashboard, Performance...) ---
 @Composable
-fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
+internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -201,7 +201,8 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
         try {
             val account = task.getResult(ApiException::class.java)
-            if (account?.idToken != null) onLoginSuccess(account.idToken!!, account.email ?: "email")
+            val idToken = account?.idToken
+            if (idToken != null) onLogin(LoginRequest.Google(idToken, account.email ?: "email"))
             else { errorMessage = "Erreur : Impossible de récupérer le jeton."; isLoading = false }
         } catch (e: ApiException) { errorMessage = "Erreur ${e.statusCode}: ${e.localizedMessage}" }
         finally { isLoading = false }
@@ -306,7 +307,7 @@ fun LoginScreen(onLoginSuccess: (String, String) -> Unit) {
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
-                    onClick = { onLoginSuccess("guest_user", "no_email") },
+                    onClick = { onLogin(LoginRequest.Guest) },
                     // Le mode invité suppose aussi l'acceptation des conditions (art. 3 des conditions).
                     enabled = acceptedTerms && !isLoading,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
