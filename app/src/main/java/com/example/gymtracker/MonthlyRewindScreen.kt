@@ -334,7 +334,7 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                     }
                 }
                 if (data.records.isEmpty()) {
-                    RewindNote("Les PR comparent ton meilleur 1RM estimé du mois à tout ton historique précédent. Les premiers résultats posent ta référence.")
+                    RewindNote("Les PR comparent ta meilleure performance du mois (Epley) à tout ton historique précédent. Les premiers résultats posent ta référence.")
                 } else {
                     data.records.take(3).forEach { pr ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(accent.copy(alpha = .09f)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -345,7 +345,7 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                             Text(pr.gainPercent?.let { "+${String.format(Locale.FRANCE, "%.1f", it)} %" } ?: "PR", color = accent, fontWeight = FontWeight.Black, fontSize = 21.sp)
                         }
                     }
-                    RewindNote("Progression du 1RM estimé · les ${minOf(3, data.records.size)} plus fortes hausses${if (data.records.size > 3) " sur ${data.records.size} exercices" else ""}.")
+                    RewindNote("Progression de la performance · les ${minOf(3, data.records.size)} plus fortes hausses${if (data.records.size > 3) " sur ${data.records.size} exercices" else ""}.")
                 }
             }
             3 -> {
