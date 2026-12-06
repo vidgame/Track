@@ -53,10 +53,10 @@ internal class CloudChangedException : IllegalStateException("La sauvegarde clou
 
 internal data class PublishedBackup(val revision: String, val root: CloudRootRevision)
 
-internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
+internal class CloudBackupStore(private val firestore: FirebaseFirestore) : CloudStore {
     /** Documents lus hors transactions depuis la création du store, pour mesurer le coût d'une synchronisation (#3). */
     private val documentReads = java.util.concurrent.atomic.AtomicLong()
-    fun documentReads(): Long = documentReads.get()
+    override fun documentReads(): Long = documentReads.get()
 
     private suspend fun DocumentReference.readServer(): DocumentSnapshot =
         get(Source.SERVER).await().also { documentReads.incrementAndGet() }
@@ -66,14 +66,14 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         get(Source.SERVER).await().also { documentReads.addAndGet(maxOf(1, it.size()).toLong()) }
 
     /** Une seule lecture : suffit pour savoir si le cloud a changé depuis la dernière synchronisation. */
-    suspend fun readRoot(uid: String): CloudRootRevision {
+    override suspend fun readRoot(uid: String): CloudRootRevision {
         val root = firestore.collection("users").document(uid).readServer()
         return CloudRootRevision(root.getString("active_backup"), root.getLong("last_sync"))
     }
 
     suspend fun read(uid: String): CloudBackup = readWithRoot(uid).second
 
-    suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
+    override suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
         val user = firestore.collection("users").document(uid)
         val root = user.readServer()
         val active = root.getString("active_backup")
@@ -106,7 +106,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
             selectCloudBackup(versioned, legacy, active, root.getLong("last_sync"), savedLegacyFingerprint)
     }
 
-    suspend fun publish(uid: String, data: WorkoutSnapshot, expected: CloudBackup): PublishedBackup {
+    override suspend fun publish(uid: String, data: WorkoutSnapshot, expected: CloudBackup): PublishedBackup {
         data.validate()
         val user = firestore.collection("users").document(uid)
         val changes = cloudRowChanges(expected.snapshot, data)
@@ -216,7 +216,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
      * Deletes every document of the account: Firestore never deletes subcollections with
      * their parent, so each known subcollection is emptied first, in batches.
      */
-    suspend fun deleteAccountData(uid: String) {
+    override suspend fun deleteAccountData(uid: String) {
         val user = firestore.collection("users").document(uid)
         suspend fun empty(collection: com.google.firebase.firestore.CollectionReference) {
             while (true) {
@@ -238,7 +238,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) {
         user.delete().await()
     }
 
-    suspend fun reclaimRetiredBackups(uid: String) {
+    override suspend fun reclaimRetiredBackups(uid: String) {
         val user = firestore.collection("users").document(uid)
         try {
             var root = user.readServer()

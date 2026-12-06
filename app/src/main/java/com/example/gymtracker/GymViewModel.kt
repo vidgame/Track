@@ -18,7 +18,6 @@ import androidx.room.Room
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,12 +93,15 @@ private fun estimateSmoothedExerciseProgressPercent(
 }
 
 // --- VIEWMODEL ---
-class GymViewModel(
+class GymViewModel internal constructor(
     private val dao: WorkoutDao,
     private val sharedPrefs: SharedPreferences,
     private val installedVersion: String,
     private val checkUpdatesOnStart: Boolean = true,
-    private val mediaContext: Context? = null
+    private val mediaContext: Context? = null,
+    // Injectés pour les tests JVM ; en production, Firebase Auth et Firestore.
+    private val auth: AuthSession = FirebaseAuthSession,
+    cloudStore: CloudStore? = null
 ) : ViewModel() {
     // One Room query per table, shared by every screen and derived state: a write no
     // longer re-runs a full "SELECT * FROM records" for each collector.
@@ -133,7 +135,7 @@ class GymViewModel(
     val isLoggedIn: State<Boolean> = _isLoggedIn
     val userEmail: String? get() = sharedPrefs.getString("user_email", null)
     val isRealAccount: Boolean get() = accountDataReady && _isLoggedIn.value && !userEmail.isNullOrBlank() && userEmail != "no_email" &&
-        FirebaseAuth.getInstance().currentUser?.uid == accountOwner && accountOwner != GUEST_ACCOUNT
+        auth.currentUid == accountOwner && accountOwner != GUEST_ACCOUNT
 
     private val _isAutoSync = mutableStateOf(sharedPrefs.getBoolean("auto_sync", true))
     val isAutoSync: State<Boolean> = _isAutoSync
@@ -176,23 +178,23 @@ class GymViewModel(
             try {
                 dataMutex.withLock {
                     val legacyOwner = sharedPrefs.getString("user_uid", null)?.takeIf { it.isNotBlank() }
-                        ?: FirebaseAuth.getInstance().currentUser?.uid ?: GUEST_ACCOUNT
+                        ?: auth.currentUid ?: GUEST_ACCOUNT
                     if (dao.accountValue("owner") == null) dao.putAccountState(AccountState("owner", legacyOwner))
                     dao.accountValue("pending_preferences")?.let {
                         applyAccountPreferences(sharedPrefs, it)
                         dao.removeAccountState("pending_preferences")
                     }
-                    val authUid = FirebaseAuth.getInstance().currentUser?.uid
+                    val authUid = auth.currentUid
                     if (userEmail != "no_email" && authUid == null) _isLoggedIn.value = false
                     val target = if (_isLoggedIn.value && userEmail != "no_email") authUid ?: GUEST_ACCOUNT else GUEST_ACCOUNT
                     activateAccount(target)
                     if (target != GUEST_ACCOUNT) {
                         sharedPrefs.edit {
                             putString("user_uid", target)
-                            putString("user_email", FirebaseAuth.getInstance().currentUser?.email ?: userEmail)
+                            putString("user_email", auth.currentEmail ?: userEmail)
                         }
                     } else {
-                        FirebaseAuth.getInstance().signOut()
+                        auth.signOut()
                     }
                 }
                 _sessionReady.value = accountDataReady
@@ -363,7 +365,7 @@ class GymViewModel(
             viewModelScope.launch {
                 try {
                     dataMutex.withLock {
-                        FirebaseAuth.getInstance().signOut()
+                        auth.signOut()
                         activateAccount(GUEST_ACCOUNT)
                         sharedPrefs.edit { putBoolean("is_logged_in", true); putString("user_email", "no_email"); remove("user_uid") }
                         _isLoggedIn.value = true
@@ -375,30 +377,26 @@ class GymViewModel(
             return
         }
         _syncState.value = "Identification..."
-        FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(googleIdToken, null))
-            .addOnSuccessListener { result ->
-                viewModelScope.launch {
-                    try {
-                        val user = result.user ?: error("Compte Firebase absent")
-                        dataMutex.withLock {
-                            activateAccount(user.uid)
-                            sharedPrefs.edit {
-                                putBoolean("is_logged_in", true)
-                                putString("user_uid", user.uid)
-                                putString("user_email", user.email ?: email)
-                            }
-                            _isLoggedIn.value = true
-                        }
-                        if (_isAutoSync.value) syncOnLogin()
-                    } catch (e: Exception) {
-                        _isLoggedIn.value = false
-                        _syncState.value = "Erreur : ${e.localizedMessage}"
-                    } finally { _sessionReady.value = accountDataReady }
+        viewModelScope.launch {
+            try {
+                val (uid, accountEmail) = auth.signInWithGoogle(googleIdToken)
+                dataMutex.withLock {
+                    activateAccount(uid)
+                    sharedPrefs.edit {
+                        putBoolean("is_logged_in", true)
+                        putString("user_uid", uid)
+                        putString("user_email", accountEmail ?: email)
+                    }
+                    _isLoggedIn.value = true
                 }
-            }.addOnFailureListener { e ->
-                _sessionReady.value = accountDataReady
+                if (_isAutoSync.value) syncOnLogin()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _isLoggedIn.value = false
                 _syncState.value = "Erreur : ${e.localizedMessage}"
-            }
+            } finally { _sessionReady.value = accountDataReady }
+        }
     }
 
     fun logout() {
@@ -407,7 +405,7 @@ class GymViewModel(
             try {
                 dataMutex.withLock {
                     activateAccount(GUEST_ACCOUNT)
-                    FirebaseAuth.getInstance().signOut()
+                    auth.signOut()
                     sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
                     _isLoggedIn.value = false
                     _syncState.value = "Désactivée"
@@ -450,7 +448,7 @@ class GymViewModel(
                         ?: throw java.net.SocketTimeoutException("Suppression trop longue")
                     dataMutex.withLock {
                         activateAccount(GUEST_ACCOUNT)
-                        dao.removeAccountArchives(listOf("workouts:$uid", "preferences:$uid"))
+                        dao.removeAccountArchives(listOf("workouts:$uid", "preferences:$uid", "$SYNC_BASE_PREFIX$uid"))
                         sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
                         _isLoggedIn.value = false
                         _syncState.value = "Désactivée"
@@ -476,8 +474,7 @@ class GymViewModel(
         }
     }
 
-    private val firestore: FirebaseFirestore by lazy { Firebase.firestore }
-    private val cloudBackups by lazy { CloudBackupStore(firestore) }
+    private val cloudBackups: CloudStore by lazy { cloudStore ?: CloudBackupStore(Firebase.firestore) }
     private val cloudCache by lazy { mediaContext?.let { CloudReadCache(java.io.File(it.noBackupFilesDir, "cloud-cache")) } }
 
     /**
@@ -565,7 +562,7 @@ class GymViewModel(
 
     fun triggerSync(overwriteRevision: String? = null): Job? {
         if (!isRealAccount) return null
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return null
+        val uid = auth.currentUid ?: return null
         return viewModelScope.launch {
             syncMutex.withLock sync@ {
                 if (accountOwner != uid || !isRealAccount) return@sync
@@ -587,7 +584,7 @@ class GymViewModel(
                     val fingerprint = local.fingerprint()
                     val baseline = sharedPrefs.getString("sync_baseline", null)
                     when (decideSync(local, remote, baseline, previousFingerprint, overwriteRevision)) {
-                        SyncDecision.UP_TO_DATE -> rememberCloudSync(remote.revision, fingerprint)
+                        SyncDecision.UP_TO_DATE -> rememberCloudSync(remote.revision, fingerprint, local)
                         SyncDecision.DOWNLOAD -> restoreFromCloudInternal(remote, uid, fingerprint)
                         SyncDecision.UPLOAD -> {
                             if (goalsUnreadable) {
@@ -611,13 +608,17 @@ class GymViewModel(
                                 }
                             }
                             val revision = published.revision
-                            if (accountOwner == uid && isRealAccount) rememberCloudSync(revision, fingerprint)
+                            if (accountOwner == uid && isRealAccount) rememberCloudSync(revision, fingerprint, local)
                             // Reclamation must never turn a confirmed upload into a timeout.
                             viewModelScope.launch {
                                 kotlinx.coroutines.withTimeoutOrNull(15_000L) { cloudBackups.reclaimRetiredBackups(uid) }
                             }
                         }
                         SyncDecision.CONFLICT -> {
+                            // Modifications des deux côtés : fusion ligne à ligne si possible (#15).
+                            _syncConflictMessage.value = null
+                            if (!remote.requiresLegacyReview && overwriteRevision == null &&
+                                mergeWithCloud(uid, local, remote, previousFingerprint)) return@sync
                             _syncState.value = if (remote.requiresLegacyReview) "Ancienne sauvegarde différente : choix requis" else "Données différentes : choix requis"
                             _syncConflictMessage.value = if (remote.requiresLegacyReview) {
                                 "Les sauvegardes de l'ancienne et de la nouvelle version sont différentes. " +
@@ -625,7 +626,7 @@ class GymViewModel(
                                     "Choisis la version à conserver et utilise la version récente sur tes appareils. Les données remplacées restent sauvegardées."
                             } else if (remote.snapshot.currentBodyweightKg != null && remote.snapshot.currentBodyweightKg != local.currentBodyweightKg) {
                                 "Poids du corps différents : téléphone ${local.currentBodyweightKg ?: 0f} kg, cloud ${remote.snapshot.currentBodyweightKg} kg. Choisis la version à conserver pour tes données et ton profil."
-                            } else null
+                            } else _syncConflictMessage.value
                             _syncConflict.value = remote.revision
                         }
                     }
@@ -644,7 +645,14 @@ class GymViewModel(
         }
     }
 
-    private fun rememberCloudSync(revision: String, fingerprint: String) {
+    /**
+     * [synced] est l'état commun au téléphone et au cloud : il sert de base à la prochaine
+     * fusion si les deux côtés changent entre-temps (#15).
+     */
+    private suspend fun rememberCloudSync(revision: String, fingerprint: String, synced: WorkoutSnapshot) {
+        try { dao.putAccountState(AccountState("$SYNC_BASE_PREFIX$accountOwner", synced.toJson())) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { dao.removeAccountState("$SYNC_BASE_PREFIX$accountOwner") } // sans base : pas de fusion, un choix sera demandé
         val date = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE).format(Date())
         sharedPrefs.edit {
             putString("sync_baseline", revision); putString("sync_fingerprint", fingerprint); putString("last_backup", date)
@@ -654,9 +662,85 @@ class GymViewModel(
         _syncConflict.value = null
     }
 
+    /**
+     * Fusionne les modifications du téléphone et du cloud depuis la dernière synchronisation.
+     * Renvoie false si la fusion est impossible (pas de base fiable, même ligne modifiée des deux
+     * côtés…) : l'utilisateur choisit alors comme avant. Les données du téléphone sont d'abord
+     * copiées (before_restore), puis remplacées par le résultat, qui est ensuite publié.
+     */
+    private suspend fun mergeWithCloud(uid: String, local: WorkoutSnapshot, remote: CloudBackup, previousFingerprint: String?): Boolean {
+        if (goalsUnreadable || previousFingerprint == null) return false
+        val base = dao.accountValue("$SYNC_BASE_PREFIX$uid")
+            ?.let { raw -> runCatchingCancellable { WorkoutSnapshot.fromJson(raw) }.getOrNull() }
+            ?.takeIf { it.fingerprint() == previousFingerprint } ?: return false
+        val result = mergeSnapshots(base, local, remote.snapshot)
+        if (result !is SnapshotMergeResult.Merged) {
+            _syncConflictMessage.value = (result as SnapshotMergeResult.Conflict).reason +
+                " Choisis la version à conserver : l'autre reste sauvegardée."
+            return false
+        }
+        val previousRecords = local.records
+        val applied = dataMutex.withLock {
+            // Une série enregistrée pendant la fusion : on recommence plutôt que de l'écraser.
+            if (accountOwner != uid || !isRealAccount || getLocalSnapshot().fingerprint() != local.fingerprint()) return@withLock false
+            applySnapshotLocked(result.snapshot)
+            true
+        }
+        if (!applied) { triggerSync(); return true }
+        // Les médias suivent leurs séries renumérotées ou rattachées à un autre exercice.
+        mediaContext?.let { context ->
+            val mergedById = result.snapshot.records.associateBy { it.id }
+            previousRecords.forEach { before ->
+                val after = mergedById[result.renumberedRecords[before.id] ?: before.id] ?: return@forEach
+                if (after.id != before.id || after.exerciseId != before.exerciseId) {
+                    SetMediaStore.get(context).updateRecord(uid, before, after)
+                }
+            }
+        }
+        val merged = dataMutex.withLock { getLocalSnapshot() }
+        val published = try {
+            withTimeout(60_000L) { cloudBackups.publish(uid, merged, remote) }
+        } catch (e: CloudChangedException) {
+            // Un autre appareil a publié entre-temps : la prochaine synchronisation refusionne.
+            maybeAutoSync()
+            _syncState.value = "Fusion en attente : le cloud a encore changé"
+            return true
+        }
+        if (accountOwner == uid && isRealAccount) {
+            rememberCloudSync(published.revision, merged.fingerprint(), merged)
+            _syncState.value = "Modifications des deux appareils fusionnées ✅"
+        }
+        return true
+    }
+
+    /** Remplace les données du compte par [snapshot] (copie before_restore gardée). Appelant : dataMutex. */
+    private suspend fun applySnapshotLocked(snapshot: WorkoutSnapshot) {
+        snapshot.validate()
+        isRestoring.set(true)
+        _sessionReady.value = false
+        try {
+            val preferences = JSONObject(captureAccountPreferences(sharedPrefs))
+                .withRestoredBodyweight(snapshot)
+                .put("goals_data", goalsJson(snapshot.goals))
+            val favorites = snapshot.favoriteRecordIds
+                ?: _favorites.filterValues { it }.keys.filterTo(HashSet()) { id -> snapshot.records.any { it.id == id } }
+            preferences.keys().asSequence().filter { it.startsWith("fav_") }.toList().forEach(preferences::remove)
+            favorites.forEach { preferences.put("fav_$it", true) }
+            accountDataReady = false
+            dao.putAccountState(AccountState("current_preferences", captureAccountPreferences(sharedPrefs)))
+            dao.restoreWorkoutData(snapshot.exercises, snapshot.records, preferences.toString())
+            applyAccountPreferences(sharedPrefs, preferences.toString())
+            dao.removeAccountState("pending_preferences")
+            activateAccount(accountOwner)
+        } finally {
+            isRestoring.set(false)
+            _sessionReady.value = accountDataReady
+        }
+    }
+
     fun restoreFromCloud() {
         if (!isRealAccount) return
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val uid = auth.currentUid ?: return
         viewModelScope.launch {
             syncMutex.withLock {
                 if (accountOwner != uid || !isRealAccount) return@withLock
@@ -707,7 +791,7 @@ class GymViewModel(
             applyAccountPreferences(sharedPrefs, preferences.toString())
             dao.removeAccountState("pending_preferences")
             activateAccount(accountOwner)
-            rememberCloudSync(remote.revision, getLocalSnapshot().fingerprint())
+            getLocalSnapshot().let { rememberCloudSync(remote.revision, it.fingerprint(), it) }
         } finally {
             isRestoring.set(false)
             _sessionReady.value = accountDataReady

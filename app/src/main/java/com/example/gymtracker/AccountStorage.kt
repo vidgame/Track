@@ -10,6 +10,9 @@ data class AccountState(@PrimaryKey val key: String, val value: String)
 
 internal const val GUEST_ACCOUNT = "guest"
 
+/** Dernier état synchronisé d'un compte (base de la fusion à trois voies, #15). */
+internal const val SYNC_BASE_PREFIX = "sync_base:"
+
 /**
  * Compte que « Supprimer mon compte » peut viser : uniquement le compte Firebase connecté, s'il
  * est réel et que c'est bien lui qui est chargé dans l'app. Sinon null : rien n'est supprimé.

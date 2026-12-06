@@ -9,19 +9,49 @@
     "start": "npm run build:auth && electron .",
     "build:auth": "esbuild auth/auth.js --bundle --outfile=auth/auth.bundle.js --minify",
     "test": "node --test tests/*.test.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "check": "node --check electron/main.cjs && node --check electron/cloud.cjs && node --check src/app.mjs && node --check src/analysis.mjs",
     "pack": "npm run build:auth && electron-builder --win --dir",
     "dist": "npm run build:auth && electron-builder --win portable"
   },
-  "devDependencies": { "firebase": "^13.4.0", "electron": "^45.5.0", "electron-builder": "^26.0.0", "esbuild": "^0.28.2" },
-  "overrides": { "@grpc/grpc-js": "^1.13.6" },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-security": "^4.2.1",
+    "firebase": "^13.4.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
+  },
   "build": {
     "appId": "com.track.desktop",
     "productName": "Track Analytics",
-    "directories": { "output": "release" },
-    "files": ["electron/**", "src/**", "assets/**", "auth/auth.html", "auth/auth.bundle.js", "package.json"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "src/**",
+      "assets/**",
+      "auth/auth.html",
+      "auth/auth.bundle.js",
+      "package.json"
+    ],
     "asar": true,
-    "win": { "target": "portable", "signExecutable": false, "icon": "assets/track.ico" },
-    "portable": { "artifactName": "Track-Analytics-${version}.exe" }
+    "win": {
+      "target": "portable",
+      "signExecutable": false,
+      "icon": "assets/track.ico"
+    },
+    "portable": {
+      "artifactName": "Track-Analytics-${version}.exe"
+    }
   }
 }
