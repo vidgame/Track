@@ -448,7 +448,7 @@ class GymViewModel internal constructor(
                         ?: throw java.net.SocketTimeoutException("Suppression trop longue")
                     dataMutex.withLock {
                         activateAccount(GUEST_ACCOUNT)
-                        dao.removeAccountArchives(listOf("workouts:$uid", "preferences:$uid"))
+                        dao.removeAccountArchives(listOf("workouts:$uid", "preferences:$uid", "$SYNC_BASE_PREFIX$uid"))
                         sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
                         _isLoggedIn.value = false
                         _syncState.value = "Désactivée"
@@ -583,7 +583,7 @@ class GymViewModel internal constructor(
                     val fingerprint = local.fingerprint()
                     val baseline = sharedPrefs.getString("sync_baseline", null)
                     when (decideSync(local, remote, baseline, previousFingerprint, overwriteRevision)) {
-                        SyncDecision.UP_TO_DATE -> rememberCloudSync(remote.revision, fingerprint)
+                        SyncDecision.UP_TO_DATE -> rememberCloudSync(remote.revision, fingerprint, local)
                         SyncDecision.DOWNLOAD -> restoreFromCloudInternal(remote, uid, fingerprint)
                         SyncDecision.UPLOAD -> {
                             if (goalsUnreadable) {
@@ -607,13 +607,17 @@ class GymViewModel internal constructor(
                                 }
                             }
                             val revision = published.revision
-                            if (accountOwner == uid && isRealAccount) rememberCloudSync(revision, fingerprint)
+                            if (accountOwner == uid && isRealAccount) rememberCloudSync(revision, fingerprint, local)
                             // Reclamation must never turn a confirmed upload into a timeout.
                             viewModelScope.launch {
                                 kotlinx.coroutines.withTimeoutOrNull(15_000L) { cloudBackups.reclaimRetiredBackups(uid) }
                             }
                         }
                         SyncDecision.CONFLICT -> {
+                            // Modifications des deux côtés : fusion ligne à ligne si possible (#15).
+                            _syncConflictMessage.value = null
+                            if (!remote.requiresLegacyReview && overwriteRevision == null &&
+                                mergeWithCloud(uid, local, remote, previousFingerprint)) return@sync
                             _syncState.value = if (remote.requiresLegacyReview) "Ancienne sauvegarde différente : choix requis" else "Données différentes : choix requis"
                             _syncConflictMessage.value = if (remote.requiresLegacyReview) {
                                 "Les sauvegardes de l'ancienne et de la nouvelle version sont différentes. " +
@@ -621,7 +625,7 @@ class GymViewModel internal constructor(
                                     "Choisis la version à conserver et utilise la version récente sur tes appareils. Les données remplacées restent sauvegardées."
                             } else if (remote.snapshot.currentBodyweightKg != null && remote.snapshot.currentBodyweightKg != local.currentBodyweightKg) {
                                 "Poids du corps différents : téléphone ${local.currentBodyweightKg ?: 0f} kg, cloud ${remote.snapshot.currentBodyweightKg} kg. Choisis la version à conserver pour tes données et ton profil."
-                            } else null
+                            } else _syncConflictMessage.value
                             _syncConflict.value = remote.revision
                         }
                     }
@@ -636,7 +640,14 @@ class GymViewModel internal constructor(
         }
     }
 
-    private fun rememberCloudSync(revision: String, fingerprint: String) {
+    /**
+     * [synced] est l'état commun au téléphone et au cloud : il sert de base à la prochaine
+     * fusion si les deux côtés changent entre-temps (#15).
+     */
+    private suspend fun rememberCloudSync(revision: String, fingerprint: String, synced: WorkoutSnapshot) {
+        try { dao.putAccountState(AccountState("$SYNC_BASE_PREFIX$accountOwner", synced.toJson())) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { dao.removeAccountState("$SYNC_BASE_PREFIX$accountOwner") } // sans base : pas de fusion, un choix sera demandé
         val date = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE).format(Date())
         sharedPrefs.edit {
             putString("sync_baseline", revision); putString("sync_fingerprint", fingerprint); putString("last_backup", date)
@@ -644,6 +655,82 @@ class GymViewModel internal constructor(
         _lastBackupDate.value = date
         _syncState.value = "À jour ✅"
         _syncConflict.value = null
+    }
+
+    /**
+     * Fusionne les modifications du téléphone et du cloud depuis la dernière synchronisation.
+     * Renvoie false si la fusion est impossible (pas de base fiable, même ligne modifiée des deux
+     * côtés…) : l'utilisateur choisit alors comme avant. Les données du téléphone sont d'abord
+     * copiées (before_restore), puis remplacées par le résultat, qui est ensuite publié.
+     */
+    private suspend fun mergeWithCloud(uid: String, local: WorkoutSnapshot, remote: CloudBackup, previousFingerprint: String?): Boolean {
+        if (goalsUnreadable || previousFingerprint == null) return false
+        val base = dao.accountValue("$SYNC_BASE_PREFIX$uid")
+            ?.let { raw -> runCatchingCancellable { WorkoutSnapshot.fromJson(raw) }.getOrNull() }
+            ?.takeIf { it.fingerprint() == previousFingerprint } ?: return false
+        val result = mergeSnapshots(base, local, remote.snapshot)
+        if (result !is SnapshotMergeResult.Merged) {
+            _syncConflictMessage.value = (result as SnapshotMergeResult.Conflict).reason +
+                " Choisis la version à conserver : l'autre reste sauvegardée."
+            return false
+        }
+        val previousRecords = local.records
+        val applied = dataMutex.withLock {
+            // Une série enregistrée pendant la fusion : on recommence plutôt que de l'écraser.
+            if (accountOwner != uid || !isRealAccount || getLocalSnapshot().fingerprint() != local.fingerprint()) return@withLock false
+            applySnapshotLocked(result.snapshot)
+            true
+        }
+        if (!applied) { triggerSync(); return true }
+        // Les médias suivent leurs séries renumérotées ou rattachées à un autre exercice.
+        mediaContext?.let { context ->
+            val mergedById = result.snapshot.records.associateBy { it.id }
+            previousRecords.forEach { before ->
+                val after = mergedById[result.renumberedRecords[before.id] ?: before.id] ?: return@forEach
+                if (after.id != before.id || after.exerciseId != before.exerciseId) {
+                    SetMediaStore.get(context).updateRecord(uid, before, after)
+                }
+            }
+        }
+        val merged = dataMutex.withLock { getLocalSnapshot() }
+        val published = try {
+            withTimeout(60_000L) { cloudBackups.publish(uid, merged, remote) }
+        } catch (e: CloudChangedException) {
+            // Un autre appareil a publié entre-temps : la prochaine synchronisation refusionne.
+            maybeAutoSync()
+            _syncState.value = "Fusion en attente : le cloud a encore changé"
+            return true
+        }
+        if (accountOwner == uid && isRealAccount) {
+            rememberCloudSync(published.revision, merged.fingerprint(), merged)
+            _syncState.value = "Modifications des deux appareils fusionnées ✅"
+        }
+        return true
+    }
+
+    /** Remplace les données du compte par [snapshot] (copie before_restore gardée). Appelant : dataMutex. */
+    private suspend fun applySnapshotLocked(snapshot: WorkoutSnapshot) {
+        snapshot.validate()
+        isRestoring.set(true)
+        _sessionReady.value = false
+        try {
+            val preferences = JSONObject(captureAccountPreferences(sharedPrefs))
+                .withRestoredBodyweight(snapshot)
+                .put("goals_data", goalsJson(snapshot.goals))
+            val favorites = snapshot.favoriteRecordIds
+                ?: _favorites.filterValues { it }.keys.filterTo(HashSet()) { id -> snapshot.records.any { it.id == id } }
+            preferences.keys().asSequence().filter { it.startsWith("fav_") }.toList().forEach(preferences::remove)
+            favorites.forEach { preferences.put("fav_$it", true) }
+            accountDataReady = false
+            dao.putAccountState(AccountState("current_preferences", captureAccountPreferences(sharedPrefs)))
+            dao.restoreWorkoutData(snapshot.exercises, snapshot.records, preferences.toString())
+            applyAccountPreferences(sharedPrefs, preferences.toString())
+            dao.removeAccountState("pending_preferences")
+            activateAccount(accountOwner)
+        } finally {
+            isRestoring.set(false)
+            _sessionReady.value = accountDataReady
+        }
     }
 
     fun restoreFromCloud() {
@@ -699,7 +786,7 @@ class GymViewModel internal constructor(
             applyAccountPreferences(sharedPrefs, preferences.toString())
             dao.removeAccountState("pending_preferences")
             activateAccount(accountOwner)
-            rememberCloudSync(remote.revision, getLocalSnapshot().fingerprint())
+            getLocalSnapshot().let { rememberCloudSync(remote.revision, it.fingerprint(), it) }
         } finally {
             isRestoring.set(false)
             _sessionReady.value = accountDataReady
