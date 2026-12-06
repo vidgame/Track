@@ -188,7 +188,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 
-// --- LE RESTE DES ECRANS (Login, Dashboard, Performance...) ---
+// --- Écran de connexion ---
 @Composable
 internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }

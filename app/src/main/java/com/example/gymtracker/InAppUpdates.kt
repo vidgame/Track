@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.*
 
-// --- CHRONOMETRE GLOBAL ROBUSTE (Arrière-plan sécurisé) ---
+// --- Préférences des mises à jour (rappels, nouveautés) ---
 private const val APP_PREFS_NAME = APP_PREFS
 internal const val UPDATE_PREFS_KEY_LAST_VERSION = "update_reminder_last_version"
 internal const val UPDATE_PREFS_KEY_LAST_SHOWN_AT = "update_reminder_last_shown_at"

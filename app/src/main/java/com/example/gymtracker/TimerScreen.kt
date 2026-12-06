@@ -188,7 +188,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 
-// --- CHRONOMETRE GLOBAL ROBUSTE (Arrière-plan sécurisé) ---
+// --- Actions des notifications du minuteur ---
 class TimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         TimerManager.restore(context, resume = false)
@@ -205,7 +205,7 @@ class TimerActionReceiver : BroadcastReceiver() {
     }
 }
 
-// ECRAN CHRONOMETRE MODERNE
+// --- Écran du minuteur ---
 /** Without the exact-alarm permission (default on Android 14+), the end of rest can ring late. */
 @Composable
 private fun ExactAlarmNotice() {
