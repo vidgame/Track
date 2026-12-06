@@ -34,4 +34,6 @@ internal interface CloudStore {
     suspend fun publish(uid: String, data: WorkoutSnapshot, expected: CloudBackup): PublishedBackup
     suspend fun reclaimRetiredBackups(uid: String)
     suspend fun deleteAccountData(uid: String)
+    /** Documents lus depuis la création du store (mesure du coût d'une synchronisation, #3). */
+    fun documentReads(): Long = 0
 }

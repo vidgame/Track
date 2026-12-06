@@ -3,7 +3,11 @@ package com.example.gymtracker
 import kotlinx.coroutines.tasks.await
 
 import com.google.android.gms.tasks.Task
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
@@ -19,14 +23,51 @@ import kotlin.coroutines.resumeWithException
 internal fun canReclaimBackup(id: String, activeBackup: String?, retiredBackups: List<*>?): Boolean =
     id.isNotBlank() && id != activeBackup && retiredBackups?.contains(id) == true
 
+/**
+ * Identifiant d'une nouvelle préparation : l'heure de création en préfixe permet de savoir,
+ * sans lecture supplémentaire, qu'une préparation est abandonnée (application tuée pendant
+ * l'envoi, coupure réseau…). Moins de 64 caractères, comme l'exigent les règles.
+ */
+internal fun newPreparationId(now: Long = System.currentTimeMillis()): String = "$now-${UUID.randomUUID()}"
+
+/** Heure de création d'une préparation, ou null pour un identifiant d'ancienne version (UUID seul). */
+internal fun preparationStartedAt(id: String): Long? {
+    val prefix = id.substringBefore('-', missingDelimiterValue = "")
+    return if (prefix.length == 13) prefix.toLongOrNull() else null
+}
+
+/** Une publication dure au plus une minute : au-delà d'une heure, la préparation est abandonnée. */
+internal const val ABANDONED_PREPARATION_MS = 60 * 60 * 1000L
+
+/**
+ * Préparations à retirer : abandonnées depuis plus d'une heure et jamais activées.
+ * Les identifiants d'anciennes versions, sans date, ne sont jamais touchés : une
+ * publication en cours sur un autre appareil ne doit pas perdre ses lignes.
+ */
+internal fun abandonedPreparations(pending: List<*>?, activeBackup: String?, now: Long): List<String> =
+    pending.orEmpty().filterIsInstance<String>().filter { id ->
+        id != activeBackup && preparationStartedAt(id)?.let { now - it > ABANDONED_PREPARATION_MS } == true
+    }
+
 internal class CloudChangedException : IllegalStateException("La sauvegarde cloud a changé. Relance la synchronisation.")
 
 internal data class PublishedBackup(val revision: String, val root: CloudRootRevision)
 
 internal class CloudBackupStore(private val firestore: FirebaseFirestore) : CloudStore {
+    /** Documents lus hors transactions depuis la création du store, pour mesurer le coût d'une synchronisation (#3). */
+    private val documentReads = java.util.concurrent.atomic.AtomicLong()
+    override fun documentReads(): Long = documentReads.get()
+
+    private suspend fun DocumentReference.readServer(): DocumentSnapshot =
+        get(Source.SERVER).await().also { documentReads.incrementAndGet() }
+
+    // Firestore facture au moins une lecture par requête, même vide.
+    private suspend fun Query.readServer(): QuerySnapshot =
+        get(Source.SERVER).await().also { documentReads.addAndGet(maxOf(1, it.size()).toLong()) }
+
     /** Une seule lecture : suffit pour savoir si le cloud a changé depuis la dernière synchronisation. */
     override suspend fun readRoot(uid: String): CloudRootRevision {
-        val root = firestore.collection("users").document(uid).get(Source.SERVER).await()
+        val root = firestore.collection("users").document(uid).readServer()
         return CloudRootRevision(root.getString("active_backup"), root.getLong("last_sync"))
     }
 
@@ -34,9 +75,9 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
 
     override suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
         val user = firestore.collection("users").document(uid)
-        val root = user.get(Source.SERVER).await()
+        val root = user.readServer()
         val active = root.getString("active_backup")
-        suspend fun rows(parent: com.google.firebase.firestore.DocumentReference, collection: String) = parent.collection(collection).get(Source.SERVER).await()
+        suspend fun rows(parent: com.google.firebase.firestore.DocumentReference, collection: String) = parent.collection(collection).readServer()
             .documents.map { doc -> doc.data.orEmpty().toMutableMap().apply {
                 if (!containsKey("id")) put("id", if (collection == "goals") doc.id else doc.id.toInt())
             } }
@@ -47,7 +88,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
         val versioned = if (active != null) {
             val parent = user.collection("backups").document(active)
             val workouts = readSnapshot(parent)
-            val metadata = parent.get(Source.SERVER).await()
+            val metadata = parent.readServer()
             val snapshot = workouts.withCloudProfile(metadata.data.orEmpty())
             check(snapshot.currentBodyweightKg == null || metadata.getString("fingerprint_v3") != null) { "Sauvegarde cloud du profil incomplète." }
             check(snapshot.favoriteRecordIds.isNullOrEmpty() || metadata.getString("fingerprint_v4") != null) { "Sauvegarde cloud des favoris incomplète." }
@@ -57,7 +98,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
         } else null
         // Check stability for versioned reads as well: old clients still update
         // last_sync when writing the historical collections.
-        val latest = user.get(Source.SERVER).await()
+        val latest = user.readServer()
         if (latest.getString("active_backup") != active || latest.getLong("last_sync") != root.getLong("last_sync")) {
             throw CloudChangedException()
         }
@@ -87,7 +128,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
             }.await()
             return revision
         }
-        val backupId = UUID.randomUUID().toString()
+        val backupId = newPreparationId()
         val backup = user.collection("backups").document(backupId)
         val writes = buildList {
             data.exercises.forEach { add(backup.collection("exercises").document(it.id.toString()) to it.cloudFields()) }
@@ -179,14 +220,14 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
         val user = firestore.collection("users").document(uid)
         suspend fun empty(collection: com.google.firebase.firestore.CollectionReference) {
             while (true) {
-                val rows = collection.limit(400).get(Source.SERVER).await().documents
+                val rows = collection.limit(400).readServer().documents
                 if (rows.isEmpty()) return
                 val batch = firestore.batch()
                 rows.forEach { batch.delete(it.reference) }
                 batch.commit().await()
             }
         }
-        val backups = user.collection("backups").get(Source.SERVER).await().documents
+        val backups = user.collection("backups").readServer().documents
         for (backup in backups) {
             for (collection in listOf("exercises", "records", "goals")) empty(backup.reference.collection(collection))
             backup.reference.delete().await()
@@ -200,14 +241,28 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
     override suspend fun reclaimRetiredBackups(uid: String) {
         val user = firestore.collection("users").document(uid)
         try {
-            val root = user.get(Source.SERVER).await()
+            var root = user.readServer()
+            if (abandonedPreparations(root.get("pending_backups") as? List<*>, root.getString("active_backup"), System.currentTimeMillis()).isNotEmpty()) {
+                // Une préparation abandonnée n'est jamais référencée : on la déplace vers les
+                // sauvegardes retirées pour qu'elle soit effacée comme les autres.
+                firestore.runTransaction { transaction ->
+                    val current = transaction.get(user)
+                    val abandoned = abandonedPreparations(current.get("pending_backups") as? List<*>, current.getString("active_backup"), System.currentTimeMillis())
+                    if (abandoned.isNotEmpty()) transaction.update(user, mapOf(
+                        "pending_backups" to FieldValue.arrayRemove(*abandoned.toTypedArray()),
+                        "retired_backups" to FieldValue.arrayUnion(*abandoned.toTypedArray())
+                    ))
+                }.await()
+                root = user.readServer()
+            }
             val retired = (root.get("retired_backups") as? List<*>)?.filterIsInstance<String>().orEmpty()
-            retired.take(3).forEach { id ->
+            // Le passage est borné par le délai de l'appelant ; ce qui reste attend le suivant.
+            retired.take(10).forEach { id ->
                 if (!canReclaimBackup(id, root.getString("active_backup"), root.get("retired_backups") as? List<*>)) return@forEach
                 val backup = user.collection("backups").document(id)
                 for (collection in listOf("exercises", "records", "goals")) {
                     while (true) {
-                        val rows = backup.collection(collection).limit(400).get(Source.SERVER).await().documents
+                        val rows = backup.collection(collection).limit(400).readServer().documents
                         if (rows.isEmpty()) break
                         firestore.runTransaction { transaction ->
                             val current = transaction.get(user)

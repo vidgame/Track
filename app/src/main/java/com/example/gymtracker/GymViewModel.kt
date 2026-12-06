@@ -567,6 +567,7 @@ class GymViewModel internal constructor(
             syncMutex.withLock sync@ {
                 if (accountOwner != uid || !isRealAccount) return@sync
                 _syncState.value = "Synchronisation..."
+                val readsBefore = cloudBackups.documentReads()
                 try {
                     val remote = withTimeout(15_000L) { readCloud(uid) }
                     val previousFingerprint = sharedPrefs.getString("sync_fingerprint", null)
@@ -635,6 +636,10 @@ class GymViewModel internal constructor(
                     throw e
                 } catch (e: Exception) {
                     if (accountOwner == uid) _syncState.value = "Erreur Sync : ${e.localizedMessage}"
+                } finally {
+                    if (BuildConfig.DEBUG) {
+                        android.util.Log.d("TrackSync", "Synchronisation : ${cloudBackups.documentReads() - readsBefore} document(s) Firestore lus")
+                    }
                 }
             }
         }
