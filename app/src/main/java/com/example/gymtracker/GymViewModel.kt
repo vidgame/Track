@@ -18,7 +18,6 @@ import androidx.room.Room
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,12 +93,15 @@ private fun estimateSmoothedExerciseProgressPercent(
 }
 
 // --- VIEWMODEL ---
-class GymViewModel(
+class GymViewModel internal constructor(
     private val dao: WorkoutDao,
     private val sharedPrefs: SharedPreferences,
     private val installedVersion: String,
     private val checkUpdatesOnStart: Boolean = true,
-    private val mediaContext: Context? = null
+    private val mediaContext: Context? = null,
+    // Injectés pour les tests JVM ; en production, Firebase Auth et Firestore.
+    private val auth: AuthSession = FirebaseAuthSession,
+    cloudStore: CloudStore? = null
 ) : ViewModel() {
     // One Room query per table, shared by every screen and derived state: a write no
     // longer re-runs a full "SELECT * FROM records" for each collector.
@@ -133,7 +135,7 @@ class GymViewModel(
     val isLoggedIn: State<Boolean> = _isLoggedIn
     val userEmail: String? get() = sharedPrefs.getString("user_email", null)
     val isRealAccount: Boolean get() = accountDataReady && _isLoggedIn.value && !userEmail.isNullOrBlank() && userEmail != "no_email" &&
-        FirebaseAuth.getInstance().currentUser?.uid == accountOwner && accountOwner != GUEST_ACCOUNT
+        auth.currentUid == accountOwner && accountOwner != GUEST_ACCOUNT
 
     private val _isAutoSync = mutableStateOf(sharedPrefs.getBoolean("auto_sync", true))
     val isAutoSync: State<Boolean> = _isAutoSync
@@ -176,23 +178,23 @@ class GymViewModel(
             try {
                 dataMutex.withLock {
                     val legacyOwner = sharedPrefs.getString("user_uid", null)?.takeIf { it.isNotBlank() }
-                        ?: FirebaseAuth.getInstance().currentUser?.uid ?: GUEST_ACCOUNT
+                        ?: auth.currentUid ?: GUEST_ACCOUNT
                     if (dao.accountValue("owner") == null) dao.putAccountState(AccountState("owner", legacyOwner))
                     dao.accountValue("pending_preferences")?.let {
                         applyAccountPreferences(sharedPrefs, it)
                         dao.removeAccountState("pending_preferences")
                     }
-                    val authUid = FirebaseAuth.getInstance().currentUser?.uid
+                    val authUid = auth.currentUid
                     if (userEmail != "no_email" && authUid == null) _isLoggedIn.value = false
                     val target = if (_isLoggedIn.value && userEmail != "no_email") authUid ?: GUEST_ACCOUNT else GUEST_ACCOUNT
                     activateAccount(target)
                     if (target != GUEST_ACCOUNT) {
                         sharedPrefs.edit {
                             putString("user_uid", target)
-                            putString("user_email", FirebaseAuth.getInstance().currentUser?.email ?: userEmail)
+                            putString("user_email", auth.currentEmail ?: userEmail)
                         }
                     } else {
-                        FirebaseAuth.getInstance().signOut()
+                        auth.signOut()
                     }
                 }
                 _sessionReady.value = accountDataReady
@@ -363,7 +365,7 @@ class GymViewModel(
             viewModelScope.launch {
                 try {
                     dataMutex.withLock {
-                        FirebaseAuth.getInstance().signOut()
+                        auth.signOut()
                         activateAccount(GUEST_ACCOUNT)
                         sharedPrefs.edit { putBoolean("is_logged_in", true); putString("user_email", "no_email"); remove("user_uid") }
                         _isLoggedIn.value = true
@@ -375,30 +377,26 @@ class GymViewModel(
             return
         }
         _syncState.value = "Identification..."
-        FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(googleIdToken, null))
-            .addOnSuccessListener { result ->
-                viewModelScope.launch {
-                    try {
-                        val user = result.user ?: error("Compte Firebase absent")
-                        dataMutex.withLock {
-                            activateAccount(user.uid)
-                            sharedPrefs.edit {
-                                putBoolean("is_logged_in", true)
-                                putString("user_uid", user.uid)
-                                putString("user_email", user.email ?: email)
-                            }
-                            _isLoggedIn.value = true
-                        }
-                        if (_isAutoSync.value) syncOnLogin()
-                    } catch (e: Exception) {
-                        _isLoggedIn.value = false
-                        _syncState.value = "Erreur : ${e.localizedMessage}"
-                    } finally { _sessionReady.value = accountDataReady }
+        viewModelScope.launch {
+            try {
+                val (uid, accountEmail) = auth.signInWithGoogle(googleIdToken)
+                dataMutex.withLock {
+                    activateAccount(uid)
+                    sharedPrefs.edit {
+                        putBoolean("is_logged_in", true)
+                        putString("user_uid", uid)
+                        putString("user_email", accountEmail ?: email)
+                    }
+                    _isLoggedIn.value = true
                 }
-            }.addOnFailureListener { e ->
-                _sessionReady.value = accountDataReady
+                if (_isAutoSync.value) syncOnLogin()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _isLoggedIn.value = false
                 _syncState.value = "Erreur : ${e.localizedMessage}"
-            }
+            } finally { _sessionReady.value = accountDataReady }
+        }
     }
 
     fun logout() {
@@ -407,7 +405,7 @@ class GymViewModel(
             try {
                 dataMutex.withLock {
                     activateAccount(GUEST_ACCOUNT)
-                    FirebaseAuth.getInstance().signOut()
+                    auth.signOut()
                     sharedPrefs.edit { remove("is_logged_in"); remove("user_uid"); remove("user_email") }
                     _isLoggedIn.value = false
                     _syncState.value = "Désactivée"
@@ -476,8 +474,7 @@ class GymViewModel(
         }
     }
 
-    private val firestore: FirebaseFirestore by lazy { Firebase.firestore }
-    private val cloudBackups by lazy { CloudBackupStore(firestore) }
+    private val cloudBackups: CloudStore by lazy { cloudStore ?: CloudBackupStore(Firebase.firestore) }
     private val cloudCache by lazy { mediaContext?.let { CloudReadCache(java.io.File(it.noBackupFilesDir, "cloud-cache")) } }
 
     /**
@@ -565,7 +562,7 @@ class GymViewModel(
 
     fun triggerSync(overwriteRevision: String? = null): Job? {
         if (!isRealAccount) return null
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return null
+        val uid = auth.currentUid ?: return null
         return viewModelScope.launch {
             syncMutex.withLock sync@ {
                 if (accountOwner != uid || !isRealAccount) return@sync
@@ -651,7 +648,7 @@ class GymViewModel(
 
     fun restoreFromCloud() {
         if (!isRealAccount) return
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val uid = auth.currentUid ?: return
         viewModelScope.launch {
             syncMutex.withLock {
                 if (accountOwner != uid || !isRealAccount) return@withLock

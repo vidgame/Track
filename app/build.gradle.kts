@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.kover)
 }
 
 // Adresse du site public (accueil, confidentialité, conditions). Non versionnée :
@@ -124,6 +125,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    testOptions {
+        // android.util.Log et autres appels du SDK renvoient une valeur par défaut dans les tests JVM.
+        unitTests.isReturnDefaultValues = true
+    }
     sourceSets {
         // Schémas Room exportés, utilisés par MigrationTestHelper dans les tests instrumentés.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
@@ -187,6 +192,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     // Vrai org.json pour les tests JVM (le android.jar ne fournit que des bouchons).
     testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.junit)
@@ -196,4 +202,17 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+// Couverture des tests JVM : ./gradlew koverHtmlReportDebug (rapport dans app/build/reports/kover).
+kover {
+    reports {
+        filters {
+            excludes {
+                // Écrans Compose et code généré : couverts par les tests instrumentés, pas par la JVM.
+                annotatedBy("androidx.compose.runtime.Composable")
+                classes("*.BuildConfig", "*_Impl", "*_Impl\$*", "*ComposableSingletons*")
+            }
+        }
+    }
 }
