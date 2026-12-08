@@ -295,24 +295,24 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
             if (!isSearchMode) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Meilleures séries", color = TextWhite, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Meilleures séries"), color = TextWhite, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Text(pluralStringResource(R.plurals.records_by_muscle_group, visibleRecords.size, visibleRecords.size),
                             color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                     }
                     IconButton(onClick = { showMethods = true }, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Rounded.Info, "Comment Track calcule les records", tint = TextGray, modifier = Modifier.size(21.dp))
+                        Icon(Icons.Rounded.Info, tr("Comment Track calcule les records"), tint = TextGray, modifier = Modifier.size(21.dp))
                     }
                     Spacer(Modifier.width(8.dp))
                     IconButton(onClick = { showSearch = true }, modifier = Modifier.size(44.dp)
                         .background(CardBg, RoundedCornerShape(14.dp)).onGloballyPositioned { searchGeometry.button = it }) {
-                        Icon(Icons.Rounded.Search, "Rechercher", tint = TextGray, modifier = Modifier.size(21.dp))
+                        Icon(Icons.Rounded.Search, tr("Rechercher"), tint = TextGray, modifier = Modifier.size(21.dp))
                     }
                 }
                 Spacer(Modifier.height(18.dp))
                 LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { RecordsCategoryChip("Tout", selectedFilter == null, NeonPurple) { selectedFilter = null } }
+                    item { RecordsCategoryChip(tr("Tout"), selectedFilter == null, NeonPurple) { selectedFilter = null } }
                     items(CATEGORIES, key = { it.name }) { category ->
-                        RecordsCategoryChip(category.name, selectedFilter == category.name, category.color) {
+                        RecordsCategoryChip(category.label, selectedFilter == category.name, category.color) {
                             selectedFilter = if (selectedFilter == category.name) null else category.name
                         }
                     }
@@ -335,7 +335,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
                             .clip(RoundedCornerShape(14.dp))
                             .background(CardBg)
                             .onGloballyPositioned { searchGeometry.button = it }
-                    ) { Icon(Icons.Default.Search, contentDescription = "Rechercher", tint = NeonPurple, modifier = Modifier.size(20.dp)) }
+                    ) { Icon(Icons.Default.Search, contentDescription = tr("Rechercher"), tint = NeonPurple, modifier = Modifier.size(20.dp)) }
 
                     OutlinedTextField(
                         value = searchQuery,
@@ -358,14 +358,14 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
                             focusManager.clearFocus()
                             recordSearchFocused = false
                         }),
-                        placeholder = { Text("Rechercher un record", fontSize = 14.sp, color = TextGray) },
+                        placeholder = { Text(tr("Rechercher un record"), fontSize = 14.sp, color = TextGray) },
                         leadingIcon = { Icon(Icons.Default.FilterAlt, null, tint = if (searchQuery.isNotEmpty()) NeonBlue else TextGray, modifier = Modifier.size(20.dp)) },
                         trailingIcon = {
                             IconButton(onClick = {
                                 if (searchQuery.isNotEmpty()) searchQuery = ""
                                 else showSearch = false
                             }) {
-                                Icon(Icons.Default.Close, if (searchQuery.isNotEmpty()) "Effacer la recherche" else "Fermer la recherche", tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, if (searchQuery.isNotEmpty()) tr("Effacer la recherche") else tr("Fermer la recherche"), tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
@@ -384,7 +384,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
             if (showSearch) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    if (searchQuery.isBlank()) "Tous les records" else "${visibleRecords.size} résultat(s)",
+                    if (searchQuery.isBlank()) tr("Tous les records") else tr("%s résultat(s)", visibleRecords.size),
                     color = TextGray,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 24.dp)
@@ -399,7 +399,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).background(categoryInfo?.color ?: TextGray, CircleShape))
-                    Text(categoryName, color = TextWhite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    Text(categoryLabel(categoryName), color = TextWhite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).padding(start = 9.dp))
                     Text("${recordsInCategory.size}", color = TextDarkGray, fontSize = 12.sp)
                 }
@@ -413,7 +413,7 @@ fun RecordsTab(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
             }
         }
         if (visibleRecords.isEmpty()) { item(key = "no-records", contentType = "empty") {
-            RecordsEmptyState("Aucun record enregistré.", "Tes meilleures séries apparaîtront ici. Tu peux aussi essayer un autre filtre.")
+            RecordsEmptyState(tr("Aucun record enregistré."), tr("Tes meilleures séries apparaîtront ici. Tu peux aussi essayer un autre filtre."))
         } }
     }
     selectedPR?.let { (exo, pr, _) ->

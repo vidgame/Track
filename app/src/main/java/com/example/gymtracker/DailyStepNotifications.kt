@@ -58,17 +58,18 @@ internal fun loadStepNotificationSettings(prefs: SharedPreferences) = StepNotifi
     threshold = prefs.getInt(STEP_NOTIFICATION_THRESHOLD, 8_000)
 )
 
+/** Modèles en français ; traduits au moment de l'envoi (postDailyStepNotification). */
 internal val dailyStepNotificationMessages = listOf(
-    "👟 {nombre_de_pas} pas aujourd’hui ! Bravo, continue sur ta lancée !",
-    "🚶 Déjà {nombre_de_pas} pas au compteur ! Belle journée, on garde le rythme !",
-    "💪 {nombre_de_pas} pas aujourd’hui, c’est du beau travail ! Continue comme ça !",
-    "🌟 Tu en es à {nombre_de_pas} pas ! Chaque pas te rapproche de tes objectifs !",
-    "👏 {nombre_de_pas} pas parcourus aujourd’hui, bien joué ! Ne lâche rien !",
-    "🏃 Ça avance bien : {nombre_de_pas} pas aujourd’hui ! Tu peux être content de toi !",
-    "🔥 {nombre_de_pas} pas et ça continue ! Tu es sur une bonne dynamique !",
-    "😊 Belle performance : {nombre_de_pas} pas aujourd’hui ! Merci d’avoir bougé !",
-    "🎯 {nombre_de_pas} pas à ton actif ! Un pas de plus et c’est encore mieux !",
-    "✨ Tes {nombre_de_pas} pas du jour font la différence ! Continue, tu gères !"
+    trKey("👟 {nombre_de_pas} pas aujourd’hui ! Bravo, continue sur ta lancée !"),
+    trKey("🚶 Déjà {nombre_de_pas} pas au compteur ! Belle journée, on garde le rythme !"),
+    trKey("💪 {nombre_de_pas} pas aujourd’hui, c’est du beau travail ! Continue comme ça !"),
+    trKey("🌟 Tu en es à {nombre_de_pas} pas ! Chaque pas te rapproche de tes objectifs !"),
+    trKey("👏 {nombre_de_pas} pas parcourus aujourd’hui, bien joué ! Ne lâche rien !"),
+    trKey("🏃 Ça avance bien : {nombre_de_pas} pas aujourd’hui ! Tu peux être content de toi !"),
+    trKey("🔥 {nombre_de_pas} pas et ça continue ! Tu es sur une bonne dynamique !"),
+    trKey("😊 Belle performance : {nombre_de_pas} pas aujourd’hui ! Merci d’avoir bougé !"),
+    trKey("🎯 {nombre_de_pas} pas à ton actif ! Un pas de plus et c’est encore mieux !"),
+    trKey("✨ Tes {nombre_de_pas} pas du jour font la différence ! Continue, tu gères !")
 )
 
 private fun selectDailyStepNotificationMessage(prefs: SharedPreferences): Pair<Int, String> {
@@ -88,11 +89,12 @@ internal fun postDailyStepNotification(
     ) return false
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (!manager.areNotificationsEnabled()) return false
+    AppLanguageState.ensureLoaded(context)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        manager.createNotificationChannel(NotificationChannel(STEP_NOTIFICATION_CHANNEL, "Pas quotidiens", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(STEP_NOTIFICATION_CHANNEL, tr("Pas quotidiens"), NotificationManager.IMPORTANCE_DEFAULT))
         if (manager.getNotificationChannel(STEP_NOTIFICATION_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
     }
-    val body = messageTemplate.replace(
+    val body = tr(messageTemplate).replace(
         "{nombre_de_pas}",
         NumberFormat.getInstance(uiLocale()).format(steps.coerceAtLeast(0))
     )
@@ -108,7 +110,7 @@ internal fun postDailyStepNotification(
     )
     val notification = NotificationCompat.Builder(context, STEP_NOTIFICATION_CHANNEL)
         .setSmallIcon(R.drawable.ic_notification_steps)
-        .setContentTitle("Tes pas du jour")
+        .setContentTitle(tr("Tes pas du jour"))
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
         .setContentIntent(contentPendingIntent)

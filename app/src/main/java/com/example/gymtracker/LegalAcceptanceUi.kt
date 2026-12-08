@@ -35,9 +35,9 @@ internal fun LocalDate.legalLongDate(): String = format(longDate)
 private fun LegalLinks(onError: (String) -> Unit) {
     val context = LocalContext.current
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Conditions d’utilisation", color = NeonBlue, fontSize = 12.sp, textDecoration = TextDecoration.Underline,
+        Text(tr("Conditions d’utilisation"), color = NeonBlue, fontSize = 12.sp, textDecoration = TextDecoration.Underline,
             modifier = Modifier.clickableLink { openTrackWebPage(context, TRACK_TERMS_URL, onError) })
-        Text("Confidentialité", color = NeonBlue, fontSize = 12.sp, textDecoration = TextDecoration.Underline,
+        Text(tr("Confidentialité"), color = NeonBlue, fontSize = 12.sp, textDecoration = TextDecoration.Underline,
             modifier = Modifier.clickableLink { openTrackWebPage(context, TRACK_PRIVACY_URL, onError) })
     }
 }
@@ -56,8 +56,8 @@ internal fun LegalNoticeBanner(
     var error by remember { mutableStateOf<String?>(null) }
     val effective = notice.published.effectiveAt
     val title = when {
-        effective == null || notice.inForce -> "Nouvelles conditions d’utilisation en vigueur"
-        else -> "Nouvelles conditions le ${effective.legalShortDate()}"
+        effective == null || notice.inForce -> tr("Nouvelles conditions d’utilisation en vigueur")
+        else -> tr("Nouvelles conditions le %s", effective.legalShortDate())
     }
     Surface(
         color = CardBgElevated, shape = RoundedCornerShape(16.dp),
@@ -68,23 +68,22 @@ internal fun LegalNoticeBanner(
                 Icon(Icons.Rounded.Gavel, null, tint = NeonBlue, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(title, color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Masquer", tint = TextGray, modifier = Modifier.size(18.dp)) }
+                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, tr("Masquer"), tint = TextGray, modifier = Modifier.size(18.dp)) }
             }
             Text(
                 when {
                     effective != null && !notice.inForce ->
-                        "Version ${notice.published.terms}. Tu peux les lire et les accepter dès maintenant ; " +
-                            "elles te seront demandées le ${effective.legalLongDate()}."
+                        tr("Version %s. Tu peux les lire et les accepter dès maintenant ; elles te seront demandées le %s.", notice.published.terms, effective.legalLongDate())
                     // En vigueur mais non confirmé en ligne (hors ligne) : l'accord est déjà attendu.
-                    effective != null -> "Version ${notice.published.terms}, en vigueur depuis le ${effective.legalLongDate()}. Lis-les et accepte-les."
-                    else -> "Version ${notice.published.terms}. Lis-les et accepte-les."
+                    effective != null -> tr("Version %s, en vigueur depuis le %s. Lis-les et accepte-les.", notice.published.terms, effective.legalLongDate())
+                    else -> tr("Version %s. Lis-les et accepte-les.", notice.published.terms)
                 },
                 color = TextGray, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(end = 10.dp)
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LegalLinks { error = it }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onAccept) { Text("J’accepte", color = NeonBlue, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onAccept) { Text(tr("J’accepte"), color = NeonBlue, fontWeight = FontWeight.Bold) }
             }
             error?.let { Text(it, color = NeonRed, fontSize = 11.sp) }
         }
@@ -100,11 +99,11 @@ internal fun LegalRefusedBanner(isRealAccount: Boolean, onReview: () -> Unit, mo
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (isRealAccount) "Conditions refusées : exporte tes données puis supprime ton compte (Profil)."
-                else "Conditions refusées : tes données restent sur ce téléphone.",
+                if (isRealAccount) tr("Conditions refusées : exporte tes données puis supprime ton compte (Profil).")
+                else tr("Conditions refusées : tes données restent sur ce téléphone."),
                 color = TextWhite, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onReview) { Text("Revoir", color = NeonOrange, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = onReview) { Text(tr("Revoir"), color = NeonOrange, fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -126,19 +125,19 @@ internal fun LegalAcceptanceScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Icon(Icons.Rounded.Gavel, null, tint = NeonBlue, modifier = Modifier.size(36.dp))
-            Text("Nos conditions ont changé", color = TextWhite, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+            Text(tr("Nos conditions ont changé"), color = TextWhite, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
             Text(
                 buildString {
-                    append("Conditions d’utilisation v${published.terms}, politique de confidentialité v${published.privacy}")
-                    published.effectiveAt?.let { append(", en vigueur depuis le ${it.legalLongDate()}") }
-                    append(". Pour continuer à utiliser Track, lis-les et accepte-les.")
+                    append(tr("Conditions d’utilisation v%s, politique de confidentialité v%s", published.terms, published.privacy))
+                    published.effectiveAt?.let { append(tr(", en vigueur depuis le %s", it.legalLongDate())) }
+                    append(tr(". Pour continuer à utiliser Track, lis-les et accepte-les."))
                 },
                 color = TextGray, fontSize = 14.sp, lineHeight = 20.sp
             )
             if (published.summary.isNotEmpty()) {
                 Surface(color = CardBg, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ce qui change", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(tr("Ce qui change"), color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         published.summary.forEach { item ->
                             Row {
                                 Text("•", color = NeonBlue, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
@@ -158,38 +157,34 @@ internal fun LegalAcceptanceScreen(
                 shape = RoundedCornerShape(18.dp)
             ) {
                 if (accepting) CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(22.dp))
-                else Text("J’accepte", color = Color.Black, fontWeight = FontWeight.Bold)
+                else Text(tr("J’accepte"), color = Color.Black, fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = { confirmRefusal = true }, enabled = !accepting,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
-            ) { Text("Refuser", color = TextGray) }
+            ) { Text(tr("Refuser"), color = TextGray) }
         }
     }
     if (confirmRefusal) {
         AlertDialog(
             onDismissRequest = { confirmRefusal = false },
-            title = { Text("Refuser les nouvelles conditions") },
+            title = { Text(tr("Refuser les nouvelles conditions")) },
             text = {
                 Text(
                     if (isRealAccount) {
-                        "Sans ton accord, tu ne peux plus utiliser Track avec ce compte. Tu gardes l’accès à tes données " +
-                            "le temps de les exporter (Profil → Paramètres → Exporter mes données), puis de supprimer ton " +
-                            "compte (Profil → Supprimer mon compte). Tu peux aussi revenir sur ta décision et accepter."
+                        tr("Sans ton accord, tu ne peux plus utiliser Track avec ce compte. Tu gardes l’accès à tes données le temps de les exporter (Profil → Paramètres → Exporter mes données), puis de supprimer ton compte (Profil → Supprimer mon compte). Tu peux aussi revenir sur ta décision et accepter.")
                     } else {
-                        "Sans ton accord, tu ne peux plus utiliser Track. Tes données restent sur ce téléphone : tu peux " +
-                            "encore les consulter, puis désinstaller l’application pour les effacer. Tu peux aussi revenir " +
-                            "sur ta décision et accepter."
+                        tr("Sans ton accord, tu ne peux plus utiliser Track. Tes données restent sur ce téléphone : tu peux encore les consulter, puis désinstaller l’application pour les effacer. Tu peux aussi revenir sur ta décision et accepter.")
                     },
                     lineHeight = 20.sp
                 )
             },
             confirmButton = {
-                TextButton(onClick = { confirmRefusal = false; onRefuse() }) { Text("Accéder à mes données") }
+                TextButton(onClick = { confirmRefusal = false; onRefuse() }) { Text(tr("Accéder à mes données")) }
             },
-            dismissButton = { TextButton(onClick = { confirmRefusal = false }) { Text("Revenir") } }
+            dismissButton = { TextButton(onClick = { confirmRefusal = false }) { Text(tr("Revenir")) } }
         )
     }
 }

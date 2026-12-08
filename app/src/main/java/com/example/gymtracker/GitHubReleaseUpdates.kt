@@ -125,8 +125,8 @@ internal fun GitHubRelease.toAppUpdateInfo(): AppUpdateInfo? {
         targetVersion = normalizeAppVersionLabel(tag),
         recommendedReminderDays = settings.reminderDays.coerceAtLeast(1),
         downloadUrl = apkUrl,
-        title = title.ifBlank { DEFAULT_UPDATE_TITLE },
-        message = settings.message.ifBlank { DEFAULT_UPDATE_MESSAGE },
+        title = title.ifBlank { tr("Mise à jour disponible") },
+        message = settings.message.ifBlank { tr("Une nouvelle version est disponible.") },
         whatsNew = notes
     )
 }
@@ -144,7 +144,7 @@ internal class GitHubReleasesClient(
     private val name: String
 
     init {
-        val parsed = requireNotNull(parseGitHubRepo(repo)) { "Dépôt GitHub invalide : utilise le format owner/repo." }
+        val parsed = requireNotNull(parseGitHubRepo(repo)) { tr("Dépôt GitHub invalide : utilise le format owner/repo.") }
         owner = parsed.first
         name = parsed.second
     }
@@ -166,13 +166,13 @@ internal class GitHubReleasesClient(
 
     fun createRelease(tag: String, title: String, body: String, draft: Boolean): GitHubRelease {
         val payload = JSONObject().put("tag_name", tag).put("name", title).put("body", body).put("draft", draft)
-        return parseGitHubRelease(JSONObject(request("POST", "$repoUrl/releases", payload) ?: error("Réponse GitHub vide.")))
+        return parseGitHubRelease(JSONObject(request("POST", "$repoUrl/releases", payload) ?: error(tr("Réponse GitHub vide."))))
     }
 
     fun updateRelease(id: Long, title: String, body: String, publish: Boolean): GitHubRelease {
         val payload = JSONObject().put("name", title).put("body", body)
         if (publish) payload.put("draft", false).put("prerelease", false).put("make_latest", "true")
-        return parseGitHubRelease(JSONObject(request("PATCH", "$repoUrl/releases/$id", payload) ?: error("Réponse GitHub vide.")))
+        return parseGitHubRelease(JSONObject(request("PATCH", "$repoUrl/releases/$id", payload) ?: error(tr("Réponse GitHub vide."))))
     }
 
     fun deleteRelease(release: GitHubRelease) {
@@ -260,8 +260,8 @@ internal class GitHubReleasesClient(
     private fun describeError(code: Int, body: String): String {
         val message = runCatchingCancellable { JSONObject(body).optString("message") }.getOrNull().orEmpty()
         return when {
-            code == 404 && token.isBlank() -> "GitHub (404) : dépôt introuvable ou privé."
-            message.isNotBlank() -> "GitHub ($code) : $message"
+            code == 404 && token.isBlank() -> tr("GitHub (404) : dépôt introuvable ou privé.")
+            message.isNotBlank() -> tr("GitHub (%s) : %s", code, message)
             else -> "GitHub ($code)"
         }
     }

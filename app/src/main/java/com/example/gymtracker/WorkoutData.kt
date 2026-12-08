@@ -30,12 +30,12 @@ fun formatWeightDisplay(exercise: Exercise, record: Record): String {
     val bw = if (record.bodyweightKg > 0f) record.bodyweightKg else 0f
     val leste = record.weight
     return when {
-        bw > 0f && leste > 0f -> "PDC ${bw}kg + ${leste}kg"
-        bw > 0f && leste < 0f -> "PDC ${bw}kg − ${-leste}kg"
-        bw > 0f -> "PDC ${bw}kg"
-        leste > 0f -> "PDC + ${leste}kg"
-        leste < 0f -> "PDC − ${-leste}kg"
-        else -> "PDC"
+        bw > 0f && leste > 0f -> tr("PDC %skg + %skg", bw, leste)
+        bw > 0f && leste < 0f -> tr("PDC %skg − %skg", bw, -leste)
+        bw > 0f -> tr("PDC %skg", bw)
+        leste > 0f -> tr("PDC + %skg", leste)
+        leste < 0f -> tr("PDC − %skg", -leste)
+        else -> tr("PDC")
     }
 }
 
@@ -105,7 +105,7 @@ interface WorkoutDao {
 
     @Transaction
     suspend fun switchAccount(target: String, preferences: String): String? {
-        val owner = accountValue("owner") ?: error("Compte local non initialisé")
+        val owner = accountValue("owner") ?: error(tr("Compte local non initialisé"))
         if (owner == target) return null
         val current = WorkoutSnapshot(exerciseSnapshot(), recordSnapshot()).toJson()
         putAccountState(AccountState("workouts:$owner", current))

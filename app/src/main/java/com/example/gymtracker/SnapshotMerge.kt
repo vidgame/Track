@@ -63,7 +63,7 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
             }
             if (r != null && r != l) { renumberedExercises += l; r.let { mergedExercises[id] = it }; continue }
         }
-        threeWay(b, l, r) { "L'exercice « ${(l ?: r ?: b)!!.name} » a été modifié sur les deux appareils." }
+        threeWay(b, l, r) { tr("L'exercice « %s » a été modifié sur les deux appareils.", (l ?: r ?: b)!!.name) }
             ?.let { mergedExercises[id] = it }
         if (l != null) exerciseIds.putIfAbsent(id, id)
     }
@@ -89,7 +89,7 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
             mergedRecords[id] = r
             continue
         }
-        threeWay(b, l, r) { "Une série du ${java.text.DateFormat.getDateInstance().format(java.util.Date((l ?: r ?: b)!!.date))} a été modifiée sur les deux appareils." }
+        threeWay(b, l, r) { tr("Une série du %s a été modifiée sur les deux appareils.", java.text.DateFormat.getDateInstance().format(java.util.Date((l ?: r ?: b)!!.date))) }
             ?.let { mergedRecords[id] = it }
     }
     recordsToRenumber.forEach { record ->
@@ -103,7 +103,7 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
     mergedRecords.values.map { it.exerciseId }.distinct().filter { it !in mergedExercises }.forEach { exerciseId ->
         val revived = localExercises[exerciseId]?.takeIf { exerciseIds[exerciseId] == exerciseId }
             ?: remoteExercises[exerciseId] ?: baseExercises[exerciseId]
-            ?: throw MergeConflict("Des séries font référence à un exercice introuvable.")
+            ?: throw MergeConflict(tr("Des séries font référence à un exercice introuvable."))
         mergedExercises[exerciseId] = revived
     }
 
@@ -114,7 +114,7 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
     val remoteGoals = remote.goals.associateBy { it.id }
     val mergedGoals = (baseGoals.keys + localGoals.keys + remoteGoals.keys).sorted().mapNotNull { id ->
         threeWay(baseGoals[id], localGoals[id], remoteGoals[id]) {
-            "L'objectif « ${(localGoals[id] ?: remoteGoals[id] ?: baseGoals[id])!!.name} » a été modifié sur les deux appareils."
+            tr("L'objectif « %s » a été modifié sur les deux appareils.", (localGoals[id] ?: remoteGoals[id] ?: baseGoals[id])!!.name)
         }
     }.map { goal ->
         // Un objectif lié à un exercice supprimé reste, sans lien.
@@ -123,7 +123,7 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
 
     // --- Profil et favoris -----------------------------------------------------------------
     val bodyweight = threeWay(base.currentBodyweightKg, local.currentBodyweightKg, remote.currentBodyweightKg) {
-        "Le poids du corps a été modifié sur les deux appareils (${local.currentBodyweightKg} kg et ${remote.currentBodyweightKg} kg)."
+        tr("Le poids du corps a été modifié sur les deux appareils (%s kg et %s kg).", local.currentBodyweightKg, remote.currentBodyweightKg)
     }
     val favorites = if (local.favoriteRecordIds == null && remote.favoriteRecordIds == null) null else {
         val b = base.favoriteRecordIds.orEmpty()
@@ -141,5 +141,5 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
     merged.validate()
     SnapshotMergeResult.Merged(merged, renumberedRecords)
 } catch (e: MergeConflict) {
-    SnapshotMergeResult.Conflict(e.message ?: "Les deux appareils ont modifié les mêmes données.")
+    SnapshotMergeResult.Conflict(e.message ?: tr("Les deux appareils ont modifié les mêmes données."))
 }

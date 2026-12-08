@@ -68,7 +68,7 @@ fun LiftShareDialog(exercise: Exercise, record: Record, isPersonalRecord: Boolea
         try {
             value = withContext(Dispatchers.Default) { renderLiftShareCard(context, data, showDate, showBadge) }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = "Impossible de créer l’aperçu. Fermez puis réessayez." }
+        catch (_: Exception) { error = tr("Impossible de créer l’aperçu. Fermez puis réessayez.") }
     }
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
         val path = pendingSavePath
@@ -81,11 +81,11 @@ fun LiftShareDialog(exercise: Exercise, record: Record, isPersonalRecord: Boolea
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "w")?.use { output ->
                         File(path).inputStream().use { it.copyTo(output) }
-                    } ?: error("Destination indisponible")
+                    } ?: error(tr("Destination indisponible"))
                 }
                 saved = true
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = "L’image n’a pas pu être enregistrée. Réessayez." }
+            catch (_: Exception) { error = tr("L’image n’a pas pu être enregistrée. Réessayez.") }
             finally { busy = false }
         }
     }
@@ -94,20 +94,20 @@ fun LiftShareDialog(exercise: Exercise, record: Record, isPersonalRecord: Boolea
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = TextWhite) }
-                    Text("Aperçu du partage", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    IconButton(onClick = onDismiss, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Retour"), tint = TextWhite) }
+                    Text(tr("Aperçu du partage"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
                 Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(24.dp))
                     .background(CardBg).border(1.dp, NeonBlue.copy(alpha = .35f), RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center) {
-                    bitmap?.let { Image(it.asImageBitmap(), "Carte : ${data.exerciseName}, ${data.load}, ${data.repetitions}", Modifier.fillMaxSize()) }
+                    bitmap?.let { Image(it.asImageBitmap(), tr("Carte : %s, %s, %s", data.exerciseName, data.load, data.repetitions), Modifier.fillMaxSize()) }
                         ?: CircularProgressIndicator(color = NeonBlue)
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.CalendarToday, null, tint = TextGray)
-                            Text("Afficher la date", color = TextWhite, modifier = Modifier.weight(1f).padding(12.dp))
+                            Text(tr("Afficher la date"), color = TextWhite, modifier = Modifier.weight(1f).padding(12.dp))
                             Switch(showDate, { showDate = it; saved = false }, enabled = !busy,
                                 colors = SwitchDefaults.colors(checkedTrackColor = NeonBlue))
                         }
@@ -115,16 +115,16 @@ fun LiftShareDialog(exercise: Exercise, record: Record, isPersonalRecord: Boolea
                             HorizontalDivider(color = CardBgElevated)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.EmojiEvents, null, tint = Gold)
-                                Text("Badge record perso", color = TextWhite, modifier = Modifier.weight(1f).padding(12.dp))
+                                Text(tr("Badge record perso"), color = TextWhite, modifier = Modifier.weight(1f).padding(12.dp))
                                 Switch(showBadge, { showBadge = it; saved = false }, enabled = !busy,
                                     colors = SwitchDefaults.colors(checkedTrackColor = NeonBlue))
                             }
                         }
                     }
                 }
-                if (exercise.isBodyweight) Text("Votre poids reste privé : seuls le lest (+) ou l’assistance (−) sont partagés.", color = TextGray, fontSize = 13.sp)
+                if (exercise.isBodyweight) Text(tr("Votre poids reste privé : seuls le lest (+) ou l’assistance (−) sont partagés."), color = TextGray, fontSize = 13.sp)
                 error?.let { Text(it, color = NeonRed) }
-                if (saved) Text("Image enregistrée", color = NeonGreen)
+                if (saved) Text(tr("Image enregistrée"), color = NeonGreen)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -141,10 +141,10 @@ fun LiftShareDialog(exercise: Exercise, record: Record, isPersonalRecord: Boolea
                                 pendingSavePath = file.absolutePath
                                 saveLauncher.launch("Track-lift-${record.date}.jpg")
                             } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = "Impossible d’enregistrer l’image."; busy = false }
+                            catch (_: Exception) { error = tr("Impossible d’enregistrer l’image."); busy = false }
                         }
                     }
-                ) { Icon(Icons.Default.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Enregistrer", color = TextWhite, fontSize = 12.sp) }
+                ) { Icon(Icons.Default.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Enregistrer"), color = TextWhite, fontSize = 12.sp) }
                 Button(
                     enabled = bitmap != null && !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = Color.Black),
@@ -163,13 +163,13 @@ fun LiftShareDialog(exercise: Exercise, record: Record, isPersonalRecord: Boolea
                                     clipData = ClipData.newRawUri("Performance Track", uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "Partager ma performance"))
+                                context.startActivity(Intent.createChooser(intent, tr("Partager ma performance")))
                             } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = "Impossible d’ouvrir le partage. Réessayez." }
+                            catch (_: Exception) { error = tr("Impossible d’ouvrir le partage. Réessayez.") }
                             finally { busy = false }
                         }
                     }
-                ) { Icon(Icons.Default.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Partager", fontSize = 12.sp) }
+                ) { Icon(Icons.Default.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Partager"), fontSize = 12.sp) }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = NeonBlue)
         }
@@ -209,7 +209,7 @@ internal fun renderLiftShareCard(context: Context, data: LiftShareData, showDate
         if (paint.measureText(value) > maxWidth) paint.textSize *= maxWidth / paint.measureText(value)
         canvas.drawText(value, x, y, paint)
     }
-    text(data.category.uppercase(uiLocale()), 94f, 87f, 25f, accent, true, 620f)
+    text(categoryLabel(data.category).uppercase(uiLocale()), 94f, 87f, 25f, accent, true, 620f)
     val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFAFAFA.toInt(); textSize = 46f; typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
@@ -254,7 +254,7 @@ internal fun renderLiftShareCard(context: Context, data: LiftShareData, showDate
         canvas.drawBitmap(logo, null, RectF(62f, 699f, 332f, 699f + logoHeight), paint)
         logo.recycle()
     }
-    text("CHAQUE RÉPÉTITION COMPTE", 493f, 751f, 22f, 0xFFA1A1AA.toInt(), true, 525f)
+    text(tr("CHAQUE RÉPÉTITION COMPTE"), 493f, 751f, 22f, 0xFFA1A1AA.toInt(), true, 525f)
     return bitmap
 }
 

@@ -281,7 +281,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                     signInScope.launch { googleSignIn.signOut() }
                     showProfileDialog = false
                     done(null)
-                }.onFailure { done(userMessage(it, "Suppression impossible. Réessaie plus tard.")) }
+                }.onFailure { done(userMessage(it, tr("Suppression impossible. Réessaie plus tard."))) }
             }
         }
     }
@@ -289,13 +289,13 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         val done = pendingDeletion ?: return@rememberLauncherForActivityResult
         pendingDeletion = null
         if (identityConfirmedByDeviceLock(result.resultCode)) deleteAfterIdentityCheck(done)
-        else done("Suppression annulée : identité non confirmée.")
+        else done(tr("Suppression annulée : identité non confirmée."))
     }
     fun confirmIdentityThenDelete(done: (String?) -> Unit) {
         val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
         @Suppress("DEPRECATION")
         val lockIntent = keyguard?.takeIf { it.isDeviceSecure }?.createConfirmDeviceCredentialIntent(
-            "Supprimer mon compte", "Confirme ton identité pour supprimer ton compte Track.")
+            tr("Supprimer mon compte"), tr("Confirme ton identité pour supprimer ton compte Track."))
         if (lockIntent == null) { deleteAfterIdentityCheck(done); return }
         pendingDeletion = done
         deviceLockLauncher.launch(lockIntent)
@@ -332,7 +332,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
     Scaffold(
         floatingActionButton = {
             if (!isExerciseSearchMode) {
-                FloatingActionButton(onClick = { showAddExoDialog = true }, containerColor = NeonBlue, contentColor = Color.Black, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, "Ajouter") }
+                FloatingActionButton(onClick = { showAddExoDialog = true }, containerColor = NeonBlue, contentColor = Color.Black, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, tr("Ajouter")) }
             }
         },
         containerColor = DarkBg
@@ -370,7 +370,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
             }
             if (!isExerciseSearchMode) {
                 item(key = "home-progress", contentType = "progress") {
-                    Text("Progression 30 jours", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
+                    Text(tr("Progression 30 jours"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         items(CATEGORIES, key = { it.name }, contentType = { "category-stat" }) { cat ->
                             PremiumStatCard(
@@ -387,7 +387,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                 Spacer(modifier = Modifier.height(if (isExerciseSearchMode) 16.dp else 24.dp))
                 Row(modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text("Mes exercices", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(tr("Mes exercices"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(pluralStringResource(R.plurals.exercise_count, filteredExercises.size, filteredExercises.size), color = TextGray, fontSize = 13.sp)
                     }
                     IconButton(
@@ -397,7 +397,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                             .clip(RoundedCornerShape(13.dp))
                             .background(CardBg)
                             .onGloballyPositioned { searchGeometry.button = it }
-                    ) { Icon(Icons.Default.Search, contentDescription = "Rechercher", tint = if (showExerciseSearch) NeonBlue else TextGray, modifier = Modifier.size(18.dp)) }
+                    ) { Icon(Icons.Default.Search, contentDescription = tr("Rechercher"), tint = if (showExerciseSearch) NeonBlue else TextGray, modifier = Modifier.size(18.dp)) }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 androidx.compose.animation.AnimatedVisibility(
@@ -417,14 +417,14 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                        placeholder = { Text("Rechercher un exercice", fontSize = 14.sp, color = TextGray) },
+                        placeholder = { Text(tr("Rechercher un exercice"), fontSize = 14.sp, color = TextGray) },
                         leadingIcon = { Icon(Icons.Default.FilterAlt, null, tint = if (exerciseSearch.isNotEmpty()) NeonBlue else TextGray, modifier = Modifier.size(20.dp)) },
                         trailingIcon = {
                             IconButton(onClick = {
                                 if (exerciseSearch.isNotEmpty()) exerciseSearch = ""
                                 else showExerciseSearch = false
                             }) {
-                                Icon(Icons.Default.Close, if (exerciseSearch.isNotEmpty()) "Effacer la recherche" else "Fermer la recherche", tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, if (exerciseSearch.isNotEmpty()) tr("Effacer la recherche") else tr("Fermer la recherche"), tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
@@ -441,13 +441,13 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                 if (!showExerciseSearch) {
                     Spacer(modifier = Modifier.height(12.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { FilterChip(selected = selectedFilter == null, onClick = { selectedFilter = null }, label = { Text("Tout") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NeonBlue, selectedLabelColor = Color.Black, containerColor = CardBgElevated, labelColor = TextWhite)) }
-                        items(CATEGORIES) { cat -> FilterChip(selected = selectedFilter == cat.name, onClick = { selectedFilter = if (selectedFilter == cat.name) null else cat.name }, label = { Text(cat.name) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color, selectedLabelColor = Color.White, containerColor = CardBgElevated, labelColor = TextGray)) }
+                        item { FilterChip(selected = selectedFilter == null, onClick = { selectedFilter = null }, label = { Text(tr("Tout")) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NeonBlue, selectedLabelColor = Color.Black, containerColor = CardBgElevated, labelColor = TextWhite)) }
+                        items(CATEGORIES) { cat -> FilterChip(selected = selectedFilter == cat.name, onClick = { selectedFilter = if (selectedFilter == cat.name) null else cat.name }, label = { Text(cat.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color, selectedLabelColor = Color.White, containerColor = CardBgElevated, labelColor = TextGray)) }
                     }
                 } else {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        if (exerciseSearch.isBlank()) "Tous les exercices" else "${filteredExercises.size} résultat(s)",
+                        if (exerciseSearch.isBlank()) tr("Tous les exercices") else tr("%s résultat(s)", filteredExercises.size),
                         color = TextGray,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 24.dp)
@@ -455,7 +455,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                 }
             }
             item(key = "home-list-spacing", contentType = "spacing") { Spacer(modifier = Modifier.height(if (isExerciseSearchMode) 8.dp else 16.dp)) }
-            if (filteredExercises.isEmpty()) { item(key = "home-empty", contentType = "empty") { Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text("Aucun exercice trouvé.", color = TextGray) } } }
+            if (filteredExercises.isEmpty()) { item(key = "home-empty", contentType = "empty") { Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text(tr("Aucun exercice trouvé."), color = TextGray) } } }
             else {
                 items(filteredExercises, key = { it.exercise.id }, contentType = { "exercise" }) { row ->
                     val exo = row.exercise
@@ -485,7 +485,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
                     showAddExoDialog = false
                     selectedExercise = exercise
                 }.onFailure {
-                    addExerciseError = "Impossible d'enregistrer l'exercice. Réessaie."
+                    addExerciseError = tr("Impossible d'enregistrer l'exercice. Réessaie.")
                 }
             }
         }
@@ -523,7 +523,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
             val workouts = vm.rewindWorkouts(owner)
             val activity = PedometerManager.history.toList()
             val recalculated = withContext(Dispatchers.Default) { buildMonthlyRewind(workouts.first, workouts.second, activity, month) }
-            check(vm.mediaAccountOwner == owner) { "Le compte a changé." }
+            check(vm.mediaAccountOwner == owner) { tr("Le compte a changé.") }
             recalculated
         }) { showRewindLibrary = false; showProfileDialog = true }
     }

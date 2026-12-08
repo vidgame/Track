@@ -25,7 +25,7 @@ internal class AdminTokenStore(
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
-        check(create) { "Clé de protection indisponible. Ressaisis le jeton GitHub." }
+        check(create) { tr("Clé de protection indisponible. Ressaisis le jeton GitHub.") }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
@@ -40,7 +40,7 @@ internal class AdminTokenStore(
         val encoded = JSONObject().put("v", 1)
             .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .put("data", Base64.encodeToString(cipher.doFinal(token.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)).toString()
-        check(decrypt(encoded) == token) { "Vérification du stockage sécurisé impossible." }
+        check(decrypt(encoded) == token) { tr("Vérification du stockage sécurisé impossible.") }
         return encoded
     }
 
@@ -56,7 +56,7 @@ internal class AdminTokenStore(
     fun load(): AdminTokenLoad {
         val encrypted = prefs.getString(ENCRYPTED_ADMIN_TOKEN, null)
         if (encrypted != null) return try { AdminTokenLoad(decrypt(encrypted)) }
-            catch (_: Exception) { AdminTokenLoad("", "Le jeton GitHub protégé est inaccessible. Ressaisis-le ; la copie existante est conservée.") }
+            catch (_: Exception) { AdminTokenLoad("", tr("Le jeton GitHub protégé est inaccessible. Ressaisis-le ; la copie existante est conservée.")) }
         val legacy = prefs.getString("github_token", "").orEmpty()
         if (legacy.isEmpty()) return AdminTokenLoad("")
         return try {
@@ -64,7 +64,7 @@ internal class AdminTokenStore(
             check(prefs.edit().putString(ENCRYPTED_ADMIN_TOKEN, value).remove("github_token").commit())
             AdminTokenLoad(legacy)
         } catch (_: Exception) {
-            AdminTokenLoad(legacy, "Protection du jeton GitHub indisponible. L'ancienne valeur est conservée ; réessaie l'enregistrement sécurisé.")
+            AdminTokenLoad(legacy, tr("Protection du jeton GitHub indisponible. L'ancienne valeur est conservée ; réessaie l'enregistrement sécurisé."))
         }
     }
 }

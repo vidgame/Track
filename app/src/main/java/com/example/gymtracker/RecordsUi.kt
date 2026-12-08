@@ -53,15 +53,15 @@ internal fun RecordsPageHeading(selected: Int, state: TopAppBarState, onSelect: 
     Layout(modifier = Modifier.fillMaxWidth().background(DarkBg).padding(horizontal = 24.dp).clipToBounds(), content = {
         Column(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - state.collapsedFraction }) {
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Records", color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+            Text(tr("Records"), color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.8).sp, modifier = Modifier.weight(1f))
             Icon(Icons.Rounded.EmojiEvents, null, tint = NeonPurple.copy(alpha = 0.75f), modifier = Modifier.size(25.dp))
         }
-        Text("Tes objectifs et tes meilleures séries", color = TextGray, fontSize = 12.sp)
+        Text(tr("Tes objectifs et tes meilleures séries"), color = TextGray, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            listOf("Objectifs", "Mes records").forEachIndexed { index, label ->
+            listOf(tr("Objectifs"), tr("Mes records")).forEachIndexed { index, label ->
                 Column(Modifier.selectable(selected = selected == index, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(label, color = if (selected == index) TextWhite else TextGray, fontSize = 14.sp,
@@ -99,19 +99,19 @@ internal fun RecordsLevelCard(score: ProgressionScore, progress: Float, onLevels
                     Icon(Icons.Rounded.TrendingUp, null, tint = NeonPurple, modifier = Modifier.size(23.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("TA PROGRESSION", color = TextGray, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Text(tr("TA PROGRESSION"), color = TextGray, fontSize = 10.sp, letterSpacing = 1.sp)
                     Text(score.level.title, color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = onLevels, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text("Détails", color = NeonPurple, fontSize = 12.sp)
-                    Icon(Icons.Rounded.ChevronRight, "Voir les détails de la progression", tint = NeonPurple, modifier = Modifier.size(18.dp))
+                    Text(tr("Détails"), color = NeonPurple, fontSize = 12.sp)
+                    Icon(Icons.Rounded.ChevronRight, tr("Voir les détails de la progression"), tint = NeonPurple, modifier = Modifier.size(18.dp))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.Bottom) {
                 Text("${score.points}", color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text(" points", color = TextGray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 5.dp))
+                Text(tr(" points"), color = TextGray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 5.dp))
                 Spacer(Modifier.weight(1f))
-                Text(score.nextLevel?.let { "Prochain : ${it.title}" } ?: "Dernier niveau atteint",
+                Text(score.nextLevel?.let { tr("Prochain : %s", it.title) } ?: tr("Dernier niveau atteint"),
                     color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 9.dp).height(6.dp).clip(CircleShape),
@@ -119,8 +119,8 @@ internal fun RecordsLevelCard(score: ProgressionScore, progress: Float, onLevels
             Text(score.progressScale, color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 9.dp))
             Text(score.progressLabel,
                 color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 9.dp))
-            Text(if (score.exercises.isEmpty()) "Enregistre un exercice sur deux jours pour mesurer tes progrès."
-                else "Basé sur tes meilleures performances · " + pluralStringResource(R.plurals.compared_exercise_count, score.exercises.size, score.exercises.size),
+            Text(if (score.exercises.isEmpty()) tr("Enregistre un exercice sur deux jours pour mesurer tes progrès.")
+                else tr("Basé sur tes meilleures performances · ") + pluralStringResource(R.plurals.compared_exercise_count, score.exercises.size, score.exercises.size),
                 color = TextGray, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp))
         }
     }
@@ -204,7 +204,7 @@ internal fun GoalCardContent(
                     modifier = Modifier.size(44.dp).background(statusBackground, CircleShape)) {
                     Crossfade(targetState = goal.isCompleted, animationSpec = tween(180), label = "goal-check") { completed ->
                         Icon(if (completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                            if (completed) "Marquer l’objectif comme non atteint" else "Marquer l’objectif comme atteint",
+                            if (completed) tr("Marquer l’objectif comme non atteint") else tr("Marquer l’objectif comme atteint"),
                             tint = if (completed) NeonGreen else TextGray, modifier = Modifier.size(24.dp).graphicsLayer {
                                 scaleX = successScale.value
                                 scaleY = successScale.value
@@ -214,17 +214,17 @@ internal fun GoalCardContent(
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(goal.name, color = if (goal.isCompleted) TextGray else TextWhite,
                         fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-                    Text(exerciseName ?: "Objectif personnel", color = TextGray, fontSize = 11.sp,
+                    Text(exerciseName ?: tr("Objectif personnel"), color = TextGray, fontSize = 11.sp,
                         modifier = Modifier.padding(top = 3.dp))
                 }
                 Box {
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.MoreHoriz, "Options de l’objectif", tint = TextGray, modifier = Modifier.size(21.dp))
+                        Icon(Icons.Rounded.MoreHoriz, tr("Options de l’objectif"), tint = TextGray, modifier = Modifier.size(21.dp))
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(CardBg)) {
-                        DropdownMenuItem(text = { Text("Modifier", color = TextWhite) },
+                        DropdownMenuItem(text = { Text(tr("Modifier"), color = TextWhite) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = NeonBlue) }, onClick = { menu = false; onEdit() })
-                        DropdownMenuItem(text = { Text("Supprimer", color = NeonRed) },
+                        DropdownMenuItem(text = { Text(tr("Supprimer"), color = NeonRed) },
                             leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = NeonRed) }, onClick = { menu = false; onDelete() })
                     }
                 }
@@ -235,7 +235,7 @@ internal fun GoalCardContent(
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(mode, color = TextGray, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 AnimatedVisibility(visible = goal.isCompleted, enter = fadeIn(tween(180)) + expandHorizontally(tween(180))) {
-                    Text("Atteint", color = NeonGreen.copy(alpha = 0.85f), fontSize = 11.sp)
+                    Text(tr("Atteint"), color = NeonGreen.copy(alpha = 0.85f), fontSize = 11.sp)
                 }
             }
         }
@@ -260,7 +260,7 @@ internal fun PersonalRecordCard(
                 }
                 Text(exercise.name, color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                     lineHeight = 22.sp, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                if (favorite) Icon(Icons.Rounded.Favorite, "Série favorite", tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+                if (favorite) Icon(Icons.Rounded.Favorite, tr("Série favorite"), tint = NeonRed.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
                 else Icon(Icons.Rounded.EmojiEvents, null, tint = Gold.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
             }
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -276,7 +276,7 @@ internal fun PersonalRecordCard(
                 Text(relativeTime, color = TextGray, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 if (record.note != null) {
                     Icon(Icons.AutoMirrored.Rounded.Notes, null, tint = TextDarkGray, modifier = Modifier.size(14.dp))
-                    Text("Note", color = TextGray, fontSize = 10.sp)
+                    Text(tr("Note"), color = TextGray, fontSize = 10.sp)
                 }
             }
         }
@@ -309,33 +309,33 @@ internal fun PersonalRecordSheet(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconButton(onClick = onBack, modifier = Modifier.size(42.dp).background(CardBgElevated.copy(alpha = 0.5f), CircleShape)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour aux records", tint = TextWhite, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Retour aux records"), tint = TextWhite, modifier = Modifier.size(20.dp))
                 }
-                Text("RECORD PERSONNEL", color = TextGray, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                Text(tr("RECORD PERSONNEL"), color = TextGray, fontSize = 10.sp, letterSpacing = 1.4.sp)
             }
             Spacer(Modifier.height(26.dp))
             Text(exercise.name, color = TextWhite, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-            Text(exercise.category, color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+            Text(categoryLabel(exercise.category), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
             Text(weight, color = TextWhite, fontSize = 30.sp, lineHeight = 37.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 24.dp))
             Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Répétitions", color = TextGray, fontSize = 11.sp)
+                    Text(tr("Répétitions"), color = TextGray, fontSize = 11.sp)
                     Text("${record.reps}", color = TextWhite, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 5.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Performance", color = TextGray, fontSize = 11.sp)
+                    Text(tr("Performance"), color = TextGray, fontSize = 11.sp)
                     Text(performance, color = NeonPurple, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 5.dp))
                 }
             }
             HorizontalDivider(color = TextWhite.copy(alpha = 0.06f))
-            Text("Date: $date", color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 16.dp))
+            Text(tr("Date: %s", date), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 16.dp))
             if (!record.note.isNullOrBlank()) {
                 Surface(color = CardBgElevated.copy(alpha = 0.4f), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("Notes", color = TextWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(tr("Notes"), color = TextWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text(record.note, color = TextGray, fontSize = 12.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
@@ -346,20 +346,20 @@ internal fun PersonalRecordSheet(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = if (favorite) NeonRed else TextGray)) {
                 Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (favorite) "Retirer des Favoris" else "Ajouter aux Favoris", fontSize = 12.sp)
+                Text(if (favorite) tr("Retirer des Favoris") else tr("Ajouter aux Favoris"), fontSize = 12.sp)
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onMedia, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated.copy(alpha = 0.65f), contentColor = TextWhite)) {
                     Icon(Icons.Rounded.PhotoLibrary, null, tint = NeonBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Média", fontSize = 12.sp)
+                    Text(tr("Média"), fontSize = 12.sp)
                 }
                 Button(onClick = onShare, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NeonPurple.copy(alpha = 0.1f), contentColor = TextWhite)) {
                     Icon(Icons.Rounded.Share, null, tint = NeonPurple, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Partager", fontSize = 12.sp)
+                    Text(tr("Partager"), fontSize = 12.sp)
                 }
             }
         }

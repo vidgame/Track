@@ -65,10 +65,10 @@ internal fun ProfileOverview(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("MON PROFIL", color = TextGray, fontSize = 11.sp, letterSpacing = 1.8.sp,
+            Text(tr("MON PROFIL"), color = TextGray, fontSize = 11.sp, letterSpacing = 1.8.sp,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.Close, "Fermer le profil", tint = TextGray, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Close, tr("Fermer le profil"), tint = TextGray, modifier = Modifier.size(20.dp))
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -80,10 +80,10 @@ internal fun ProfileOverview(
                 contentAlignment = Alignment.Center
             ) {
                 if (avatar != null) {
-                    Image(avatar.asImageBitmap(), "Photo de profil", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Image(avatar.asImageBitmap(), tr("Photo de profil"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else {
                     Icon(if (isRealAccount) Icons.Rounded.Person else Icons.Rounded.PersonOff,
-                        "Changer la photo de profil", tint = if (isRealAccount) NeonBlue else TextGray,
+                        tr("Changer la photo de profil"), tint = if (isRealAccount) NeonBlue else TextGray,
                         modifier = Modifier.size(44.dp))
                 }
             }
@@ -92,7 +92,7 @@ internal fun ProfileOverview(
                 modifier = Modifier.align(Alignment.BottomEnd).size(40.dp)
                     .background(NeonBlue, CircleShape).border(3.dp, CardBg, CircleShape)
             ) {
-                Icon(Icons.Rounded.Edit, "Edit PDP", tint = DarkBg, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Edit, tr("Edit PDP"), tint = DarkBg, modifier = Modifier.size(16.dp))
             }
         }
         if (imageLoading) {
@@ -105,7 +105,7 @@ internal fun ProfileOverview(
                 lineHeight = 26.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             if (isRealAccount) {
                 IconButton(onClick = onEditName, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.Edit, "Edit Pseudo", tint = TextGray, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Edit, tr("Edit Pseudo"), tint = TextGray, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -123,7 +123,7 @@ internal fun ProfileOverview(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-                Text(if (!isAutoSync) "Sauvegarde désactivée" else "Cloud : ${syncStatus.label()}",
+                Text(if (!isAutoSync) tr("Sauvegarde désactivée") else tr("Cloud : %s", syncStatus.label()),
                     color = if (!isAutoSync) NeonRed else TextGray, fontSize = 11.sp)
             }
         }
@@ -131,14 +131,14 @@ internal fun ProfileOverview(
         ProfilePanel {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Poids du corps", color = TextGray, fontSize = 12.sp)
+                    Text(tr("Poids du corps"), color = TextGray, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(if (bodyweightKg > 0f) "${bodyweightKg} kg" else "Non défini",
+                    Text(if (bodyweightKg > 0f) tr("%s kg", bodyweightKg) else tr("Non défini"),
                         color = TextWhite, fontSize = if (bodyweightKg > 0f) 24.sp else 19.sp,
                         fontWeight = FontWeight.SemiBold)
                 }
                 TextButton(onClick = onBodyweight, colors = ButtonDefaults.textButtonColors(contentColor = NeonBlue)) {
-                    Text("Modifier", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Modifier"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Rounded.Edit, null, Modifier.size(15.dp))
                 }
@@ -151,15 +151,15 @@ internal fun ProfileOverview(
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.18f))
         ) {
-            ProfileActionContent("Analyser avec ChatGPT", Icons.Rounded.Analytics, NeonBlue)
+            ProfileActionContent(tr("Analyser avec ChatGPT"), Icons.Rounded.Analytics, NeonBlue)
         }
         Spacer(Modifier.height(12.dp))
         ProfilePanel {
-            ProfileActionRow("Mes rewinds", Icons.Rounded.AutoAwesome, NeonBlue, onRewind)
+            ProfileActionRow(tr("Mes rewinds"), Icons.Rounded.AutoAwesome, NeonBlue, onRewind)
             ProfileRowDivider()
-            ProfileActionRow("Mes médias", Icons.Rounded.PhotoLibrary, NeonBlue, onMedia)
+            ProfileActionRow(tr("Mes médias"), Icons.Rounded.PhotoLibrary, NeonBlue, onMedia)
             ProfileRowDivider()
-            ProfileActionRow("Paramètres", Icons.Rounded.Settings, NeonBlue, onSettings)
+            ProfileActionRow(tr("Paramètres"), Icons.Rounded.Settings, NeonBlue, onSettings)
         }
         Spacer(Modifier.height(16.dp))
         if (isRealAccount) {
@@ -167,24 +167,24 @@ internal fun ProfileOverview(
                 colors = ButtonDefaults.textButtonColors(contentColor = NeonRed)) {
                 Icon(Icons.Rounded.Logout, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Se déconnecter", fontSize = 13.sp)
+                Text(tr("Se déconnecter"), fontSize = 13.sp)
             }
             TextButton(onClick = onDeleteAccount, modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = TextGray)) {
                 Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Supprimer mon compte", fontSize = 12.sp)
+                Text(tr("Supprimer mon compte"), fontSize = 12.sp)
             }
         } else {
             Button(onClick = onLogin, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = DarkBg),
                 shape = RoundedCornerShape(16.dp)) {
-                Text("Se connecter", fontWeight = FontWeight.SemiBold)
+                Text(tr("Se connecter"), fontWeight = FontWeight.SemiBold)
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Version $version", color = TextDarkGray, fontSize = 10.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = onDismiss) { Text("Fermer", color = TextGray, fontSize = 12.sp) }
+            Text(tr("Version %s", version), color = TextDarkGray, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = onDismiss) { Text(tr("Fermer"), color = TextGray, fontSize = 12.sp) }
         }
     }
 }
@@ -210,28 +210,32 @@ internal fun ProfileSettings(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(44.dp)
                 .background(CardBgElevated.copy(alpha = 0.6f), CircleShape)) {
-                Icon(Icons.Rounded.ArrowBack, "Retour", tint = TextWhite, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.ArrowBack, tr("Retour"), tint = TextWhite, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(14.dp))
             Column {
-                Text("Paramètres", color = TextWhite, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Préférences de l’application", color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(tr("Paramètres"), color = TextWhite, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Préférences de l’application"), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
         }
         Spacer(Modifier.height(28.dp))
         ProfilePanel {
-            ProfileActionRow("Notification", Icons.Rounded.Notifications, NeonBlue, onNotifications)
+            ProfileActionRow(tr("Notification"), Icons.Rounded.Notifications, NeonBlue, onNotifications)
         }
         Spacer(Modifier.height(24.dp))
-        Text("CLOUD ET DONNÉES", color = TextGray, fontSize = 10.sp, letterSpacing = 1.5.sp,
+        Text(tr("LANGUE"), color = TextGray, fontSize = 10.sp, letterSpacing = 1.5.sp,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+        LanguageSetting()
+        Spacer(Modifier.height(24.dp))
+        Text(tr("CLOUD ET DONNÉES"), color = TextGray, fontSize = 10.sp, letterSpacing = 1.5.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
         if (isRealAccount) {
             ProfilePanel {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("Sauvegarde auto", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text("Dernière: $lastBackup", color = TextGray, fontSize = 11.sp, lineHeight = 16.sp,
+                        Text(tr("Sauvegarde auto"), color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(tr("Dernière: %s", lastBackup), color = TextGray, fontSize = 11.sp, lineHeight = 16.sp,
                             modifier = Modifier.padding(top = 5.dp))
                     }
                     Switch(checked = isAutoSync, onCheckedChange = onToggleSync,
@@ -241,12 +245,12 @@ internal fun ProfileSettings(
                             uncheckedBorderColor = TextDarkGray))
                 }
                 ProfileRowDivider()
-                ProfileActionRow("Sauvegarder maintenant", Icons.Rounded.CloudUpload, NeonBlue, onBackup, navigation = false)
+                ProfileActionRow(tr("Sauvegarder maintenant"), Icons.Rounded.CloudUpload, NeonBlue, onBackup, navigation = false)
                 ProfileRowDivider()
-                ProfileActionRow("Récupérer du cloud", Icons.Rounded.CloudDownload, NeonOrange, onRestore, navigation = false)
+                ProfileActionRow(tr("Récupérer du cloud"), Icons.Rounded.CloudDownload, NeonOrange, onRestore, navigation = false)
                 if (canExport) {
                     ProfileRowDivider()
-                    ProfileActionRow(if (exportBusy) "Export en cours…" else "Exporter mes données",
+                    ProfileActionRow(if (exportBusy) tr("Export en cours…") else tr("Exporter mes données"),
                         Icons.Rounded.FileDownload, NeonGreen, onExport, navigation = false, enabled = !exportBusy)
                 }
             }
@@ -257,15 +261,15 @@ internal fun ProfileSettings(
             if (canManageUpdate) {
                 Spacer(Modifier.height(24.dp))
                 ProfilePanel {
-                    ProfileActionRow("Configurer la prochaine maj", Icons.Rounded.AdminPanelSettings, NeonOrange, onAdminUpdate)
+                    ProfileActionRow(tr("Configurer la prochaine maj"), Icons.Rounded.AdminPanelSettings, NeonOrange, onAdminUpdate)
                 }
             }
         } else {
-            Text("Connectez-vous pour accéder aux paramètres Cloud et de synchronisation.", color = TextGray,
+            Text(tr("Connectez-vous pour accéder aux paramètres Cloud et de synchronisation."), color = TextGray,
                 fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 4.dp))
         }
         Spacer(Modifier.height(24.dp))
-        Text("CONFIDENTIALITÉ", color = TextGray, fontSize = 10.sp, letterSpacing = 1.5.sp,
+        Text(tr("CONFIDENTIALITÉ"), color = TextGray, fontSize = 10.sp, letterSpacing = 1.5.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
         CrashReportsSetting()
         Spacer(Modifier.height(12.dp))
@@ -309,6 +313,58 @@ private fun ProfileRowDivider() {
     HorizontalDivider(Modifier.padding(start = 62.dp, end = 16.dp), color = TextWhite.copy(alpha = 0.055f))
 }
 
+/**
+ * Langue de l'interface. En bêta : l'anglais est la première traduction, d'autres langues
+ * suivront (ajouter une entrée à [AppLanguage]). L'activité est recréée pour que les textes
+ * fournis par Android (pluriels, sélecteurs de date) suivent aussi le choix.
+ */
+@Composable
+private fun LanguageSetting() {
+    val context = LocalContext.current
+    val current = AppLanguageState.current
+    ProfilePanel {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Translate, null, tint = NeonBlue, modifier = Modifier.size(20.dp))
+                Text(tr("Langue de l’application"), color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                BetaBadge()
+            }
+            Text(tr("La traduction est en bêta : certains textes peuvent encore évoluer. D’autres langues arriveront bientôt."),
+                color = TextGray, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 5.dp))
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLanguage.entries.forEach { language ->
+                    val selected = language == current
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            if (!selected) {
+                                AppLanguageState.set(context.appPrefs(), language)
+                                context.findActivity()?.recreate()
+                            }
+                        },
+                        label = { Text(language.nativeName) },
+                        leadingIcon = if (selected) {
+                            { Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = DarkBg, labelColor = TextGray,
+                            selectedContainerColor = NeonBlue.copy(alpha = 0.18f), selectedLabelColor = TextWhite,
+                            selectedLeadingIconColor = NeonBlue
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BetaBadge() {
+    Text(tr("BÊTA"), color = NeonOrange, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+        modifier = Modifier.background(NeonOrange.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
 /** Accord pour les rapports de plantage (Crashlytics), désactivé par défaut. */
 @Composable
 private fun CrashReportsSetting() {
@@ -320,8 +376,8 @@ private fun CrashReportsSetting() {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Envoyer les rapports de plantage", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("Aide à corriger les bugs. Contient l’erreur et le modèle du téléphone, jamais tes séances ni tes notes.",
+                Text(tr("Envoyer les rapports de plantage"), color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(tr("Aide à corriger les bugs. Contient l’erreur et le modèle du téléphone, jamais tes séances ni tes notes."),
                     color = TextGray, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 5.dp))
             }
             Switch(checked = enabled == true, enabled = enabled != null,

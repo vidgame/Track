@@ -45,6 +45,12 @@ class MainActivity : ComponentActivity() {
     private var pendingHealthConnectPermissions: Set<String> = emptySet()
     private var healthConnectRequestInFlight = false
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        // Langue choisie dans l'app (Paramètres › Langue) pour les ressources Android.
+        applyOverrideConfiguration(appLanguageConfiguration(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Lit le choix de l'utilisateur hors du fil principal ; la collecte reste coupée d'ici là.

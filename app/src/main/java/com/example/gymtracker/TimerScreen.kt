@@ -224,9 +224,9 @@ private fun ExactAlarmNotice() {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("La fin du repos peut sonner en retard quand l’app est en arrière-plan.", color = TextWhite, fontSize = 13.sp)
+            Text(tr("La fin du repos peut sonner en retard quand l’app est en arrière-plan."), color = TextWhite, fontSize = 13.sp)
             TextButton(onClick = { openExactAlarmSettings(context) }) {
-                Text("Autoriser les alarmes exactes", color = NeonOrange, fontWeight = FontWeight.Bold)
+                Text(tr("Autoriser les alarmes exactes"), color = NeonOrange, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -246,8 +246,8 @@ fun TimerScreen() {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Minuteur", fontWeight = FontWeight.Bold, color = TextWhite) },
-                actions = { IconButton(onClick = { TimerManager.setMuted(context, !isTimerMuted) }) { Icon(if (isTimerMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "Mute", tint = if (isTimerMuted) TextGray else NeonOrange) } },
+                title = { Text(tr("Minuteur"), fontWeight = FontWeight.Bold, color = TextWhite) },
+                actions = { IconButton(onClick = { TimerManager.setMuted(context, !isTimerMuted) }) { Icon(if (isTimerMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, tr("Mute"), tint = if (isTimerMuted) TextGray else NeonOrange) } },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)
             )
         },
@@ -285,13 +285,13 @@ fun TimerScreen() {
             )
             val ringColor = if (timerRemaining == 0 && timerTotal > 0) NeonGreen else NeonOrange
             val stateLabel = when {
-                timerTotal == 0 -> "Choisis un temps"
-                timerRemaining == 0 -> "Terminé"
-                isTimerRunning -> "En cours"
-                else -> "En pause"
+                timerTotal == 0 -> tr("Choisis un temps")
+                timerRemaining == 0 -> tr("Terminé")
+                isTimerRunning -> tr("En cours")
+                else -> tr("En pause")
             }
             val mainIcon = if (timerRemaining == 0 && timerTotal > 0) Icons.Default.Refresh else if (isTimerRunning) Icons.Default.Pause else Icons.Default.PlayArrow
-            val mainLabel = if (timerRemaining == 0 && timerTotal > 0) "Relancer" else if (isTimerRunning) "Pause" else "Démarrer"
+            val mainLabel = if (timerRemaining == 0 && timerTotal > 0) tr("Relancer") else if (isTimerRunning) tr("Pause@@bouton du minuteur") else tr("Démarrer")
 
             val quickSet: (Int) -> Unit = { seconds ->
                 TimerManager.setTimer(context, seconds)
@@ -383,7 +383,7 @@ fun TimerScreen() {
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = CardBgElevated.copy(alpha = 0.25f))
-            ) { Text("Réinitialiser", color = TextGray, fontSize = 12.sp) }
+            ) { Text(tr("Réinitialiser"), color = TextGray, fontSize = 12.sp) }
             Spacer(modifier = Modifier.weight(1f))
         }
     }
@@ -436,21 +436,21 @@ fun ManualTimeDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Temps Personnalisé", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Temps Personnalisé"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(24.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedTextField(value = min, onValueChange = { min = it }, label = { Text("Min") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonOrange))
-                    OutlinedTextField(value = sec, onValueChange = { sec = it }, label = { Text("Sec") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonOrange))
+                    OutlinedTextField(value = min, onValueChange = { min = it }, label = { Text(tr("Min")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonOrange))
+                    OutlinedTextField(value = sec, onValueChange = { sec = it }, label = { Text(tr("Sec")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonOrange))
                 }
                 Spacer(modifier = Modifier.height(32.dp))
                 if (invalidDuration) {
-                    Text("Saisis une durée valide supérieure à zéro.", color = NeonRed, fontSize = 12.sp)
+                    Text(tr("Saisis une durée valide supérieure à zéro."), color = NeonRed, fontSize = 12.sp)
                     Spacer(Modifier.height(12.dp))
                 }
                 Button(onClick = {
                     val duration = parseTimerDuration(min, sec)
                     if (duration == null) invalidDuration = true else onConfirm(duration)
-                }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonOrange), shape = RoundedCornerShape(16.dp)) { Text("Appliquer", color = Color.Black, fontWeight = FontWeight.Bold) }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonOrange), shape = RoundedCornerShape(16.dp)) { Text(tr("Appliquer"), color = Color.Black, fontWeight = FontWeight.Bold) }
             }
         }
     }

@@ -51,8 +51,8 @@ internal fun DriveMediaBackupBinding(
         val count = pending.map { it.mediaId }.distinct().size
         AlertDialog(
             onDismissRequest = { if (!confirming) { deferred = pending; error = null; onRecoveryPromptHandled() } },
-            title = { Text("Réimporter depuis Google Drive ?") },
-            text = { Text(error ?: "Track a détecté $count média(s) dans son dossier Google Drive qui manquent dans l’app. Veux-tu les réimporter automatiquement ? Les médias déjà présents seront conservés.") },
+            title = { Text(tr("Réimporter depuis Google Drive ?")) },
+            text = { Text(error ?: tr("Track a détecté %s média(s) dans son dossier Google Drive qui manquent dans l’app. Veux-tu les réimporter automatiquement ? Les médias déjà présents seront conservés.", count)) },
             confirmButton = {
                 TextButton(enabled = !confirming, onClick = {
                     confirming = true
@@ -62,12 +62,12 @@ internal fun DriveMediaBackupBinding(
                             error = null
                             onRecoveryPromptHandled()
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { error = "Impossible de lancer la réimportation. Réessaie." }
+                        catch (_: Exception) { error = tr("Impossible de lancer la réimportation. Réessaie.") }
                         finally { confirming = false }
                     }
-                }) { Text(if (confirming) "Planification…" else "Réimporter") }
+                }) { Text(if (confirming) tr("Planification…") else tr("Réimporter")) }
             },
-            dismissButton = { TextButton(enabled = !confirming, onClick = { deferred = pending; error = null; onRecoveryPromptHandled() }) { Text("Plus tard") } }
+            dismissButton = { TextButton(enabled = !confirming, onClick = { deferred = pending; error = null; onRecoveryPromptHandled() }) { Text(tr("Plus tard")) } }
         )
     }
     LaunchedEffect(owner, lifecycle) {
@@ -110,21 +110,21 @@ internal fun rememberDriveMediaActions(owner: String): DriveMediaActions {
     fun complete(result: AuthorizationResult) {
         authorizing = false
         try {
-            check(FirebaseAuth.getInstance().currentUser?.uid == owner) { "Le compte a changé. Réessaie." }
-            check(!result.accessToken.isNullOrBlank() && !result.hasResolution()) { "Autorisation Google Drive incomplète. Réessaie." }
-            check(result.toGoogleSignInAccount()?.email?.equals(user?.email, ignoreCase = true) != false) { "Utilise le même compte Google que Track." }
+            check(FirebaseAuth.getInstance().currentUser?.uid == owner) { tr("Le compte a changé. Réessaie.") }
+            check(!result.accessToken.isNullOrBlank() && !result.hasResolution()) { tr("Autorisation Google Drive incomplète. Réessaie.") }
+            check(result.toGoogleSignInAccount()?.email?.equals(user?.email, ignoreCase = true) != false) { tr("Utilise le même compte Google que Track.") }
             if (requestedRecovery) DriveMediaBackup.requestRecovery(context, owner)
             else DriveMediaBackup.connect(context, owner, requestedAutomatic, manual = requestedManual)
             error = null
-        } catch (e: Exception) { error = e.localizedMessage ?: "Impossible de connecter Google Drive." }
+        } catch (e: Exception) { error = e.localizedMessage ?: tr("Impossible de connecter Google Drive.") }
     }
 
     val authorization = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         authorizing = false
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             try { complete(client.getAuthorizationResultFromIntent(result.data!!)) }
-            catch (_: Exception) { error = "Autorisation Google Drive refusée ou incomplète. Réessaie." }
-        } else error = "Connexion à Google Drive annulée."
+            catch (_: Exception) { error = tr("Autorisation Google Drive refusée ou incomplète. Réessaie.") }
+        } else error = tr("Connexion à Google Drive annulée.")
     }
 
     fun authorize(automatic: Boolean, manual: Boolean = true, recovery: Boolean = false) {
@@ -141,14 +141,14 @@ internal fun rememberDriveMediaActions(owner: String): DriveMediaActions {
                 if (FirebaseAuth.getInstance().currentUser?.uid != owner) { authorizing = false; return@addOnSuccessListener }
                 if (result.hasResolution()) {
                     val pending = result.pendingIntent
-                    if (pending == null) { authorizing = false; error = "Autorisation Google Drive indisponible." }
+                    if (pending == null) { authorizing = false; error = tr("Autorisation Google Drive indisponible.") }
                     else try { authorization.launch(IntentSenderRequest.Builder(pending.intentSender).build()) }
-                    catch (_: Exception) { authorizing = false; error = "Impossible d’ouvrir l’autorisation Google Drive." }
+                    catch (_: Exception) { authorizing = false; error = tr("Impossible d’ouvrir l’autorisation Google Drive.") }
                 } else complete(result)
             }
             .addOnFailureListener {
                 authorizing = false
-                error = "Impossible de connecter Google Drive. Vérifie ta connexion et réessaie."
+                error = tr("Impossible de connecter Google Drive. Vérifie ta connexion et réessaie.")
             }
     }
 
@@ -169,15 +169,15 @@ internal fun DriveMediaBackupCard(
     val authorizing = actions.authorizing
     val error = actions.error
     var expanded by rememberSaveable(owner) { mutableStateOf(false) }
-    val detail = error ?: if (!signedIn) "Connecte ton compte Google à Track pour utiliser Drive."
-        else if (state.message.contains("API Google Drive")) "Google Drive est indisponible pour le moment. Tu peux exporter une copie depuis le menu de sauvegarde."
-        else state.message.ifBlank { if (state.automatic) "Sauvegarde automatique activée" else "Conserve une copie de tes photos et vidéos." }
+    val detail = error ?: if (!signedIn) tr("Connecte ton compte Google à Track pour utiliser Drive.")
+        else if (state.message.contains("API Google Drive") || state.message.contains("Google Drive API")) tr("Google Drive est indisponible pour le moment. Tu peux exporter une copie depuis le menu de sauvegarde.")
+        else state.message.ifBlank { if (state.automatic) tr("Sauvegarde automatique activée") else tr("Conserve une copie de tes photos et vidéos.") }
     val needsAttention = !state.automatic || !state.connected
     val statusColor = if (needsAttention) NeonOrange else NeonBlue
     val backupStatus = when {
-        !state.automatic -> "Sauvegarde automatique désactivée"
-        !state.connected -> "Accès Google Drive à renouveler"
-        else -> "Sauvegarde automatique activée"
+        !state.automatic -> tr("Sauvegarde automatique désactivée")
+        !state.connected -> tr("Accès Google Drive à renouveler")
+        else -> tr("Sauvegarde automatique activée")
     }
     Surface(modifier = modifier.fillMaxWidth(), color = CardBg, shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, if (needsAttention) NeonOrange.copy(alpha = 0.45f) else TextWhite.copy(alpha = 0.07f))) {
@@ -190,13 +190,13 @@ internal fun DriveMediaBackupCard(
                         tint = statusColor, modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Google Drive", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(tr("Google Drive"), color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(backupStatus, color = statusColor, fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 3.dp))
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    if (expanded) "Masquer les options Drive" else "Afficher les options Drive",
+                    if (expanded) tr("Masquer les options Drive") else tr("Afficher les options Drive"),
                     tint = TextGray, modifier = Modifier.size(20.dp))
             }
             if (state.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 14.dp),
@@ -205,8 +205,8 @@ internal fun DriveMediaBackupCard(
                 if (state.automatic) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Sauvegarde automatique", color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                            Text("Après chaque ajout de média", color = TextGray, fontSize = 11.sp)
+                            Text(tr("Sauvegarde automatique"), color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                            Text(tr("Après chaque ajout de média"), color = TextGray, fontSize = 11.sp)
                         }
                         Switch(checked = true, enabled = signedIn && !authorizing,
                             onCheckedChange = { enabled ->
@@ -214,7 +214,7 @@ internal fun DriveMediaBackupCard(
                             }, colors = SwitchDefaults.colors(checkedThumbColor = DarkBg, checkedTrackColor = NeonBlue))
                     }
                 } else {
-                    Text("Tes prochains médias ne seront pas sauvegardés automatiquement sur Drive.",
+                    Text(tr("Tes prochains médias ne seront pas sauvegardés automatiquement sur Drive."),
                         color = TextWhite, fontSize = 12.sp, lineHeight = 18.sp,
                         modifier = Modifier.fillMaxWidth().background(NeonOrange.copy(alpha = 0.09f), RoundedCornerShape(12.dp)).padding(12.dp))
                 }
@@ -224,8 +224,8 @@ internal fun DriveMediaBackupCard(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = DarkBg,
                             disabledContainerColor = CardBgElevated, disabledContentColor = TextGray)) {
-                        Text(if (authorizing) "Autorisation Google…" else if (state.automatic) "Réautoriser Google Drive"
-                            else "Activer la sauvegarde automatique", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(if (authorizing) tr("Autorisation Google…") else if (state.automatic) tr("Réautoriser Google Drive")
+                            else tr("Activer la sauvegarde automatique"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
                 if (error != null || state.running || !signedIn || (state.connected && state.message.isNotBlank())) {
@@ -235,12 +235,12 @@ internal fun DriveMediaBackupCard(
             }
             if (expanded) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
                 HorizontalDivider(color = TextWhite.copy(alpha = 0.06f), modifier = Modifier.padding(bottom = 12.dp))
-                Text("À l’ouverture, Track recherche les médias manquants dans son dossier Drive et te demande confirmation avant de les réimporter. Les fichiers déjà présents sont conservés.",
+                Text(tr("À l’ouverture, Track recherche les médias manquants dans son dossier Drive et te demande confirmation avant de les réimporter. Les fichiers déjà présents sont conservés."),
                     color = TextGray, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Sauvegarder les vidéos", color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                        Text("Inclure les vidéos dans les sauvegardes Drive", color = TextGray, fontSize = 11.sp)
+                        Text(tr("Sauvegarder les vidéos"), color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                        Text(tr("Inclure les vidéos dans les sauvegardes Drive"), color = TextGray, fontSize = 11.sp)
                     }
                     Switch(checked = state.includeVideos, enabled = signedIn,
                         onCheckedChange = { DriveMediaBackup.setIncludeVideos(context, owner, it) },
@@ -249,8 +249,8 @@ internal fun DriveMediaBackupCard(
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Utiliser les données mobiles", color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                        Text("Désactivé : réseau non facturé, sans VPN", color = TextGray, fontSize = 11.sp)
+                        Text(tr("Utiliser les données mobiles"), color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                        Text(tr("Désactivé : réseau non facturé, sans VPN"), color = TextGray, fontSize = 11.sp)
                     }
                     Switch(checked = state.allowMobileData, enabled = signedIn,
                         onCheckedChange = { DriveMediaBackup.setAllowMobileData(context, owner, it) },

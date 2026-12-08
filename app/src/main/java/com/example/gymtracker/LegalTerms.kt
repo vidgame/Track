@@ -96,7 +96,7 @@ internal fun parsePublishedLegalVersion(raw: String): PublishedLegalVersion? = r
     fun optVersion(key: String): String? {
         if (!json.has(key) || json.isNull(key)) return null
         val value = json.optString(key).trim()
-        require(isValidLegalVersion(value)) { "Version invalide : $key" }
+        require(isValidLegalVersion(value)) { tr("Version invalide : %s", key) }
         return value
     }
     val requiredTerms = optVersion("requiredTerms")

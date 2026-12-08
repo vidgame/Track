@@ -40,19 +40,19 @@ internal class GoogleAccountSignIn(private val context: Context, private val web
         if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             val google = GoogleIdTokenCredential.createFrom(credential.data)
             GoogleSignInOutcome.SignedIn(google.idToken, google.id)
-        } else GoogleSignInOutcome.Failed("Connexion Google impossible : réponse inattendue.")
+        } else GoogleSignInOutcome.Failed(tr("Connexion Google impossible : réponse inattendue."))
     } catch (e: CancellationException) {
         throw e
     } catch (_: GetCredentialCancellationException) {
         GoogleSignInOutcome.Cancelled
     } catch (_: NoCredentialException) {
-        GoogleSignInOutcome.Failed("Aucun compte Google sur ce téléphone. Ajoute un compte dans les paramètres Android.")
+        GoogleSignInOutcome.Failed(tr("Aucun compte Google sur ce téléphone. Ajoute un compte dans les paramètres Android."))
     } catch (e: GetCredentialException) {
         android.util.Log.w("Track", "Connexion Google impossible (${e.type})", e)
-        GoogleSignInOutcome.Failed("Connexion Google impossible. Vérifie ta connexion Internet et réessaie.")
+        GoogleSignInOutcome.Failed(tr("Connexion Google impossible. Vérifie ta connexion Internet et réessaie."))
     } catch (e: GoogleIdTokenParsingException) {
         android.util.Log.w("Track", "Jeton Google illisible", e)
-        GoogleSignInOutcome.Failed("Connexion Google impossible : jeton illisible.")
+        GoogleSignInOutcome.Failed(tr("Connexion Google impossible : jeton illisible."))
     }
 
     /**

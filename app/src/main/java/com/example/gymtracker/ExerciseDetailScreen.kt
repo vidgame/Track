@@ -96,17 +96,17 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             containerColor = DarkBg,
-            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Fermer", tint = TextWhite) } }, actions = { IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, "Modifier l’exercice", tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, "Supprimer l’exercice", tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
+            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, tr("Fermer"), tint = TextWhite) } }, actions = { IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, tr("Modifier l’exercice"), tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, tr("Supprimer l’exercice"), tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
             floatingActionButton = { FloatingActionButton(onClick = { showLogDialog = true }, containerColor = NeonBlue, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, null, tint = Color.Black) } }
         ) { padding ->
             LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(24.dp)) {
                 item {
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Graphique", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(tr("Graphique"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ChartModeChip(label = "Progression", selected = chartMode == ChartMode.PROGRESSION) { chartMode = ChartMode.PROGRESSION }
-                                ChartModeChip(label = "Rep Max", selected = chartMode == ChartMode.REP_ESTIMATE) { chartMode = ChartMode.REP_ESTIMATE }
+                                ChartModeChip(label = tr("Progression"), selected = chartMode == ChartMode.PROGRESSION) { chartMode = ChartMode.PROGRESSION }
+                                ChartModeChip(label = tr("Rep Max"), selected = chartMode == ChartMode.REP_ESTIMATE) { chartMode = ChartMode.REP_ESTIMATE }
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
@@ -128,7 +128,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
                             }
                         }
                         Spacer(modifier = Modifier.height(32.dp))
-                        Text("Historique", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text(tr("Historique"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Spacer(modifier = Modifier.height(16.dp))
                     }
                 }
@@ -173,8 +173,8 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth()
-                                    .semantics { stateDescription = if (expanded) "Séries affichées" else "Séries masquées" }
-                                    .clickable(role = Role.Button, onClickLabel = if (expanded) "Masquer les séries" else "Afficher les séries") { expanded = !expanded }
+                                    .semantics { stateDescription = if (expanded) tr("Séries affichées") else tr("Séries masquées") }
+                                    .clickable(role = Role.Button, onClickLabel = if (expanded) tr("Masquer les séries") else tr("Afficher les séries")) { expanded = !expanded }
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -182,7 +182,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(dateLabel, color = if (isMostRecent) TextWhite else TextGray, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                         Text(
-                                            "${historyDay.records.size} séries",
+                                            trPlural(historyDay.records.size, "%s série", "%s séries"),
                                             color = accent,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 12.sp,
@@ -192,7 +192,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    Text("MEILLEURE SÉRIE", color = TextGray, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tr("MEILLEURE SÉRIE"), color = TextGray, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Row(verticalAlignment = Alignment.Bottom) {
                                         Text(formatWeightDisplay(exercise, best), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -230,8 +230,8 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     }
     if (showLogDialog) PremiumLogDialog(exercise = exercise, existingRecord = recordToEdit, defaultBodyweightKg = viewModel.bodyweightKg.value, onDismiss = { showLogDialog = false; recordToEdit = null }, onSave = { r -> if(recordToEdit!=null) viewModel.updateRecord(r) else viewModel.addRecord(r); showLogDialog = false; recordToEdit = null })
     if (showEditDialog) EditExerciseDialog(currentName = exercise.name, currentCategory = exercise.category, currentIsBodyweight = exercise.isBodyweight, currentBodyweightKg = exercise.bodyweightKg, onDismiss = { showEditDialog = false }, onConfirm = { n, c, isBw, bw -> viewModel.editExercise(exercise, n, c, isBw, bw); showEditDialog = false; onDismiss() } )
-    if (showDeleteConfirm) DeleteConfirmationDialog("Supprimer l'exercice ?", "Cette action effacera tout l'historique associé.", { viewModel.deleteExercise(exercise); showDeleteConfirm = false; onDismiss() }, { showDeleteConfirm = false })
-    recordToDelete?.let { rec -> DeleteConfirmationDialog("Supprimer ce record ?", "Voulez-vous vraiment effacer cette performance ?", { viewModel.deleteRecord(rec); recordToDelete = null }, { recordToDelete = null }) }
+    if (showDeleteConfirm) DeleteConfirmationDialog(tr("Supprimer l'exercice ?"), tr("Cette action effacera tout l'historique associé."), { viewModel.deleteExercise(exercise); showDeleteConfirm = false; onDismiss() }, { showDeleteConfirm = false })
+    recordToDelete?.let { rec -> DeleteConfirmationDialog(tr("Supprimer ce record ?"), tr("Voulez-vous vraiment effacer cette performance ?"), { viewModel.deleteRecord(rec); recordToDelete = null }, { recordToDelete = null }) }
     showRecordOptions?.let { rec ->
         RecordActionDialog(
             record = rec,
@@ -277,11 +277,11 @@ private fun HistorySetRow(
                 Text(time, color = TextGray, fontSize = 12.sp)
                 if (record.note != null) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Icon(Icons.Default.StickyNote2, contentDescription = "Note", tint = TextGray, modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.StickyNote2, contentDescription = tr("Note"), tint = TextGray, modifier = Modifier.size(12.dp))
                 }
                 if (isFavorite) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Icon(Icons.Default.Favorite, contentDescription = "Favori", tint = NeonRed, modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.Favorite, contentDescription = tr("Favori"), tint = NeonRed, modifier = Modifier.size(12.dp))
                 }
             }
             Spacer(modifier = Modifier.height(3.dp))
@@ -292,7 +292,7 @@ private fun HistorySetRow(
                     Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
-            Text("Performance : ${performance.toInt()} kg", color = NeonBlue, fontSize = 12.sp)
+            Text(tr("Performance : %s kg", performance.toInt()), color = NeonBlue, fontSize = 12.sp)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextGray, modifier = Modifier.size(20.dp))
     }
@@ -329,10 +329,10 @@ private fun EmptyWorkoutChart(hasHistory: Boolean, onShowAll: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (hasHistory) "Aucune série sur cette période" else "Aucune série enregistrée", color = TextGray)
+            Text(if (hasHistory) tr("Aucune série sur cette période") else tr("Aucune série enregistrée"), color = TextGray)
             if (hasHistory) {
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onShowAll) { Text("Voir tout l'historique", color = NeonBlue) }
+                TextButton(onClick = onShowAll) { Text(tr("Voir tout l'historique"), color = NeonBlue) }
             }
         }
     }
@@ -387,7 +387,7 @@ private fun OneRmBasisSelector(selected: OneRmBasis, onSelect: (OneRmBasis) -> U
         FilterChip(
             selected = selected == OneRmBasis.RECENT,
             onClick = { onSelect(OneRmBasis.RECENT) },
-            label = { Text("plus récent", fontSize = 12.sp) },
+            label = { Text(tr("plus récent"), fontSize = 12.sp) },
             shape = RoundedCornerShape(12.dp),
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = NeonGreen.copy(alpha = 0.14f),
@@ -414,8 +414,8 @@ private fun ChartComponentPro(points: List<ChartPoint>, onPointClick: (Record) -
         values = points.map { it.value },
         labels = labelIndices.associateWith { dateFormat.format(Date(points[it].date)) },
         accent = NeonBlue,
-        header = if (selectedIndex == null) "Dernière séance · ${dateFormat.format(Date(shownPoint.date))}"
-            else "Séance du ${dateFormat.format(Date(shownPoint.date))}",
+        header = if (selectedIndex == null) tr("Dernière séance · %s", dateFormat.format(Date(shownPoint.date)))
+            else tr("Séance du %s", dateFormat.format(Date(shownPoint.date))),
         valueLabel = "${numberFormat.format(shownPoint.value)} kg",
         selectedIndex = selectedIndex,
         onPointSelected = { index ->
@@ -425,7 +425,7 @@ private fun ChartComponentPro(points: List<ChartPoint>, onPointClick: (Record) -
             }
         },
         modifier = Modifier.testTag("workout-progression-chart"),
-        summary = if (points.size > 1) "${if (change > 0f) "+" else ""}${numberFormat.format(change)} kg sur la période" else null
+        summary = if (points.size > 1) tr("%s%s kg sur la période", if (change > 0f) "+" else "", numberFormat.format(change)) else null
     )
 }
 
@@ -439,12 +439,12 @@ private fun RepMaxChart(points: List<RepPoint>) {
         labels = listOf(0, 4, 9, 14, 19).filter { it <= points.lastIndex }
             .associateWith { "${points[it].reps}" },
         accent = NeonGreen,
-        header = if (selectedIndex == null) "1 répétition" else "${shownPoint.reps} reps",
+        header = if (selectedIndex == null) tr("1 répétition") else tr("%s reps", shownPoint.reps),
         valueLabel = "${String.format(uiLocale(), "%.1f", shownPoint.weight)} kg",
         selectedIndex = selectedIndex,
         onPointSelected = { selectedIndex = it },
-        seriesLabel = "Poids estimé",
-        footer = "Répétitions · Touchez la courbe pour explorer",
+        seriesLabel = tr("Poids estimé"),
+        footer = tr("Répétitions · Touchez la courbe pour explorer"),
         defaultHighlightedIndex = 0
     )
 }

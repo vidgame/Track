@@ -46,7 +46,8 @@ object PedometerManager {
     fun activityCovers(month: java.time.YearMonth): Boolean = healthConnectSynced.value &&
         historyReadStart.value?.let { !it.isAfter(month.atDay(1)) } == true &&
         historyReadEnd.value?.let { !it.isBefore(month.atEndOfMonth()) } == true
-    var statusMessage = mutableStateOf("Santé Connect non configuré")
+    /** Clé du message (texte français) : traduite à l'affichage avec tr(). */
+    var statusMessage = mutableStateOf(trKey("Santé Connect non configuré"))
     var missingPermissions = mutableStateOf<Set<String>>(emptySet())
     val history = mutableStateListOf<StepHistoryEntry>()
 
@@ -106,16 +107,16 @@ object PedometerManager {
             val providerPackageName = "com.google.android.apps.healthdata"
             when (HealthConnectClient.getSdkStatus(context, providerPackageName)) {
                 HealthConnectClient.SDK_UNAVAILABLE -> {
-                    updateUnavailableState("Santé Connect indisponible sur ce téléphone")
+                    updateUnavailableState(trKey("Santé Connect indisponible sur ce téléphone"))
                     return
                 }
                 HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
-                    updateUnavailableState("Mets à jour Santé Connect")
+                    updateUnavailableState(trKey("Mets à jour Santé Connect"))
                     return
                 }
                 HealthConnectClient.SDK_AVAILABLE -> Unit
                 else -> {
-                    updateUnavailableState("Santé Connect indisponible")
+                    updateUnavailableState(trKey("Santé Connect indisponible"))
                     return
                 }
             }
@@ -131,7 +132,7 @@ object PedometerManager {
 
             if (missingRequiredPermissions.isNotEmpty()) {
                 withContext(Dispatchers.Main) {
-                    statusMessage.value = "Autorisation Santé Connect requise"
+                    statusMessage.value = trKey("Autorisation Santé Connect requise")
                     missingPermissions.value = allMissingPermissions
                     onPermissionsRequired(allMissingPermissions)
                 }
@@ -139,7 +140,7 @@ object PedometerManager {
             }
 
             if (!grantedPermissions.contains(stepReadPermission)) {
-                updateUnavailableState("Accès aux pas non autorisé")
+                updateUnavailableState(trKey("Accès aux pas non autorisé"))
                 return
             }
 
@@ -232,20 +233,20 @@ object PedometerManager {
                 isAvailable.value = true
                 missingPermissions.value = if (missingOptionalPermissions.isNotEmpty()) missingOptionalPermissions else emptySet()
                 statusMessage.value = if (entries.isEmpty()) {
-                    "Aucune donnée Health Connect trouvée"
+                    trKey("Aucune donnée Health Connect trouvée")
                 } else if (permittedHistoryDays > recentHistoryDays) {
-                    "Historique système synchronisé"
+                    trKey("Historique système synchronisé")
                 } else if (missingOptionalPermissions.isNotEmpty()) {
-                    "Pas synchronisés, options kcal/historique partielles"
+                    trKey("Pas synchronisés, options kcal/historique partielles")
                 } else {
-                    "30 derniers jours synchronisés"
+                    trKey("30 derniers jours synchronisés")
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("GymTracker", "Santé Connect", e)
-            updateUnavailableState("Synchronisation podomètre impossible")
+            updateUnavailableState(trKey("Synchronisation podomètre impossible"))
         }
     }
 

@@ -77,7 +77,7 @@ internal fun ProfileDialog(
     var localPfpPath by remember { mutableStateOf(prefs.getString("local_pfp_path", null)) }
     var localPfpUri by remember { mutableStateOf(prefs.getString("local_pfp_uri", null)?.let { android.net.Uri.parse(it) }) }
     var cropSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var cropSourceLabel by remember { mutableStateOf("Photo") }
+    var cropSourceLabel by remember { mutableStateOf(tr("Photo")) }
     val profileImageScope = rememberCoroutineScope()
     var profileImageJob by remember { mutableStateOf<Job?>(null) }
     var profileImageRequest by remember { mutableIntStateOf(0) }
@@ -97,8 +97,8 @@ internal fun ProfileDialog(
                     val pickedBitmap = decodeBitmapFromUri(context, uri)
                     if (pickedBitmap != null) {
                         cropSourceBitmap = pickedBitmap
-                        cropSourceLabel = "Photo de profil"
-                    } else profileImageError = "Impossible de lire cette photo. Essaie une autre image."
+                        cropSourceLabel = tr("Photo de profil")
+                    } else profileImageError = tr("Impossible de lire cette photo. Essaie une autre image.")
                 } finally {
                     if (request == profileImageRequest) profileImageLoading = false
                 }
@@ -128,7 +128,7 @@ internal fun ProfileDialog(
         BackHandler(enabled = currentState != ProfileRoute.Main) {
             currentState = if (currentState == ProfileRoute.Settings) ProfileRoute.Main else ProfileRoute.Settings
         }
-        val displayPseudo = if (localPseudo.isNotBlank()) localPseudo else (userEmail ?: "Athlète")
+        val displayPseudo = if (localPseudo.isNotBlank()) localPseudo else (userEmail ?: tr("Athlète"))
         var showBodyweightDialog by remember { mutableStateOf(false) }
         var showPseudoDialog by remember { mutableStateOf(false) }
         var showLogoutConfirmDialog by remember { mutableStateOf(false) }
@@ -155,7 +155,7 @@ internal fun ProfileDialog(
             Box(modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(colors = listOf(CardBg, DarkBg)))) {
                 if (currentState == ProfileRoute.Main) {
                     ProfileOverview(
-                        displayName = if (isRealAccount) displayPseudo else "Mode Invité",
+                        displayName = if (isRealAccount) displayPseudo else tr("Mode Invité"),
                         isRealAccount = isRealAccount,
                         avatar = avatarBitmap,
                         imageLoading = profileImageLoading,
@@ -180,7 +180,7 @@ internal fun ProfileDialog(
                         isRealAccount = isRealAccount,
                         driveOwner = FirebaseAuth.getInstance().currentUser?.uid?.takeIf { isRealAccount },
                         isAutoSync = isAutoSync,
-                        lastBackup = lastBackup,
+                        lastBackup = tr(lastBackup),
                         canExport = userEmail != null,
                         canManageUpdate = canManageUpdateConfig,
                         onBack = { currentState = ProfileRoute.Main },
@@ -202,7 +202,7 @@ internal fun ProfileDialog(
                     var previewMessageIndex by remember { mutableIntStateOf(-1) }
                     var testFeedback by remember { mutableStateOf("") }
                     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                        if (!granted) testFeedback = "Notifications refusées : autorise-les dans les paramètres Android pour recevoir le rappel."
+                        if (!granted) testFeedback = tr("Notifications refusées : autorise-les dans les paramètres Android pour recevoir le rappel.")
                     }
                     val notificationsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                         androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -216,19 +216,19 @@ internal fun ProfileDialog(
                     )
                     val canSave = currentSettings != savedSettings && (!thresholdEnabled || parsedThreshold != null)
                     val previewBody = if (previewMessageIndex < 0) {
-                        "Bravo ! 8\u202f432 pas aujourd’hui, continue comme ça 💪"
+                        tr("Bravo ! %s pas aujourd’hui, continue comme ça 💪", formatStepCount(8_432))
                     } else {
-                        dailyStepNotificationMessages[previewMessageIndex].replace("{nombre_de_pas}", "8\u202f432")
+                        tr(dailyStepNotificationMessages[previewMessageIndex]).replace("{nombre_de_pas}", formatStepCount(8_432))
                     }
                     Column(modifier = Modifier.fillMaxWidth().padding(24.dp).verticalScroll(rememberScrollState())) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             IconButton(onClick = { currentState = ProfileRoute.Settings }, modifier = Modifier.size(40.dp).clip(CircleShape).background(CardBgElevated)) {
-                                Icon(Icons.Default.ArrowBack, contentDescription = "Retour", tint = TextWhite, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.ArrowBack, contentDescription = tr("Retour"), tint = TextWhite, modifier = Modifier.size(18.dp))
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text("Pas quotidiens", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                                Text("Ton récapitulatif à l’heure choisie", color = TextGray, fontSize = 12.sp)
+                                Text(tr("Pas quotidiens"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                                Text(tr("Ton récapitulatif à l’heure choisie"), color = TextGray, fontSize = 12.sp)
                             }
                         }
                         Spacer(modifier = Modifier.height(28.dp))
@@ -243,15 +243,15 @@ internal fun ProfileDialog(
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
-                                    Text("Rappel quotidien", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                    Text(if (enabled) "Activé" else "Désactivé", color = TextGray, fontSize = 12.sp)
+                                    Text(tr("Rappel quotidien"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(if (enabled) tr("Activé") else tr("Désactivé"), color = TextGray, fontSize = 12.sp)
                                 }
                             }
                             Switch(checked = enabled, onCheckedChange = { enabled = it }, colors = SwitchDefaults.colors(checkedThumbColor = NeonBlue, checkedTrackColor = NeonBlue.copy(alpha = 0.3f)))
                         }
                         Spacer(modifier = Modifier.height(20.dp))
                         Column(modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f)) {
-                            Text("HEURE D’ENVOI", color = TextDarkGray, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+                            Text(tr("HEURE D’ENVOI"), color = TextDarkGray, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(
                                 enabled = enabled,
@@ -265,7 +265,7 @@ internal fun ProfileDialog(
                                 Icon(Icons.Rounded.Schedule, null, tint = NeonBlue, modifier = Modifier.size(24.dp))
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                                    Text("Tous les jours", color = TextGray, fontSize = 12.sp)
+                                    Text(tr("Tous les jours"), color = TextGray, fontSize = 12.sp)
                                     Text("%02d:%02d".format(selectedHour, selectedMinute), color = TextWhite, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
                                 }
                                 Icon(Icons.Rounded.ChevronRight, null, tint = TextGray)
@@ -274,15 +274,15 @@ internal fun ProfileDialog(
 
                         Spacer(modifier = Modifier.height(18.dp))
                         Column(modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f)) {
-                            Text("FILTRE OPTIONNEL", color = TextDarkGray, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+                            Text(tr("FILTRE OPTIONNEL"), color = TextDarkGray, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardBgElevated).padding(horizontal = 16.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Limiter les rappels", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                    Text("Envoyer uniquement à partir du seuil", color = TextGray, fontSize = 12.sp)
+                                    Text(tr("Limiter les rappels"), color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(tr("Envoyer uniquement à partir du seuil"), color = TextGray, fontSize = 12.sp)
                                 }
                                 Switch(
                                     checked = thresholdEnabled,
@@ -294,12 +294,12 @@ internal fun ProfileDialog(
                             if (thresholdEnabled) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Envoyer à partir de", color = TextGray, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    Text(tr("Envoyer à partir de"), color = TextGray, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                     OutlinedTextField(
                                         value = thresholdInput,
                                         onValueChange = { thresholdInput = it.filter(Char::isDigit).take(6) },
                                         enabled = enabled,
-                                        label = { Text("Pas") },
+                                        label = { Text(tr("Pas@@nombre de pas")) },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier.width(112.dp),
@@ -315,16 +315,16 @@ internal fun ProfileDialog(
                                     )
                                 }
                                 if (thresholdEnabled && parsedThreshold == null) {
-                                    Text("Entre un nombre de pas supérieur à zéro.", color = NeonRed, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                    Text(tr("Entre un nombre de pas supérieur à zéro."), color = NeonRed, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                                 } else {
-                                    Text("En dessous de ce seuil, le rappel sera ignoré.", color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                    Text(tr("En dessous de ce seuil, le rappel sera ignoré."), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(18.dp))
                         Column(modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f)) {
-                            Text("APERÇU DE LA NOTIFICATION", color = TextDarkGray, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+                            Text(tr("APERÇU DE LA NOTIFICATION"), color = TextDarkGray, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
                             Spacer(modifier = Modifier.height(8.dp))
                             Column(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF242329)).border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp)).padding(16.dp)
@@ -332,17 +332,17 @@ internal fun ProfileDialog(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_notification_steps),
-                                        contentDescription = "Icône de notification",
+                                        contentDescription = tr("Icône de notification"),
                                         tint = Color.White,
                                         modifier = Modifier.size(24.dp)
                                     )
                                     Spacer(modifier = Modifier.width(9.dp))
                                     Text("Track", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("  ·  maintenant", color = TextGray, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    Text(tr("  ·  maintenant"), color = TextGray, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                     Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = TextGray, modifier = Modifier.size(19.dp))
                                 }
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text("Tes pas du jour", color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text(tr("Tes pas du jour"), color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(previewBody, color = Color(0xFFE1E0E6), fontSize = 13.sp, lineHeight = 19.sp)
                             }
@@ -357,17 +357,17 @@ internal fun ProfileDialog(
                             ) {
                                 Icon(Icons.Rounded.Shuffle, null, tint = NeonBlue, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Autre exemple", color = NeonBlue, fontSize = 12.sp)
+                                Text(tr("Autre exemple"), color = NeonBlue, fontSize = 12.sp)
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         if (enabled) {
-                            Text("Le rappel arrive à l’heure choisie si les alarmes exactes sont autorisées pour le minuteur ; sinon Android peut le retarder jusqu’à une heure pour économiser la batterie.", color = TextGray, fontSize = 12.sp)
+                            Text(tr("Le rappel arrive à l’heure choisie si les alarmes exactes sont autorisées pour le minuteur ; sinon Android peut le retarder jusqu’à une heure pour économiser la batterie."), color = TextGray, fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(14.dp))
                         }
                         OutlinedButton(
                             onClick = {
-                                testFeedback = if (postDailyStepNotification(context, PedometerManager.stepsToday.intValue)) "Notification de test envoyée." else "Autorise les notifications de Track dans les paramètres Android, puis réessaie."
+                                testFeedback = if (postDailyStepNotification(context, PedometerManager.stepsToday.intValue)) tr("Notification de test envoyée.") else tr("Autorise les notifications de Track dans les paramètres Android, puis réessaie.")
                                 if (!notificationsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 }
@@ -375,7 +375,7 @@ internal fun ProfileDialog(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.5f))
-                        ) { Icon(Icons.Rounded.Send, null, tint = NeonBlue); Spacer(modifier = Modifier.width(8.dp)); Text("Tester la notification", color = NeonBlue, fontWeight = FontWeight.Bold) }
+                        ) { Icon(Icons.Rounded.Send, null, tint = NeonBlue); Spacer(modifier = Modifier.width(8.dp)); Text(tr("Tester la notification"), color = NeonBlue, fontWeight = FontWeight.Bold) }
                         if (testFeedback.isNotBlank()) Text(testFeedback, color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
@@ -398,9 +398,9 @@ internal fun ProfileDialog(
                                 }
                                 reminderSnackbarScope.launch {
                                     val confirmation = if (newSettings.enabled) {
-                                        "Rappel enregistré à %02d:%02d".format(newSettings.hour, newSettings.minute)
+                                        tr("Rappel enregistré à %02d:%02d", newSettings.hour, newSettings.minute)
                                     } else {
-                                        "Le rappel a bien été désactivé"
+                                        tr("Le rappel a bien été désactivé")
                                     }
                                     reminderSnackbarHostState.showSnackbar(confirmation)
                                 }
@@ -416,7 +416,7 @@ internal fun ProfileDialog(
                         ) {
                             Icon(Icons.Rounded.Check, null, tint = if (canSave) Color.Black else TextDarkGray)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Enregistrer le rappel", color = if (canSave) Color.Black else TextDarkGray, fontWeight = FontWeight.Bold)
+                            Text(tr("Enregistrer le rappel"), color = if (canSave) Color.Black else TextDarkGray, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else if (currentState == ProfileRoute.AdminUpdate && !userEmail.isNullOrBlank() && canManageUpdateConfig) {
@@ -437,20 +437,20 @@ internal fun ProfileDialog(
             AlertDialog(
                 onDismissRequest = { showRestoreConfirmDialog = false },
                 icon = { Icon(Icons.Rounded.CloudDownload, null, tint = NeonOrange) },
-                title = { Text("Récupérer du cloud ?", color = TextWhite) },
+                title = { Text(tr("Récupérer du cloud ?"), color = TextWhite) },
                 text = { Text(
-                    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie locale des données remplacées sera conservée par l’application.",
+                    tr("Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie locale des données remplacées sera conservée par l’application."),
                     color = TextGray
                 ) },
                 containerColor = CardBg,
                 confirmButton = {
                     Button(onClick = { showRestoreConfirmDialog = false; onRestore() },
                         colors = ButtonDefaults.buttonColors(containerColor = NeonOrange, contentColor = DarkBg)) {
-                        Text("Récupérer")
+                        Text(tr("Récupérer"))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showRestoreConfirmDialog = false }) { Text("Annuler", color = TextGray) }
+                    TextButton(onClick = { showRestoreConfirmDialog = false }) { Text(tr("Annuler"), color = TextGray) }
                 }
             )
         }
@@ -459,12 +459,12 @@ internal fun ProfileDialog(
             Dialog(onDismissRequest = { showBodyweightDialog = false }) {
                 Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
                     Column(modifier = Modifier.padding(24.dp)) {
-                        Text("Poids du corps", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Poids du corps"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(16.dp))
                         OutlinedTextField(
                             value = bodyweightInput,
                             onValueChange = { bodyweightInput = it },
-                            label = { Text("Poids du corps (kg)") },
+                            label = { Text(tr("Poids du corps (kg)")) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -472,7 +472,7 @@ internal fun ProfileDialog(
                         )
                         Spacer(modifier = Modifier.height(20.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { showBodyweightDialog = false }) { Text("Annuler", color = TextGray) }
+                            TextButton(onClick = { showBodyweightDialog = false }) { Text(tr("Annuler"), color = TextGray) }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = {
@@ -481,7 +481,7 @@ internal fun ProfileDialog(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
                                 shape = RoundedCornerShape(18.dp)
-                            ) { Text("Enregistrer", color = Color.Black, fontWeight = FontWeight.Bold) }
+                            ) { Text(tr("Enregistrer"), color = Color.Black, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -492,12 +492,12 @@ internal fun ProfileDialog(
             Dialog(onDismissRequest = { showPseudoDialog = false }) {
                 Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
                     Column(modifier = Modifier.padding(24.dp)) {
-                        Text("Modifier le pseudo", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Modifier le pseudo"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(16.dp))
                         OutlinedTextField(
                             value = pseudoInput,
                             onValueChange = { if (it.length <= 18) pseudoInput = it },
-                            label = { Text("Pseudo (18 caractères max)") },
+                            label = { Text(tr("Pseudo (18 caractères max)")) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
                             singleLine = true,
@@ -505,7 +505,7 @@ internal fun ProfileDialog(
                         )
                         Spacer(modifier = Modifier.height(20.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { showPseudoDialog = false }) { Text("Annuler", color = TextGray) }
+                            TextButton(onClick = { showPseudoDialog = false }) { Text(tr("Annuler"), color = TextGray) }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = {
@@ -515,7 +515,7 @@ internal fun ProfileDialog(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
                                 shape = RoundedCornerShape(18.dp)
-                            ) { Text("Enregistrer", color = Color.Black, fontWeight = FontWeight.Bold) }
+                            ) { Text(tr("Enregistrer"), color = Color.Black, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -526,12 +526,12 @@ internal fun ProfileDialog(
             Dialog(onDismissRequest = { showLogoutConfirmDialog = false }) {
                 Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, NeonRed.copy(alpha=0.3f))) {
                     Column(modifier = Modifier.padding(24.dp)) {
-                        Text("Se déconnecter", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Se déconnecter"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Êtes-vous sûr de vouloir vous déconnecter ? Vous ne pourrez plus synchroniser vos données avec le cloud.", color = TextGray, fontSize = 14.sp)
+                        Text(tr("Êtes-vous sûr de vouloir vous déconnecter ? Vous ne pourrez plus synchroniser vos données avec le cloud."), color = TextGray, fontSize = 14.sp)
                         Spacer(modifier = Modifier.height(24.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { showLogoutConfirmDialog = false }) { Text("Annuler", color = TextGray) }
+                            TextButton(onClick = { showLogoutConfirmDialog = false }) { Text(tr("Annuler"), color = TextGray) }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = {
@@ -540,7 +540,7 @@ internal fun ProfileDialog(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = NeonRed.copy(alpha = 0.2f)),
                                 shape = RoundedCornerShape(18.dp)
-                            ) { Text("Déconnexion", color = NeonRed, fontWeight = FontWeight.Bold) }
+                            ) { Text(tr("Déconnexion"), color = NeonRed, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -551,15 +551,11 @@ internal fun ProfileDialog(
             AlertDialog(
                 onDismissRequest = { if (!deleteAccountBusy) showDeleteAccountDialog = false },
                 containerColor = CardBg,
-                title = { Text("Supprimer mon compte", color = TextWhite, fontWeight = FontWeight.Bold) },
+                title = { Text(tr("Supprimer mon compte"), color = TextWhite, fontWeight = FontWeight.Bold) },
                 text = {
                     Column {
                         Text(
-                            "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), " +
-                                "les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\n" +
-                                "Le dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. " +
-                                "Pense à exporter tes données avant si tu veux les garder.\n\n" +
-                                "Pour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone.",
+                            tr("Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone."),
                             color = TextGray, fontSize = 14.sp
                         )
                         deleteAccountError?.let {
@@ -580,10 +576,10 @@ internal fun ProfileDialog(
                             deleteAccountBusy = false
                             if (error == null) showDeleteAccountDialog = false else deleteAccountError = error
                         }
-                    }) { Text("Supprimer définitivement", color = NeonRed, fontWeight = FontWeight.Bold) }
+                    }) { Text(tr("Supprimer définitivement"), color = NeonRed, fontWeight = FontWeight.Bold) }
                 },
                 dismissButton = {
-                    TextButton(enabled = !deleteAccountBusy, onClick = { showDeleteAccountDialog = false }) { Text("Annuler", color = TextGray) }
+                    TextButton(enabled = !deleteAccountBusy, onClick = { showDeleteAccountDialog = false }) { Text(tr("Annuler"), color = TextGray) }
                 }
             )
         }
@@ -591,9 +587,9 @@ internal fun ProfileDialog(
         profileImageError?.let { message ->
             AlertDialog(
                 onDismissRequest = { profileImageError = null },
-                title = { Text("Photo de profil") },
+                title = { Text(tr("Photo de profil")) },
                 text = { Text(message) },
-                confirmButton = { TextButton(onClick = { profileImageError = null }) { Text("Fermer") } }
+                confirmButton = { TextButton(onClick = { profileImageError = null }) { Text(tr("Fermer")) } }
             )
         }
 
@@ -613,7 +609,7 @@ internal fun ProfileDialog(
                             prefs.edit().remove("local_pfp_uri").putString("local_pfp_path", savedPath).apply()
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) {
-                            profileImageError = "Impossible d'enregistrer la photo. Vérifie l'espace disponible et réessaie."
+                            profileImageError = tr("Impossible d'enregistrer la photo. Vérifie l'espace disponible et réessaie.")
                         } finally { profileImageLoading = false }
                     }
                 }
