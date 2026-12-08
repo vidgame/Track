@@ -1,0 +1,112 @@
+//! Track Analytics — point d'entrée de l'application PC.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+use eframe::egui;
+use std::path::PathBuf;
+use std::sync::Arc;
+use track_desktop::backend::Backend;
+use track_desktop::cloud::{CloudConfig, NetHttp};
+use track_desktop::instance::{self, Instance};
+use track_desktop::storage::{KeyStore, Storage, SystemKeyring};
+use track_desktop::ui::{self, App, FileDialogs, NativeDialogs};
+
+const ICON: &[u8] = include_bytes!("../assets/track.png");
+
+/// Options du test de fumée : uniquement dans les builds de développement, comme Electron
+/// (`!app.isPackaged`).
+fn smoke_dir() -> Option<PathBuf> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let args: Vec<String> = std::env::args().collect();
+    if !args.iter().any(|a| a == "--smoke-test") {
+        return None;
+    }
+    let dir = args.iter().find_map(|a| a.strip_prefix("--smoke-dir=")).map(PathBuf::from);
+    Some(dir.unwrap_or_else(|| std::env::temp_dir().join("track-smoke")))
+}
+
+fn main() {
+    let smoke = smoke_dir();
+    let Some(profile) = (match &smoke {
+        Some(dir) => Some(std::path::absolute(dir).unwrap_or_else(|_| dir.clone())),
+        None => Storage::default_dir(),
+    }) else {
+        eprintln!("Dossier de profil introuvable.");
+        std::process::exit(1);
+    };
+
+    // Une seule fenêtre : une seconde instance réveille la première puis se ferme.
+    let mut primary = None;
+    if smoke.is_none() {
+        match instance::acquire(&profile) {
+            Instance::Primary(p) => primary = Some(p),
+            Instance::Secondary => return,
+        }
+    }
+
+    let keys: Box<dyn KeyStore> = if smoke.is_some() { Box::new(track_desktop::storage::MemoryKeyring::default()) } else { Box::new(SystemKeyring) };
+    let backend = Arc::new(Backend::new(
+        Storage::new(profile.clone(), keys),
+        CloudConfig::load(Some(&profile)),
+        Arc::new(NetHttp::new()),
+        Box::new(track_desktop::login::open_in_browser),
+    ));
+
+    let (smoke_state, dialogs): (Option<ui::smoke::Smoke>, Box<dyn FileDialogs>) = match &smoke {
+        Some(dir) => match ui::smoke::Smoke::new(&profile) {
+            Ok((s, d)) => (Some(s), Box::new(d)),
+            Err(e) => {
+                eprintln!("Test de fumée impossible ({}) : {e}", dir.display());
+                std::process::exit(1);
+            }
+        },
+        None => (None, Box::new(NativeDialogs)),
+    };
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Track Analytics")
+        .with_app_id("track-analytics")
+        .with_inner_size([1480.0, 960.0])
+        .with_min_inner_size([1000.0, 700.0]);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON) {
+        viewport = viewport.with_icon(Arc::new(icon));
+    }
+    let options = eframe::NativeOptions {
+        viewport,
+        // Pas d'anticrénelage multi-échantillon ni de tampon de profondeur : egui n'en a pas besoin.
+        multisampling: 0,
+        depth_buffer: 0,
+        stencil_buffer: 0,
+        persist_window: false,
+        ..Default::default()
+    };
+
+    let guard = &mut primary;
+    let result = eframe::run_native(
+        "Track Analytics",
+        options,
+        Box::new(move |cc| {
+            if let Some(p) = guard.as_mut() {
+                let ctx = cc.egui_ctx.clone();
+                p.serve(move || {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    ctx.request_repaint();
+                });
+            }
+            Ok(Box::new(App::new(cc, backend, dialogs, smoke_state)))
+        }),
+    );
+    // Le verrou d'instance est gardé jusqu'à la fermeture de la fenêtre.
+    drop(primary);
+    if let Err(e) = result {
+        eprintln!("Impossible d'ouvrir la fenêtre : {e}");
+        std::process::exit(1);
+    }
+    if smoke.is_some() {
+        std::process::exit(ui::smoke::EXIT_CODE.load(std::sync::atomic::Ordering::SeqCst));
+    }
+}
