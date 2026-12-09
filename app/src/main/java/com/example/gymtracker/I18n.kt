@@ -101,7 +101,8 @@ internal fun trPlural(count: Number, one: String, other: String): String {
 /** Locale de la langue de l'interface, pour les ressources Android (pluriels). */
 internal fun AppLanguage.locale(): Locale = when (this) {
     AppLanguage.French -> Locale.FRANCE
-    AppLanguage.English -> Locale.US
+    // Anglais britannique : jour/mois/année et 24 h, comme en français (utilisateurs surtout belges et français).
+    AppLanguage.English -> Locale.UK
 }
 
 /**

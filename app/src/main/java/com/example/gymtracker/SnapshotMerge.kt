@@ -89,7 +89,7 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
             mergedRecords[id] = r
             continue
         }
-        threeWay(b, l, r) { tr("Une série du %s a été modifiée sur les deux appareils.", java.text.DateFormat.getDateInstance().format(java.util.Date((l ?: r ?: b)!!.date))) }
+        threeWay(b, l, r) { tr("Une série du %s a été modifiée sur les deux appareils.", java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, uiLocale()).format(java.util.Date((l ?: r ?: b)!!.date))) }
             ?.let { mergedRecords[id] = it }
     }
     recordsToRenumber.forEach { record ->
