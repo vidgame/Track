@@ -193,8 +193,8 @@ fun PremiumGoalDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Float, Int, Int?, Boolean, Boolean) -> Unit
 ) {
-    val dialogTitle = if (initialGoal == null) "Nouvel Objectif" else "Modifier l'objectif"
-    val confirmLabel = if (initialGoal == null) "Créer" else "Mettre à jour"
+    val dialogTitle = if (initialGoal == null) tr("Nouvel Objectif") else tr("Modifier l'objectif")
+    val confirmLabel = if (initialGoal == null) tr("Créer") else tr("Mettre à jour")
     val scrollState = rememberScrollState()
     val goalDialogImeVisible = rememberDialogKeyboardVisible() ||
         androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -266,7 +266,7 @@ fun PremiumGoalDialog(
                     .clickable { onDismiss() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Retour", tint = TextWhite, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.ArrowBack, contentDescription = tr("Retour"), tint = TextWhite, modifier = Modifier.size(16.dp))
             }
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardBg),
@@ -319,7 +319,7 @@ fun PremiumGoalDialog(
                     onValueChange = {
                         name = it
                     },
-                    label = { Text("Nom de l'objectif") },
+                    label = { Text(tr("Nom de l'objectif")) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(nameFocusRequester),
@@ -345,7 +345,7 @@ fun PremiumGoalDialog(
                         onValueChange = {
                             targetWeight = it
                         },
-                        label = { Text(if (selectedExo?.isBodyweight == true) "Leste cible" else "Poids cible") },
+                        label = { Text(if (selectedExo?.isBodyweight == true) tr("Leste cible") else tr("Poids cible")) },
                         suffix = { Text("kg") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -368,7 +368,7 @@ fun PremiumGoalDialog(
                         onValueChange = {
                             targetReps = it
                         },
-                        label = { Text("Répétitions") },
+                        label = { Text(tr("Répétitions")) },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         isError = attemptedSubmit && ((targetReps.toIntOrNull() ?: 0) <= 0),
@@ -388,11 +388,11 @@ fun PremiumGoalDialog(
 
                 if (selectedExo?.isBodyweight == true) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Pour un exercice au poids du corps, ce champ représente le leste.", color = TextGray, fontSize = 12.sp)
+                    Text(tr("Pour un exercice au poids du corps, ce champ représente le leste."), color = TextGray, fontSize = 12.sp)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Lier un exo (facultatif)", color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                Text(tr("Lier un exo (facultatif)"), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CardBgElevated.copy(alpha = 0.35f)),
                     shape = RoundedCornerShape(18.dp),
@@ -410,18 +410,18 @@ fun PremiumGoalDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                selectedExo?.name ?: "Aucun exercice lié",
+                                selectedExo?.name ?: tr("Aucun exercice lié"),
                                 color = TextWhite,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                selectedExo?.category ?: "",
+                                selectedExo?.category?.let(::categoryLabel) ?: "",
                                 color = TextGray,
                                 fontSize = 11.sp
                             )
                         }
                         IconButton(onClick = { showExerciseSearchPage = true }) {
-                            Icon(Icons.Default.Search, contentDescription = "Rechercher", tint = NeonBlue)
+                            Icon(Icons.Default.Search, contentDescription = tr("Rechercher"), tint = NeonBlue)
                         }
                         if (selectedExo != null) {
                             TextButton(
@@ -432,7 +432,7 @@ fun PremiumGoalDialog(
                                 },
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("Retirer", color = NeonRed)
+                                Text(tr("Retirer"), color = NeonRed)
                             }
                         }
                     }
@@ -452,10 +452,10 @@ fun PremiumGoalDialog(
                     else showLinkedExerciseWarning = true
                 }
                 val validationHint = when {
-                    !canAutoValidate -> "Ajoute un exercice pour activer la validation auto."
-                    !autoValidate -> "Active la validation auto pour ne pas devoir valider toi même."
-                    exactMatch -> "Même charge et même nombre de répétitions."
-                    else -> "Valide si la performance est au moins équivalente."
+                    !canAutoValidate -> tr("Ajoute un exercice pour activer la validation auto.")
+                    !autoValidate -> tr("Active la validation auto pour ne pas devoir valider toi même.")
+                    exactMatch -> tr("Même charge et même nombre de répétitions.")
+                    else -> tr("Valide si la performance est au moins équivalente.")
                 }
                 val hintBg = androidx.compose.animation.animateColorAsState(
                     targetValue = when {
@@ -485,13 +485,13 @@ fun PremiumGoalDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        "Validation auto",
+                                        tr("Validation auto"),
                                         color = if (canAutoValidate) TextWhite else TextGray.copy(alpha = 0.9f),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                     Text(
-                                        if (canAutoValidate) if (autoValidate) "Active" else "Désactivée" else "Exercice requis",
+                                        if (canAutoValidate) if (autoValidate) tr("Active") else tr("Désactivée") else tr("Exercice requis"),
                                         color = if (canAutoValidate) TextGray else TextGray.copy(alpha = 0.9f),
                                         fontSize = 11.sp
                                     )
@@ -527,13 +527,13 @@ fun PremiumGoalDialog(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "Validation auto",
+                                            tr("Validation auto"),
                                             color = TextWhite,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp
                                         )
                                         Text(
-                                            "Active",
+                                            tr("Active"),
                                             color = TextGray,
                                             fontSize = 11.sp
                                         )
@@ -565,7 +565,7 @@ fun PremiumGoalDialog(
                                             .heightIn(min = 48.dp),
                                         selected = !exactMatch,
                                         onClick = { exactMatch = false },
-                                        label = { Text("Équivalente", maxLines = 1) },
+                                        label = { Text(tr("Équivalente"), maxLines = 1) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = NeonBlue.copy(alpha = 0.25f),
                                             selectedLabelColor = TextWhite,
@@ -580,7 +580,7 @@ fun PremiumGoalDialog(
                                             .heightIn(min = 48.dp),
                                         selected = exactMatch,
                                         onClick = { exactMatch = true },
-                                        label = { Text("Précise", maxLines = 1) },
+                                        label = { Text(tr("Précise"), maxLines = 1) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = NeonPurple.copy(alpha = 0.25f),
                                             selectedLabelColor = TextWhite,
@@ -606,13 +606,13 @@ fun PremiumGoalDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Validation auto",
+                            tr("Validation auto"),
                             color = if (canAutoValidate) TextWhite else TextGray.copy(alpha = 0.9f),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                         Text(
-                            if (canAutoValidate) if (autoValidate) "Active" else "Désactivée" else "Exercice requis",
+                            if (canAutoValidate) if (autoValidate) tr("Active") else tr("Désactivée") else tr("Exercice requis"),
                             color = if (canAutoValidate) TextGray else TextGray.copy(alpha = 0.9f),
                             fontSize = 11.sp
                         )
@@ -635,12 +635,12 @@ fun PremiumGoalDialog(
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = canAutoValidate && autoValidate) {
                     Column(modifier = Modifier.padding(top = 12.dp)) {
-                        Text("Mode", color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                        Text(tr("Mode"), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = !exactMatch,
                                 onClick = { exactMatch = false },
-                                label = { Text("Équivalente") },
+                                label = { Text(tr("Équivalente")) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = NeonBlue.copy(alpha = 0.25f),
                                     selectedLabelColor = TextWhite,
@@ -652,7 +652,7 @@ fun PremiumGoalDialog(
                             FilterChip(
                                 selected = exactMatch,
                                 onClick = { exactMatch = true },
-                                label = { Text("Précise") },
+                                label = { Text(tr("Précise")) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = NeonPurple.copy(alpha = 0.25f),
                                     selectedLabelColor = TextWhite,
@@ -669,7 +669,7 @@ fun PremiumGoalDialog(
                     Spacer(modifier = Modifier.height(60.dp))
                 }
                 if (showAutoValidateWarning) {
-                    Text("Ajoute un exercice pour activer la validation auto.", color = NeonOrange, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                    Text(tr("Ajoute un exercice pour activer la validation auto."), color = NeonOrange, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
                 }
                 }
                 Column(
@@ -703,7 +703,7 @@ fun PremiumGoalDialog(
                     ) {
                     Text(
                         hintText,
-                        color = if (hintText.startsWith("Ajoute un exercice")) TextGray else TextWhite,
+                        color = if (hintText == tr("Ajoute un exercice pour activer la validation auto.")) TextGray else TextWhite,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )

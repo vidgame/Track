@@ -76,6 +76,14 @@ android {
     namespace = "com.example.gymtracker"
     compileSdk = 37
 
+    // La langue se choisit dans l'app (Paramètres > Langue) : un bundle doit garder toutes
+    // les langues, sinon un appareil en français ne recevrait pas les ressources anglaises.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     defaultConfig {
         applicationId = "com.example.gymtracker"
         minSdk = 26

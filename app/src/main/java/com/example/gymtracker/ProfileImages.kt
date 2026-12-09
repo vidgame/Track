@@ -66,7 +66,7 @@ internal suspend fun loadProfileBitmap(context: Context, storedPath: String?, st
 internal suspend fun saveProfileBitmap(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.IO) {
     val file = File.createTempFile("profile_picture_", ".jpg", context.filesDir)
     try {
-        file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) { "Impossible d'enregistrer la photo." } }
+        file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) { tr("Impossible d'enregistrer la photo.") } }
         file.absolutePath
     } catch (e: Exception) {
         file.delete()

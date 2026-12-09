@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Track</string>
+    <string name="app_name" translatable="false">Track</string>
 
     <!-- Pluriels (#32). En français, 0 et 1 prennent le singulier (catégorie « one »). -->
     <plurals name="exercise_count">

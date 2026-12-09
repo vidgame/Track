@@ -18,11 +18,11 @@ fun liftShareData(exercise: Exercise, record: Record, isPersonalRecord: Boolean)
     val weight = number.format(if (exercise.isBodyweight) kotlin.math.abs(record.weight) else record.weight)
     val load = when {
         !exercise.isBodyweight -> "$weight kg"
-        record.weight > 0f -> "PDC + $weight kg"
-        record.weight < 0f -> "PDC − $weight kg"
-        else -> "PDC"
+        record.weight > 0f -> tr("PDC + %s kg", weight)
+        record.weight < 0f -> tr("PDC − %s kg", weight)
+        else -> tr("PDC")
     }
     return LiftShareData(exercise.name, exercise.category, load,
-        "${record.reps} ${if (record.reps == 1) "répétition" else "répétitions"}",
+        trPlural(record.reps, "%s répétition", "%s répétitions"),
         record.date, isPersonalRecord)
 }

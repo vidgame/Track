@@ -33,18 +33,18 @@ internal fun rememberDataExportAction(vm: GymViewModel): DataExportAction {
             busy = true
             scope.launch {
                 try {
-                    check(vm.mediaAccountOwner == snapshot.owner) { "Le compte a changé. Recommence l’export." }
+                    check(vm.mediaAccountOwner == snapshot.owner) { tr("Le compte a changé. Recommence l’export.") }
                     withContext(Dispatchers.IO) {
-                        val output = context.contentResolver.openOutputStream(uri) ?: error("Fichier inaccessible.")
+                        val output = context.contentResolver.openOutputStream(uri) ?: error(tr("Fichier inaccessible."))
                         output.bufferedWriter(Charsets.UTF_8).use { it.write(snapshot.json) }
                     }
-                    message = "Tes données ont été enregistrées dans le fichier JSON."
+                    message = tr("Tes données ont été enregistrées dans le fichier JSON.")
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { message = e.localizedMessage ?: "Impossible d’enregistrer le fichier. Réessaie." }
+                catch (e: Exception) { message = e.localizedMessage ?: tr("Impossible d’enregistrer le fichier. Réessaie.") }
                 finally { busy = false }
             }
         } else if (uri != null) {
-            message = "L’export a été interrompu. Recommence l’enregistrement du fichier."
+            message = tr("L’export a été interrompu. Recommence l’enregistrement du fichier.")
         }
     }
     return DataExportAction(busy = busy || pending != null, message = message, dismissMessage = { message = null }, launch = {
@@ -54,14 +54,14 @@ internal fun rememberDataExportAction(vm: GymViewModel): DataExportAction {
                 try {
                     val owner = vm.mediaAccountOwner
                     val json = withContext(Dispatchers.IO) { vm.dataExport() }
-                    check(vm.mediaAccountOwner == owner) { "Le compte a changé. Recommence l’export." }
+                    check(vm.mediaAccountOwner == owner) { tr("Le compte a changé. Recommence l’export.") }
                     pending = PendingDataExport(owner, json)
                     val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
-                    save.launch("track-donnees-$date.json")
+                    save.launch(tr("track-donnees-%s.json", date))
                 } catch (e: CancellationException) { pending = null; throw e }
                 catch (e: Exception) {
                     pending = null
-                    message = e.localizedMessage ?: "Impossible de préparer l’export. Réessaie."
+                    message = e.localizedMessage ?: tr("Impossible de préparer l’export. Réessaie.")
                 } finally { busy = false }
             }
         }
@@ -73,7 +73,7 @@ internal fun DataExportFeedback(action: DataExportAction) {
     action.message?.let { text ->
         AlertDialog(
             onDismissRequest = action.dismissMessage,
-            title = { Text("Export des données", color = TextWhite) },
+            title = { Text(tr("Export des données"), color = TextWhite) },
             text = { Text(text, color = TextGray) },
             containerColor = CardBg,
             confirmButton = { TextButton(onClick = action.dismissMessage) { Text("OK", color = NeonBlue) } }

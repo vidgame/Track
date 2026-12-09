@@ -142,17 +142,17 @@ internal fun ProfileImageCropDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Recadrer la photo", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Recadrer la photo"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(title, color = TextGray, fontSize = 12.sp)
                         }
                         TextButton(onClick = onDismiss) {
-                            Text("Annuler", color = TextGray)
+                            Text(tr("Annuler"), color = TextGray)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Pince pour zoomer, glisse pour déplacer",
+                        tr("Pince pour zoomer, glisse pour déplacer"),
                         color = TextGray,
                         fontSize = 12.sp,
                         modifier = Modifier.fillMaxWidth()
@@ -185,7 +185,7 @@ internal fun ProfileImageCropDialog(
                     ) {
                         Image(
                             bitmap = previewBitmap,
-                            contentDescription = "Aperçu de la photo",
+                            contentDescription = tr("Aperçu de la photo"),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -218,7 +218,7 @@ internal fun ProfileImageCropDialog(
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
                         ) {
-                            Text("Réinitialiser", color = TextGray)
+                            Text(tr("Réinitialiser"), color = TextGray)
                         }
                         Button(
                             onClick = {
@@ -244,7 +244,7 @@ internal fun ProfileImageCropDialog(
                             colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Text("Valider", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text(tr("Valider"), color = Color.Black, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

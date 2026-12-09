@@ -18,15 +18,15 @@ internal const val MAX_CLOUD_FAVORITES = 20_000
 
 internal fun WorkoutSnapshot.withCloudProfile(fields: Map<String, Any?>): WorkoutSnapshot {
     val value = fields["currentBodyweightKg"]
-    require(value == null || value is Number) { "Sauvegarde : poids du profil invalide." }
+    require(value == null || value is Number) { tr("Sauvegarde : poids du profil invalide.") }
     val weight = (value as? Number)?.toFloat()
-    require(weight == null || (weight.isFinite() && weight >= 0f)) { "Sauvegarde : poids du profil invalide." }
+    require(weight == null || (weight.isFinite() && weight >= 0f)) { tr("Sauvegarde : poids du profil invalide.") }
     val rawFavorites = fields[FAVORITES_FIELD]
-    require(rawFavorites == null || rawFavorites is List<*>) { "Sauvegarde : favoris invalides." }
+    require(rawFavorites == null || rawFavorites is List<*>) { tr("Sauvegarde : favoris invalides.") }
     val favorites = (rawFavorites as? List<*>)?.map { id ->
-        require(id is Number) { "Sauvegarde : favori invalide." }
+        require(id is Number) { tr("Sauvegarde : favori invalide.") }
         try { id.toString().toBigDecimal().intValueExact() } catch (e: ArithmeticException) {
-            throw IllegalArgumentException("Sauvegarde : favori invalide.", e)
+            throw IllegalArgumentException(tr("Sauvegarde : favori invalide."), e)
         }
     }
     return copy(currentBodyweightKg = weight, favoriteRecordIds = favorites?.let(::existingFavorites))

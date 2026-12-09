@@ -131,7 +131,7 @@ internal fun rememberMonthlyRewindLaunch(vm: GymViewModel): MonthlyRewindLaunchS
 @Composable
 internal fun MonthlyRewindLaunch(state: MonthlyRewindLaunchState) {
     if (state.error) {
-        AlertDialog(onDismissRequest = state.dismiss, title = { Text("Rewind indisponible") }, text = { Text("Impossible d’enregistrer ton bilan sur cet appareil. Il sera proposé à nouveau au prochain lancement.") }, confirmButton = { TextButton(onClick = state.dismiss) { Text("Compris") } })
+        AlertDialog(onDismissRequest = state.dismiss, title = { Text(tr("Rewind indisponible")) }, text = { Text(tr("Impossible d’enregistrer ton bilan sur cet appareil. Il sera proposé à nouveau au prochain lancement.")) }, confirmButton = { TextButton(onClick = state.dismiss) { Text(tr("Compris")) } })
     } else state.summary?.takeIf { it.hasActivity() }?.let { MonthlyRewindScreen(it, activityComplete = state.activityComplete, onClose = state.dismiss) }
 }
 
@@ -150,12 +150,12 @@ internal fun MonthlyRewindLibrary(owner: String, onRecalculate: (suspend (YearMo
     if (selected == null) Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(28.dp)).background(RewindInk).padding(24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Mes rewinds", Modifier.weight(1f), color = RewindWhite, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.Close, "Fermer mes rewinds", tint = RewindWhite) }
+                Text(tr("Mes rewinds"), Modifier.weight(1f), color = RewindWhite, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onBack) { Icon(Icons.Rounded.Close, tr("Fermer mes rewinds"), tint = RewindWhite) }
             }
-            Text("Retrouve les bilans que tu as déjà découverts.", color = RewindMuted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 20.dp))
+            Text(tr("Retrouve les bilans que tu as déjà découverts."), color = RewindMuted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 20.dp))
             if (months.isEmpty()) {
-                Text("Ton premier rewind apparaîtra ici après sa découverte.", color = RewindMuted, modifier = Modifier.padding(vertical = 20.dp))
+                Text(tr("Ton premier rewind apparaîtra ici après sa découverte."), color = RewindMuted, modifier = Modifier.padding(vertical = 20.dp))
             } else {
                 LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(months) { month ->
@@ -180,15 +180,15 @@ internal fun MonthlyRewindLibrary(owner: String, onRecalculate: (suspend (YearMo
                     try {
                         val updated = onRecalculate(data.month)
                         val complete = PedometerManager.activityCovers(data.month)
-                        check(withContext(Dispatchers.IO) { archive.save(updated, complete) }) { "Enregistrement impossible." }
+                        check(withContext(Dispatchers.IO) { archive.save(updated, complete) }) { tr("Enregistrement impossible.") }
                         revision++
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (_: Exception) { error = "Recalcul impossible. Le bilan précédent est conservé." }
+                    catch (_: Exception) { error = tr("Recalcul impossible. Le bilan précédent est conservé.") }
                     finally { busy = false }
                 }
             })) { selected = null }
     }
-    error?.let { AlertDialog(onDismissRequest = { error = null }, title = { Text("Rewind") }, text = { Text(it) },
+    error?.let { AlertDialog(onDismissRequest = { error = null }, title = { Text(tr("Rewind")) }, text = { Text(it) },
         confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } }) }
 }
 
@@ -233,14 +233,14 @@ internal fun MonthlyRewindScreen(data: MonthlyRewindData, activityComplete: Bool
                     Text("TRACK", color = RewindWhite, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
                     Text(" / REWIND", color = accent, fontSize = 11.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
                     IconButton(onClick = { paused = !paused }) {
-                        Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) "Reprendre le défilement" else "Mettre en pause", tint = RewindWhite)
+                        Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) tr("Reprendre le défilement") else tr("Mettre en pause"), tint = RewindWhite)
                     }
-                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Fermer le rewind", tint = RewindWhite) }
+                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, tr("Fermer le rewind"), tint = RewindWhite) }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (activityComplete) "Activité de cet appareil" else "Activité de cet appareil · données partielles",
+                    Text(if (activityComplete) tr("Activité de cet appareil") else tr("Activité de cet appareil · données partielles"),
                         color = RewindMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                    onRecalculate?.let { action -> TextButton(onClick = action) { Text("Recalculer", color = accent, fontSize = 11.sp) } }
+                    onRecalculate?.let { action -> TextButton(onClick = action) { Text(tr("Recalculer"), color = accent, fontSize = 11.sp) } }
                 }
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
                     RewindPage(data, index, pager.settledPage == index)
@@ -248,7 +248,7 @@ internal fun MonthlyRewindScreen(data: MonthlyRewindData, activityComplete: Bool
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (page > 0) {
                         OutlinedIconButton(onClick = { scope.launch { pager.animateScrollToPage(page - 1) } }, border = androidx.compose.foundation.BorderStroke(1.dp, RewindWhite.copy(alpha = .25f))) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Page précédente", tint = RewindWhite)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Page précédente"), tint = RewindWhite)
                         }
                     }
                     Button(
@@ -256,7 +256,7 @@ internal fun MonthlyRewindScreen(data: MonthlyRewindData, activityComplete: Bool
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp), shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = RewindInk)
                     ) {
-                        Text(if (page == 5) "C’est parti pour la suite" else if (page == 0) "Voir mon mois" else "La suite", fontWeight = FontWeight.Bold)
+                        Text(if (page == 5) tr("C’est parti pour la suite") else if (page == 0) tr("Voir mon mois") else tr("La suite"), fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(12.dp))
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
                     }
@@ -294,10 +294,10 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         val monthName = data.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", uiLocale()))
-        Text(when (page) { 0 -> monthName.uppercase(uiLocale()); 1 -> "01 / LA RÉGULARITÉ"; 2 -> "02 / LES RECORDS"; 3 -> "03 / LE TRAVAIL ACCOMPLI"; 4 -> "04 / AU QUOTIDIEN"; else -> "05 / TON EMPREINTE" }, color = accent, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text(when (page) { 0 -> monthName.uppercase(uiLocale()); 1 -> tr("01 / LA RÉGULARITÉ"); 2 -> tr("02 / LES RECORDS"); 3 -> tr("03 / LE TRAVAIL ACCOMPLI"); 4 -> tr("04 / AU QUOTIDIEN"); else -> tr("05 / TON EMPREINTE") }, color = accent, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         when (page) {
             0 -> {
-                RewindTitle("Un mois.\nTa progression.")
+                RewindTitle(tr("Un mois.\nTa progression."))
                 Box(Modifier.fillMaxWidth().height(255.dp), contentAlignment = Alignment.Center) {
                     OrbitGraphic(accent, reveal.value)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -305,86 +305,86 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                         Text("WIND", color = accent, fontSize = 70.sp, fontWeight = FontWeight.Black, letterSpacing = (-5).sp, lineHeight = 68.sp)
                     }
                 }
-                Text("Chaque série compte.\nVoici ce que tu as construit.", color = RewindWhite, fontSize = 19.sp, lineHeight = 27.sp)
+                Text(tr("Chaque série compte.\nVoici ce que tu as construit."), color = RewindWhite, fontSize = 19.sp, lineHeight = 27.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RewindPill("${data.trainingDays.size} jours d’entraînement", accent)
+                    RewindPill(tr("%s jours d’entraînement", data.trainingDays.size), accent)
                     RewindPill("${data.records.size} PR", accent)
                 }
-                RewindNote("Ton bilan mensuel")
+                RewindNote(tr("Ton bilan mensuel"))
             }
             1 -> {
-                RewindTitle(if (data.trainingDays.isEmpty()) "Tout commence\npar une séance." else "Tu as répondu\nprésent.")
-                RewindBigNumber(rewindNumber(data.trainingDays.size), "jours d’entraînement", accent)
+                RewindTitle(if (data.trainingDays.isEmpty()) tr("Tout commence\npar une séance.") else tr("Tu as répondu\nprésent."))
+                RewindBigNumber(rewindNumber(data.trainingDays.size), tr("jours d’entraînement"), accent)
                 CalendarGraphic(data, accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RewindStat("${data.setCount}", "séries enregistrées", accent, Modifier.weight(1f))
-                    RewindStat("${data.longestStreak}", "jours consécutifs max.", accent, Modifier.weight(1f))
+                    RewindStat("${data.setCount}", tr("séries enregistrées"), accent, Modifier.weight(1f))
+                    RewindStat("${data.longestStreak}", tr("jours consécutifs max."), accent, Modifier.weight(1f))
                 }
-                RewindNote("Un jour coloré = au moins une série. ${data.previousTrainingDays} jours d’entraînement le mois précédent.")
+                RewindNote(tr("Un jour coloré = au moins une série. %s jours d’entraînement le mois précédent.", data.previousTrainingDays))
             }
             2 -> {
-                RewindTitle(if (data.records.isEmpty()) "Les bases\nde tes futurs PR." else "Tes limites ont\nbougé.")
+                RewindTitle(if (data.records.isEmpty()) tr("Les bases\nde tes futurs PR.") else tr("Tes limites ont\nbougé."))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Box(Modifier.size(125.dp), contentAlignment = Alignment.Center) {
                         OrbitGraphic(accent, reveal.value)
                         Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(64.dp), tint = accent)
                     }
                     Column(Modifier.weight(1f)) {
-                        RewindBigNumber("${data.records.size}", "exercices avec un nouveau PR", accent)
+                        RewindBigNumber("${data.records.size}", tr("exercices avec un nouveau PR"), accent)
                     }
                 }
                 if (data.records.isEmpty()) {
-                    RewindNote("Les PR comparent ta meilleure performance du mois (Epley) à tout ton historique précédent. Les premiers résultats posent ta référence.")
+                    RewindNote(tr("Les PR comparent ta meilleure performance du mois (Epley) à tout ton historique précédent. Les premiers résultats posent ta référence."))
                 } else {
                     data.records.take(3).forEach { pr ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(accent.copy(alpha = .09f)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(pr.exercise.name, color = RewindWhite, fontWeight = FontWeight.Bold)
-                                Text(if (pr.exercise.isBodyweight) "PDC${if (pr.record.bodyweightKg > 0) " ${rewindDecimal(pr.record.bodyweightKg)} kg" else ""} + ${rewindDecimal(pr.record.weight)} kg × ${pr.record.reps}" else "${rewindDecimal(pr.record.weight)} kg × ${pr.record.reps} reps", color = RewindMuted, fontSize = 12.sp)
+                                Text(if (pr.exercise.isBodyweight) tr("PDC%s + %s kg × %s", if (pr.record.bodyweightKg > 0) " ${rewindDecimal(pr.record.bodyweightKg)} kg" else "", rewindDecimal(pr.record.weight), pr.record.reps) else tr("%s kg × %s reps", rewindDecimal(pr.record.weight), pr.record.reps), color = RewindMuted, fontSize = 12.sp)
                             }
                             Text(pr.gainPercent?.let { "+${String.format(uiLocale(), "%.1f", it)} %" } ?: "PR", color = accent, fontWeight = FontWeight.Black, fontSize = 21.sp)
                         }
                     }
-                    RewindNote("Progression de la performance · les ${minOf(3, data.records.size)} plus fortes hausses${if (data.records.size > 3) " sur ${data.records.size} exercices" else ""}.")
+                    RewindNote(tr("Progression de la performance · les %s plus fortes hausses%s.", minOf(3, data.records.size), if (data.records.size > 3) tr(" sur %s exercices", data.records.size) else ""))
                 }
             }
             3 -> {
-                RewindTitle("Du travail.\nDu concret.")
-                RewindBigNumber(rewindDecimal(data.volumeKg / 1000), "tonnes de volume cumulé", accent)
+                RewindTitle(tr("Du travail.\nDu concret."))
+                RewindBigNumber(rewindDecimal(data.volumeKg / 1000), tr("tonnes de volume cumulé"), accent)
                 VolumeGraphic(data, accent, reveal.value)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RewindStat(rewindNumber(data.reps), "répétitions", accent, Modifier.weight(1f))
-                    RewindStat("${data.exerciseCount}", "exercices pratiqués", accent, Modifier.weight(1f))
+                    RewindStat(rewindNumber(data.reps), tr("répétitions"), accent, Modifier.weight(1f))
+                    RewindStat("${data.exerciseCount}", tr("exercices pratiqués"), accent, Modifier.weight(1f))
                 }
                 if (data.previousVolumeKg > 0) {
                     val change = (data.volumeKg / data.previousVolumeKg - 1) * 100
-                    RewindPill("${if (change >= 0) "+" else ""}${rewindNumber(change)} % de volume vs mois précédent", accent)
+                    RewindPill(tr("%s%s %% de volume vs mois précédent", if (change >= 0) "+" else "", rewindNumber(change)), accent)
                 }
-                RewindNote("Volume = charge × répétitions, poids du corps inclus s’il est renseigné. Comparaison avec le mois précédent.")
+                RewindNote(tr("Volume = charge × répétitions, poids du corps inclus s’il est renseigné. Comparaison avec le mois précédent."))
             }
             4 -> {
-                RewindTitle("Le mouvement\ncontinue.")
-                RewindBigNumber(data.averageSteps?.let(::rewindNumber) ?: "—", "pas par jour en moyenne", accent)
+                RewindTitle(tr("Le mouvement\ncontinue."))
+                RewindBigNumber(data.averageSteps?.let(::rewindNumber) ?: "—", tr("pas par jour en moyenne"), accent)
                 StepsGraphic(data, accent, reveal.value)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RewindStat(data.averageCalories?.let(::rewindNumber) ?: "—", "kcal actives / jour", accent, Modifier.weight(1f))
-                    RewindStat("${data.stepDays}", "jours de pas renseignés", accent, Modifier.weight(1f))
+                    RewindStat(data.averageCalories?.let(::rewindNumber) ?: "—", tr("kcal actives / jour"), accent, Modifier.weight(1f))
+                    RewindStat("${data.stepDays}", tr("jours de pas renseignés"), accent, Modifier.weight(1f))
                 }
-                RewindNote(if (data.stepDays == 0 && data.calorieDays == 0) "Pas de données d’activité pour ce mois. Connecte Santé Connect depuis le podomètre pour enrichir ton prochain rewind." else "Moyennes sur les jours avec une valeur positive : ${data.stepDays} pour les pas, ${data.calorieDays} pour les calories. Calories actives issues de Santé Connect, en kcal, hors dépense de repos. Les calories totales et les anciennes valeurs de type inconnu sont exclues.")
+                RewindNote(if (data.stepDays == 0 && data.calorieDays == 0) tr("Pas de données d’activité pour ce mois. Connecte Santé Connect depuis le podomètre pour enrichir ton prochain rewind.") else tr("Moyennes sur les jours avec une valeur positive : %s pour les pas, %s pour les calories. Calories actives issues de Santé Connect, en kcal, hors dépense de repos. Les calories totales et les anciennes valeurs de type inconnu sont exclues.", data.stepDays, data.calorieDays))
             }
             else -> {
-                RewindTitle("C’est ton mois.\nSois-en fier.")
+                RewindTitle(tr("C’est ton mois.\nSois-en fier."))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RewindStat("${data.trainingDays.size}", "jours actifs en salle", accent, Modifier.weight(1f))
-                    RewindStat("${data.records.size}", "nouveaux PR", accent, Modifier.weight(1f))
+                    RewindStat("${data.trainingDays.size}", tr("jours actifs en salle"), accent, Modifier.weight(1f))
+                    RewindStat("${data.records.size}", tr("nouveaux PR"), accent, Modifier.weight(1f))
                 }
-                Text("TA RÉPARTITION", color = RewindMuted, fontSize = 10.sp, letterSpacing = 2.sp)
+                Text(tr("TA RÉPARTITION"), color = RewindMuted, fontSize = 10.sp, letterSpacing = 2.sp)
                 if (data.categories.isEmpty()) {
-                    RewindNote("Ton premier entraînement donnera ses couleurs à ce graphique.")
+                    RewindNote(tr("Ton premier entraînement donnera ses couleurs à ce graphique."))
                 } else {
                     CategoryGraphic(data, accent)
                 }
-                Text(if (data.setCount == 0) "La prochaine page\ns’écrit à la salle." else "La suite s’écrit\nune série à la fois.", color = accent, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
+                Text(if (data.setCount == 0) tr("La prochaine page\ns’écrit à la salle.") else tr("La suite s’écrit\nune série à la fois."), color = accent, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
                 RewindNote("TRACK REWIND · ${monthName.uppercase(uiLocale())}")
             }
         }
@@ -461,7 +461,7 @@ private fun CalendarGraphic(data: MonthlyRewindData, accent: Color) {
 private fun VolumeGraphic(data: MonthlyRewindData, accent: Color, reveal: Float) {
     val max = maxOf(data.previousVolumeKg, data.volumeKg, 1.0)
     Row(Modifier.fillMaxWidth().height(175.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Bottom) {
-        listOf(data.previousVolumeKg to "MOIS PRÉCÉDENT", data.volumeKg to "CE BILAN").forEachIndexed { index, (volume, label) ->
+        listOf(data.previousVolumeKg to tr("MOIS PRÉCÉDENT"), data.volumeKg to tr("CE BILAN")).forEachIndexed { index, (volume, label) ->
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                 Text("${rewindNumber(volume)} kg", color = if (index == 1) accent else RewindMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
@@ -475,7 +475,7 @@ private fun VolumeGraphic(data: MonthlyRewindData, accent: Color, reveal: Float)
 @Composable
 private fun StepsGraphic(data: MonthlyRewindData, accent: Color, reveal: Float) {
     Column {
-        Canvas(Modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = "Pas quotidiens du mois. ${data.stepDays} jours renseignés." }) {
+        Canvas(Modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = tr("Pas quotidiens du mois. %s jours renseignés.", data.stepDays) }) {
             val max = (data.dailySteps.filterNotNull().maxOrNull() ?: 1).coerceAtLeast(1)
             val slot = size.width / data.dailySteps.size
             repeat(4) { row ->
@@ -503,7 +503,7 @@ private fun CategoryGraphic(data: MonthlyRewindData, accent: Color) {
     data.categories.forEachIndexed { index, (name, count) ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(colors[index % colors.size]))
-            Text(name, color = RewindWhite, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            Text(categoryLabel(name), color = RewindWhite, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
             Text("${rewindNumber(count.toDouble() / data.setCount * 100)} %", color = RewindMuted, fontSize = 13.sp)
         }
     }

@@ -35,6 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 class HealthConnectPermissionsRationaleActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(appLanguageConfiguration(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -73,20 +78,20 @@ private fun HealthConnectPermissionsRationale(onContinue: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Autorisations Santé Connect",
+            tr("Autorisations Santé Connect"),
             color = TextWhite,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            "Track utilise Santé Connect uniquement pour lire les pas, les calories et l'historique déjà calculés par le téléphone.",
+            tr("Track utilise Santé Connect uniquement pour lire les pas, les calories et l'historique déjà calculés par le téléphone."),
             color = TextGray,
             fontSize = 15.sp
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "Aucune donnée n'est recalculée par l'app. Les autorisations servent uniquement à afficher l'activité et l'historique réel dans le podomètre.",
+            tr("Aucune donnée n'est recalculée par l'app. Les autorisations servent uniquement à afficher l'activité et l'historique réel dans le podomètre."),
             color = TextGray,
             fontSize = 15.sp
         )
@@ -94,7 +99,7 @@ private fun HealthConnectPermissionsRationale(onContinue: () -> Unit) {
         TextButton(onClick = {
             openTrackWebPage(context, TRACK_PRIVACY_URL) { errorMessage = it }
         }) {
-            Text("Politique de confidentialité", color = NeonBlue)
+            Text(tr("Politique de confidentialité"), color = NeonBlue)
         }
         errorMessage?.let { Text(it, color = NeonRed) }
         Button(
@@ -102,7 +107,7 @@ private fun HealthConnectPermissionsRationale(onContinue: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)
         ) {
-            Text("Revenir a l'app", color = DarkBg, fontWeight = FontWeight.Bold)
+            Text(tr("Revenir a l'app"), color = DarkBg, fontWeight = FontWeight.Bold)
         }
     }
 }

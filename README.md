@@ -73,6 +73,7 @@ La CI GitHub Actions (`.github/workflows/ci.yml`) lance ces trois suites sur cha
 ## Documentation
 
 - [`docs/estimation-1rm.md`](docs/estimation-1rm.md) : définition commune du 1RM estimé (Android et PC).
+- [`docs/traduction.md`](docs/traduction.md) : langue de l'app (anglais en bêta) et ajout de traductions.
 - [`docs/export-chatgpt.md`](docs/export-chatgpt.md) : export vers ChatGPT et retrait de l'ancien connecteur.
 - [`security-tests/README.md`](security-tests/README.md) : tests des règles et rôle administrateur.
 - [`track-desktop/README.md`](track-desktop/README.md) : application PC.

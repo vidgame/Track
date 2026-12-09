@@ -97,7 +97,7 @@ private fun PedometerHistoryChart(points: List<StepChartPoint>) {
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        "${tooltipDateFormat.format(Date(point.date))} à ${formatStepCount(point.steps)} pas",
+                        tr("%s à %s pas", tooltipDateFormat.format(Date(point.date)), formatStepCount(point.steps)),
                         color = TextWhite,
                         fontSize = 12.sp
                     )
@@ -249,7 +249,7 @@ internal fun PedometerWeeklyBarChart(points: List<StepChartPoint>, selectedWeekO
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        "${tooltipDateFormat.format(Date(point.date))} • ${formatStepCount(point.steps)} pas",
+                        tr("%s • %s pas", tooltipDateFormat.format(Date(point.date)), formatStepCount(point.steps)),
                         color = TextWhite,
                         fontSize = 12.sp
                     )

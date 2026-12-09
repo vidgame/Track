@@ -21,7 +21,7 @@ internal object FirebaseAuthSession : AuthSession {
     override val currentEmail: String? get() = FirebaseAuth.getInstance().currentUser?.email
     override suspend fun signInWithGoogle(idToken: String): Pair<String, String?> {
         val user = FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await().user
-            ?: error("Compte Firebase absent")
+            ?: error(tr("Compte Firebase absent"))
         return user.uid to user.email
     }
     override fun signOut() = FirebaseAuth.getInstance().signOut()

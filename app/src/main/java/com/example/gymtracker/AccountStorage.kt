@@ -46,18 +46,18 @@ internal fun applyAccountPreferences(prefs: SharedPreferences, raw: String) {
         val value = json.get(key)
         when {
             key == "bodyweight_kg" -> {
-                require(value is Number && value.toFloat().isFinite() && value.toFloat() >= 0f) { "Poids du corps invalide." }
+                require(value is Number && value.toFloat().isFinite() && value.toFloat() >= 0f) { tr("Poids du corps invalide.") }
                 editor.putFloat(key, value.toFloat())
             }
             key == "auto_sync" || key.startsWith("fav_") -> {
-                require(value is Boolean) { "Préférence booléenne invalide : $key" }
+                require(value is Boolean) { tr("Préférence booléenne invalide : %s", key) }
                 editor.putBoolean(key, value)
             }
             else -> {
-                require(value is String) { "Préférence texte invalide : $key" }
+                require(value is String) { tr("Préférence texte invalide : %s", key) }
                 editor.putString(key, value)
             }
         }
     }
-    check(editor.commit()) { "Impossible de restaurer les préférences du compte." }
+    check(editor.commit()) { tr("Impossible de restaurer les préférences du compte.") }
 }

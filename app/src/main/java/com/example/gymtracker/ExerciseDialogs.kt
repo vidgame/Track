@@ -209,18 +209,18 @@ fun RecordActionDialog(
                 }
                 Spacer(modifier = Modifier.height(20.dp))
 
-                Button(onClick = onToggleFavorite, colors = ButtonDefaults.buttonColors(containerColor = if(isFavorite) NeonRed.copy(alpha=0.2f) else CardBgElevated), modifier = Modifier.fillMaxWidth()) { Icon(if(isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if(isFavorite) NeonRed else TextGray); Spacer(modifier = Modifier.width(8.dp)); Text(if(isFavorite) "Retirer des Favoris" else "Ajouter aux Favoris", color = if(isFavorite) NeonRed else TextGray) }
+                Button(onClick = onToggleFavorite, colors = ButtonDefaults.buttonColors(containerColor = if(isFavorite) NeonRed.copy(alpha=0.2f) else CardBgElevated), modifier = Modifier.fillMaxWidth()) { Icon(if(isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if(isFavorite) NeonRed else TextGray); Spacer(modifier = Modifier.width(8.dp)); Text(if(isFavorite) tr("Retirer des Favoris") else tr("Ajouter aux Favoris"), color = if(isFavorite) NeonRed else TextGray) }
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(onClick = onEdit, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Edit, null, tint = NeonBlue); Spacer(modifier = Modifier.width(8.dp)); Text("Modifier", color = TextWhite) }
+                Button(onClick = onEdit, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Edit, null, tint = NeonBlue); Spacer(modifier = Modifier.width(8.dp)); Text(tr("Modifier"), color = TextWhite) }
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(onClick = onDelete, colors = ButtonDefaults.buttonColors(containerColor = NeonRed.copy(alpha = 0.15f)), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Delete, null, tint = NeonRed); Spacer(modifier = Modifier.width(8.dp)); Text("Supprimer", color = NeonRed) }
+                Button(onClick = onDelete, colors = ButtonDefaults.buttonColors(containerColor = NeonRed.copy(alpha = 0.15f)), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Delete, null, tint = NeonRed); Spacer(modifier = Modifier.width(8.dp)); Text(tr("Supprimer"), color = NeonRed) }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onAddMedia, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), modifier = Modifier.weight(1f)) { Icon(Icons.Default.AddPhotoAlternate, null, tint = TextWhite); Spacer(modifier = Modifier.width(6.dp)); Text("Média", color = TextWhite, fontSize = 12.sp) }
-                    Button(onClick = onShare, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), modifier = Modifier.weight(1f)) { Icon(Icons.Default.Share, null, tint = TextWhite); Spacer(modifier = Modifier.width(6.dp)); Text("Partager", color = TextWhite, fontSize = 12.sp) }
+                    Button(onClick = onAddMedia, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), modifier = Modifier.weight(1f)) { Icon(Icons.Default.AddPhotoAlternate, null, tint = TextWhite); Spacer(modifier = Modifier.width(6.dp)); Text(tr("Média"), color = TextWhite, fontSize = 12.sp) }
+                    Button(onClick = onShare, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), modifier = Modifier.weight(1f)) { Icon(Icons.Default.Share, null, tint = TextWhite); Spacer(modifier = Modifier.width(6.dp)); Text(tr("Partager"), color = TextWhite, fontSize = 12.sp) }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                TextButton(onClick = onDismiss) { Text("Fermer", color = TextGray) }
+                TextButton(onClick = onDismiss) { Text(tr("Fermer"), color = TextGray) }
             }
         }
     }
@@ -228,7 +228,7 @@ fun RecordActionDialog(
 
 @Composable
 fun DeleteConfirmationDialog(title: String, message: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title, fontWeight = FontWeight.Bold, color = TextWhite) }, text = { Text(message, color = TextGray) }, containerColor = CardBgElevated, confirmButton = { Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = NeonRed)) { Text("Supprimer", color = TextWhite) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler", color = TextGray) } })
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title, fontWeight = FontWeight.Bold, color = TextWhite) }, text = { Text(message, color = TextGray) }, containerColor = CardBgElevated, confirmButton = { Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = NeonRed)) { Text(tr("Supprimer"), color = TextWhite) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler"), color = TextGray) } })
 }
 
 @Composable
@@ -254,13 +254,13 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
     Dialog(onDismissRequest = onDismiss) {
         Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(listOf(CardBgElevated, CardBg))).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))) {
             Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(NeonBlue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Icon(if (existingRecord != null) Icons.Default.Edit else Icons.Default.Add, null, tint = NeonBlue, modifier = Modifier.size(32.dp)) }; Spacer(modifier = Modifier.height(16.dp)); Text(if(existingRecord!=null) "Modifier la série" else "Nouvelle Série", color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(24.dp))
+                Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(NeonBlue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Icon(if (existingRecord != null) Icons.Default.Edit else Icons.Default.Add, null, tint = NeonBlue, modifier = Modifier.size(32.dp)) }; Spacer(modifier = Modifier.height(16.dp)); Text(if(existingRecord!=null) tr("Modifier la série") else tr("Nouvelle Série"), color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(24.dp))
                 Card(modifier = Modifier.fillMaxWidth().clickable { datePicker.show() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = weight,
                         onValueChange = { weight = it },
-                        label = { Text(if (isBodyweight) "Leste" else "Poids") },
+                        label = { Text(if (isBodyweight) tr("Leste") else tr("Poids")) },
                         placeholder = if (isBodyweight) ({ Text("0") }) else null,
                         suffix = { Text("kg") },
                         modifier = Modifier.weight(1f),
@@ -268,14 +268,14 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray, focusedSuffixColor = TextWhite, unfocusedSuffixColor = TextGray)
                     )
-                    OutlinedTextField(value = reps, onValueChange = { reps = it }, label = { Text("Reps") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray))
+                    OutlinedTextField(value = reps, onValueChange = { reps = it }, label = { Text(tr("Reps")) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray))
                 }
                 if (isBodyweight) {
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = bodyweightInput,
                         onValueChange = { bodyweightInput = it },
-                        label = { Text("Poids du corps") },
+                        label = { Text(tr("Poids du corps")) },
                         suffix = { Text("kg") },
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -298,7 +298,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Notes") },
+                    label = { Text(tr("Notes")) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     maxLines = 4,
@@ -314,7 +314,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     )
                 )
                 if (validationError) {
-                    Text("Saisis un poids valide et au moins 1 répétition. En poids de corps, renseigne aussi ton poids (supérieur à 0).", color = NeonRed, fontSize = 12.sp)
+                    Text(tr("Saisis un poids valide et au moins 1 répétition. En poids de corps, renseigne aussi ton poids (supérieur à 0)."), color = NeonRed, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = {
@@ -328,7 +328,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         val cleanNote = note.trim().ifBlank { null }
                         onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote))
                     } else validationError = true
-                }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) "Valider" else "Enregistrer", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) tr("Valider") else tr("Enregistrer"), color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
             }
         }
     }
@@ -345,16 +345,16 @@ fun PremiumAddExerciseDialog(
     Dialog(onDismissRequest = { if (!isSaving) onDismiss() }) {
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
-                Text("Nouvel Exercice", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(16.dp)); OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nom") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = TextDarkGray)); Spacer(modifier = Modifier.height(16.dp)); Text("Catégorie", color = TextGray); Spacer(modifier = Modifier.height(8.dp))
-                LazyVerticalGrid(columns = GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(150.dp)) { items(CATEGORIES) { cat -> Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (cat == selectedCat) cat.color else CardBgElevated).clickable { selectedCat = cat }.padding(8.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Image(painter = painterResource(id = cat.iconRes), contentDescription = null, modifier = Modifier.size(24.dp)); Text(cat.name, fontSize = 10.sp, color = if (cat == selectedCat) Color.White else TextGray) } } } }
+                Text(tr("Nouvel Exercice"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(16.dp)); OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Nom")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = TextDarkGray)); Spacer(modifier = Modifier.height(16.dp)); Text(tr("Catégorie"), color = TextGray); Spacer(modifier = Modifier.height(8.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(150.dp)) { items(CATEGORIES) { cat -> Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (cat == selectedCat) cat.color else CardBgElevated).clickable { selectedCat = cat }.padding(8.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Image(painter = painterResource(id = cat.iconRes), contentDescription = null, modifier = Modifier.size(24.dp)); Text(cat.label, fontSize = 10.sp, color = if (cat == selectedCat) Color.White else TextGray) } } } }
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Poids de corps", color = TextWhite, fontWeight = FontWeight.Medium)
+                    Text(tr("Poids de corps"), color = TextWhite, fontWeight = FontWeight.Medium)
                     Switch(checked = isBodyweight, onCheckedChange = { isBodyweight = it }, colors = SwitchDefaults.colors(checkedThumbColor = NeonBlue, checkedTrackColor = NeonBlue.copy(alpha = 0.3f), uncheckedThumbColor = TextGray, uncheckedTrackColor = DarkBg))
                 }
                 if (isBodyweight) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("Le poids du corps se définit dans le profil.", color = TextGray, fontSize = 12.sp)
+                    Text(tr("Le poids du corps se définit dans le profil."), color = TextGray, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 errorMessage?.let { Text(it, color = NeonRed, fontSize = 12.sp) }
@@ -362,7 +362,7 @@ fun PremiumAddExerciseDialog(
                     if (name.isNotBlank()) {
                         onConfirm(name, selectedCat.name, isBodyweight, 0f)
                     }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text(if (isSaving) "Enregistrement…" else "Créer", color = Color.Black) }
+                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text(if (isSaving) tr("Enregistrement…") else tr("Créer"), color = Color.Black) }
             }
         }
     }
@@ -376,16 +376,16 @@ fun EditExerciseDialog(currentName: String, currentCategory: String, currentIsBo
     Dialog(onDismissRequest = onDismiss) {
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp)) {
-                Text("Modifier", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(16.dp)); OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nom") }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = TextDarkGray)); Spacer(modifier = Modifier.height(16.dp)); Text("Catégorie", color = TextGray)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) { items(CATEGORIES) { cat -> FilterChip(selected = cat == selectedCat, onClick = { selectedCat = cat }, label = { Text(cat.name) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color)) } }
+                Text(tr("Modifier"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(16.dp)); OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Nom")) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = TextDarkGray)); Spacer(modifier = Modifier.height(16.dp)); Text(tr("Catégorie"), color = TextGray)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) { items(CATEGORIES) { cat -> FilterChip(selected = cat == selectedCat, onClick = { selectedCat = cat }, label = { Text(cat.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color)) } }
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Poids de corps", color = TextWhite, fontWeight = FontWeight.Medium)
+                    Text(tr("Poids de corps"), color = TextWhite, fontWeight = FontWeight.Medium)
                     Switch(checked = isBodyweight, onCheckedChange = { isBodyweight = it }, colors = SwitchDefaults.colors(checkedThumbColor = NeonBlue, checkedTrackColor = NeonBlue.copy(alpha = 0.3f), uncheckedThumbColor = TextGray, uncheckedTrackColor = DarkBg))
                 }
                 if (isBodyweight) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("Le poids du corps se définit dans le profil.", color = TextGray, fontSize = 12.sp)
+                    Text(tr("Le poids du corps se définit dans le profil."), color = TextGray, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = {
@@ -393,7 +393,7 @@ fun EditExerciseDialog(currentName: String, currentCategory: String, currentIsBo
                         val bw = if (isBodyweight) currentBodyweightKg else 0f
                         onConfirm(name, selectedCat.name, isBodyweight, bw)
                     }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text("Mettre à jour", color = Color.Black) }
+                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text(tr("Mettre à jour"), color = Color.Black) }
             }
         }
     }

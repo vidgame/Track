@@ -28,15 +28,15 @@ internal fun MandatoryUpdateScreen(info: AppUpdateInfo) {
     Box(Modifier.fillMaxSize().background(DarkBg).safeDrawingPadding().padding(18.dp), contentAlignment = Alignment.Center) {
         UpdatePresentation(
             version = info.targetVersion,
-            title = info.title.ifBlank { "Mets Track à jour." },
-            subtitle = "Installe la dernière version pour continuer à utiliser l’app.",
+            title = info.title.ifBlank { tr("Mets Track à jour.") },
+            subtitle = tr("Installe la dernière version pour continuer à utiliser l’app."),
             notes = info.message,
             currentVersion = context.installedAppVersionCompat(),
             primaryLabel = when (downloadState.phase) {
-                InAppUpdatePhase.Downloading -> "Téléchargement en cours…"
-                InAppUpdatePhase.Installing -> "Installer la mise à jour"
-                InAppUpdatePhase.Failed -> "Réessayer la mise à jour"
-                else -> "Mettre à jour Track"
+                InAppUpdatePhase.Downloading -> tr("Téléchargement en cours…")
+                InAppUpdatePhase.Installing -> tr("Installer la mise à jour")
+                InAppUpdatePhase.Failed -> tr("Réessayer la mise à jour")
+                else -> tr("Mettre à jour Track")
             },
             primaryEnabled = info.downloadUrl.isNotBlank() && downloadState.phase != InAppUpdatePhase.Downloading,
             onPrimary = {
@@ -44,7 +44,7 @@ internal fun MandatoryUpdateScreen(info: AppUpdateInfo) {
                 else InAppUpdateInstaller.start(context, info)
             },
             status = {
-                if (info.downloadUrl.isBlank()) Text("La mise à jour est momentanément indisponible. Réessaie plus tard.",
+                if (info.downloadUrl.isBlank()) Text(tr("La mise à jour est momentanément indisponible. Réessaie plus tard."),
                     color = NeonOrange, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp))
                 if (downloadState.phase != InAppUpdatePhase.Idle) InAppUpdateStatusCard(
                     modifier = Modifier.fillMaxWidth(), onPrimaryAction = null, onDismiss = null)
@@ -59,15 +59,15 @@ internal fun RecommendedUpdateDialog(info: AppUpdateInfo, onUpdate: () -> Unit, 
     val downloadState = InAppUpdateInstaller.state
     UpdateAnnouncementDialog(
         version = info.targetVersion,
-        title = info.title.ifBlank { "Une nouvelle version de Track." },
-        subtitle = "Une nouvelle version est disponible. Découvre les dernières améliorations de ton app.",
+        title = info.title.ifBlank { tr("Une nouvelle version de Track.") },
+        subtitle = tr("Une nouvelle version est disponible. Découvre les dernières améliorations de ton app."),
         notes = info.message,
         currentVersion = context.installedAppVersionCompat(),
-        primaryLabel = if (downloadState.phase == InAppUpdatePhase.Downloading) "Téléchargement en cours…" else "Mettre à jour Track",
-        onPrimary = onUpdate, onDismiss = onLater, secondaryLabel = "Plus tard",
+        primaryLabel = if (downloadState.phase == InAppUpdatePhase.Downloading) tr("Téléchargement en cours…") else tr("Mettre à jour Track"),
+        onPrimary = onUpdate, onDismiss = onLater, secondaryLabel = tr("Plus tard"),
         primaryEnabled = info.downloadUrl.isNotBlank() && downloadState.phase != InAppUpdatePhase.Downloading,
         status = {
-            if (info.downloadUrl.isBlank()) Text("La mise à jour est momentanément indisponible.", color = NeonOrange, fontSize = 12.sp)
+            if (info.downloadUrl.isBlank()) Text(tr("La mise à jour est momentanément indisponible."), color = NeonOrange, fontSize = 12.sp)
             if (downloadState.phase == InAppUpdatePhase.Downloading || downloadState.phase == InAppUpdatePhase.Installing) {
                 InAppUpdateStatusCard(modifier = Modifier.fillMaxWidth(),
                     onPrimaryAction = if (downloadState.phase == InAppUpdatePhase.Installing) ({ InAppUpdateInstaller.retryInstall(context) }) else null,
@@ -81,9 +81,9 @@ internal fun RecommendedUpdateDialog(info: AppUpdateInfo, onUpdate: () -> Unit, 
 internal fun WhatsNewDialog(version: String, content: String, onDismiss: () -> Unit) {
     UpdateAnnouncementDialog(
         version = version, installed = true,
-        title = "Du nouveau dans Track.",
-        subtitle = "Ta mise à jour est installée. Voici ce qui change pour tes prochaines séances.",
-        notes = content, primaryLabel = "C’est parti", onPrimary = onDismiss, onDismiss = onDismiss
+        title = tr("Du nouveau dans Track."),
+        subtitle = tr("Ta mise à jour est installée. Voici ce qui change pour tes prochaines séances."),
+        notes = content, primaryLabel = tr("C’est parti"), onPrimary = onDismiss, onDismiss = onDismiss
     )
 }
 
@@ -108,9 +108,9 @@ internal fun InAppUpdateStatusCard(
         ) {
             Text(
                 when (state.phase) {
-                    InAppUpdatePhase.Downloading -> "Téléchargement ${state.targetVersion}"
-                    InAppUpdatePhase.Installing -> "Installation ${state.targetVersion}"
-                    InAppUpdatePhase.Failed -> "Mise à jour interrompue"
+                    InAppUpdatePhase.Downloading -> tr("Téléchargement %s", state.targetVersion)
+                    InAppUpdatePhase.Installing -> tr("Installation %s", state.targetVersion)
+                    InAppUpdatePhase.Failed -> tr("Mise à jour interrompue")
                     InAppUpdatePhase.Idle -> ""
                 },
                 color = TextWhite,
@@ -155,14 +155,14 @@ internal fun InAppUpdateStatusCard(
                                 shape = RoundedCornerShape(14.dp)
                             ) {
                                 Text(
-                                    if (state.phase == InAppUpdatePhase.Failed) "Réessayer" else "Installer",
+                                    if (state.phase == InAppUpdatePhase.Failed) tr("Réessayer") else tr("Installer"),
                                     color = Color.Black,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                         if (onDismiss != null && state.phase != InAppUpdatePhase.Downloading) {
-                            TextButton(onClick = onDismiss) { Text("Fermer", color = TextGray) }
+                            TextButton(onClick = onDismiss) { Text(tr("Fermer"), color = TextGray) }
                         }
                     }
                 }
@@ -173,9 +173,9 @@ internal fun InAppUpdateStatusCard(
 }
 
 private fun formatUpdateBytes(bytes: Long): String {
-    if (bytes < 1024) return "$bytes o"
+    if (bytes < 1024) return tr("%s o", bytes)
     val kb = bytes / 1024f
-    if (kb < 1024f) return String.format(Locale.US, "%.1f Ko", kb)
+    if (kb < 1024f) return String.format(Locale.US, tr("%.1f Ko"), kb)
     val mb = kb / 1024f
-    return String.format(Locale.US, "%.1f Mo", mb)
+    return String.format(Locale.US, tr("%.1f Mo"), mb)
 }

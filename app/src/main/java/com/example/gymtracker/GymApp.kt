@@ -43,7 +43,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                 Text(vm.syncState.value.label(),
                     color = TextGray, modifier = Modifier.padding(24.dp))
                 if (vm.syncState.value.isError) {
-                    TextButton(onClick = { vm.initializeSession() }) { Text("Réessayer") }
+                    TextButton(onClick = { vm.initializeSession() }) { Text(tr("Réessayer")) }
                 }
             }
         }
@@ -53,19 +53,19 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     vm.syncConflict.value?.let { revision ->
         AlertDialog(
             onDismissRequest = vm::dismissSyncConflict,
-            title = { Text("Sauvegardes différentes") },
+            title = { Text(tr("Sauvegardes différentes")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(vm.syncConflictMessage.value ?: "Le téléphone et le cloud contiennent des données différentes. Choisis la version à conserver. Une copie des données remplacées sera conservée.")
+                    Text(vm.syncConflictMessage.value ?: tr("Le téléphone et le cloud contiennent des données différentes. Choisis la version à conserver. Une copie des données remplacées sera conservée."))
                     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { vm.dismissSyncConflict(); vm.triggerSync(revision) }) {
-                        Text("Remplacer le cloud par le téléphone")
+                        Text(tr("Remplacer le cloud par le téléphone"))
                     }
                     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { vm.dismissSyncConflict(); vm.restoreFromCloud() }) {
-                        Text("Remplacer le téléphone par le cloud")
+                        Text(tr("Remplacer le téléphone par le cloud"))
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = vm::dismissSyncConflict) { Text("Plus tard") } }
+            confirmButton = { TextButton(onClick = vm::dismissSyncConflict) { Text(tr("Plus tard")) } }
         )
     }
     val isLoggedIn by vm.isLoggedIn
@@ -213,7 +213,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                 if (vm.isCheckingLoginSync) {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)
-                            .semantics { contentDescription = "Synchronisation en cours" },
+                            .semantics { contentDescription = tr("Synchronisation en cours") },
                         color = NeonBlue, trackColor = DarkBg
                     )
                 }

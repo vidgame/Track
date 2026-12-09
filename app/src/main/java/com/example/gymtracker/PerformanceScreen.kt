@@ -189,9 +189,9 @@ import kotlin.coroutines.resumeWithException
 private fun formatGoalNumber(value: Float): String = value.toString().removeSuffix(".0")
 
 private fun goalTargetLabel(goal: Goal, exercise: Exercise?): String {
-    val repsLabel = if (goal.targetReps <= 1) "1 rep" else "${goal.targetReps} reps"
+    val repsLabel = if (goal.targetReps <= 1) tr("1 rep") else tr("%s reps", goal.targetReps)
     return if (exercise?.isBodyweight == true) {
-        "$repsLabel • Leste +${formatGoalNumber(goal.targetWeight)} kg"
+        tr("%s • Leste +%s kg", repsLabel, formatGoalNumber(goal.targetWeight))
     } else {
         "$repsLabel • ${formatGoalNumber(goal.targetWeight)} kg"
     }
@@ -200,9 +200,9 @@ private fun goalTargetLabel(goal: Goal, exercise: Exercise?): String {
 
 
 private fun goalModeLabel(goal: Goal): String = buildString {
-    append(if (goal.autoValidate) "Auto" else "Manuel")
+    append(if (goal.autoValidate) tr("Auto") else tr("Manuel"))
     append(" • ")
-    append(if (goal.exactMatch) "Précise" else "Équivalente")
+    append(if (goal.exactMatch) tr("Précise") else tr("Équivalente"))
 }
 
 private fun goalSummary(goal: Goal, exercise: Exercise?): String = buildString {
@@ -304,13 +304,13 @@ internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLev
             }
             item(key = "goal-overview", contentType = "heading") {
                 Column(Modifier.padding(top = 16.dp, bottom = 8.dp)) {
-                    RecordsSectionHeading("Mes objectifs", "$completedCount / ${goals.size} atteints")
-                    Text(if (completedCount == goals.size) "Chaque objectif compte." else pluralStringResource(R.plurals.goals_in_progress, goals.size - completedCount, goals.size - completedCount),
+                    RecordsSectionHeading(tr("Mes objectifs"), tr("%s / %s atteints", completedCount, goals.size))
+                    Text(if (completedCount == goals.size) tr("Chaque objectif compte.") else pluralStringResource(R.plurals.goals_in_progress, goals.size - completedCount, goals.size - completedCount),
                         color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                 }
             }
             if (goals.isEmpty()) item(key = "no-goals", contentType = "empty") {
-                RecordsEmptyState("Aucun objectif pour le moment", "Ajoute un objectif de poids ou de répétitions pour fixer ton prochain cap.")
+                RecordsEmptyState(tr("Aucun objectif pour le moment"), tr("Ajoute un objectif de poids ou de répétitions pour fixer ton prochain cap."))
             }
             items(activeGoals, key = { it.id }, contentType = { "goal" }) { goal ->
                 Box(Modifier.animateItem()) {
@@ -322,7 +322,7 @@ internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLev
                 item(key = "completed-heading", contentType = "heading") {
                     Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CheckCircle, null, tint = NeonGreen.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
-                        Text("Objectifs atteints", color = TextGray, fontWeight = FontWeight.Medium, fontSize = 13.sp,
+                        Text(tr("Objectifs atteints"), color = TextGray, fontWeight = FontWeight.Medium, fontSize = 13.sp,
                             modifier = Modifier.padding(start = 8.dp))
                     }
                 }
@@ -337,8 +337,8 @@ internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLev
         ExtendedFloatingActionButton(onClick = { showAddGoalDialog = true }, containerColor = NeonPurple,
             contentColor = TextWhite, shape = RoundedCornerShape(18.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
-            icon = { Icon(Icons.Default.Add, "Ajouter Objectif") },
-            text = { Text("Nouvel objectif", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) })
+            icon = { Icon(Icons.Default.Add, tr("Ajouter Objectif")) },
+            text = { Text(tr("Nouvel objectif"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp) })
     }
     if (showAddGoalDialog) PremiumGoalDialog(
         exercises = allExercises,
@@ -405,8 +405,8 @@ internal fun LevelsDialog(score: ProgressionScore, onDismiss: () -> Unit) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 20.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Ta progression", color = TextWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text("1 % de progrès = 1 point", color = TextGray, fontSize = 12.sp,
+                            Text(tr("Ta progression"), color = TextWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("1 % de progrès = 1 point"), color = TextGray, fontSize = 12.sp,
                                 modifier = Modifier.padding(top = 3.dp))
                         }
                         Icon(Icons.Rounded.EmojiEvents, null, tint = NeonPurple, modifier = Modifier.size(25.dp))
@@ -415,7 +415,7 @@ internal fun LevelsDialog(score: ProgressionScore, onDismiss: () -> Unit) {
                         .background(NeonPurple.copy(alpha = 0.09f), RoundedCornerShape(18.dp)).padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("TON NIVEAU", color = TextGray, fontSize = 10.sp, letterSpacing = 1.sp)
+                                Text(tr("TON NIVEAU"), color = TextGray, fontSize = 10.sp, letterSpacing = 1.sp)
                                 Text(score.level.title, color = TextWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             }
                             Text("${score.points} pts", color = NeonPurple, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -424,13 +424,13 @@ internal fun LevelsDialog(score: ProgressionScore, onDismiss: () -> Unit) {
                             .padding(top = 14.dp).height(6.dp).clip(CircleShape), color = NeonPurple, trackColor = CardBgElevated)
                         Text(score.progressScale, color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 9.dp))
                         Text(score.progressLabel, color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 9.dp))
-                        Text(score.nextLevel?.let { "Encore ${it.minimumPoints - score.points} pts pour ${it.title}" }
-                            ?: "Dernier niveau atteint", color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 9.dp))
+                        Text(score.nextLevel?.let { tr("Encore %s pts pour %s", it.minimumPoints - score.points, it.title) }
+                            ?: tr("Dernier niveau atteint"), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 9.dp))
                     }
-                    Text("TES EXERCICES", color = TextGray, fontSize = 10.sp, letterSpacing = 1.sp,
+                    Text(tr("TES EXERCICES"), color = TextGray, fontSize = 10.sp, letterSpacing = 1.sp,
                         modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
                     if (score.exercises.isEmpty()) {
-                        Text("Enregistre un exercice sur deux jours pour voir tes progrès.", color = TextGray,
+                        Text(tr("Enregistre un exercice sur deux jours pour voir tes progrès."), color = TextGray,
                             fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(vertical = 6.dp))
                     } else {
                         val visibleExercises = if (showAllExercises) score.exercises else score.exercises.take(3)
@@ -443,37 +443,37 @@ internal fun LevelsDialog(score: ProgressionScore, onDismiss: () -> Unit) {
                         }
                         if (score.exercises.size > 3) {
                             TextButton(onClick = { showAllExercises = !showAllExercises }, contentPadding = PaddingValues(0.dp)) {
-                                Text(if (showAllExercises) "Voir moins" else "Voir les ${score.exercises.size} exercices", color = NeonPurple, fontSize = 12.sp)
+                                Text(if (showAllExercises) tr("Voir moins") else tr("Voir les %s exercices", score.exercises.size), color = NeonPurple, fontSize = 12.sp)
                             }
                         }
                     }
                     HorizontalDivider(Modifier.padding(top = 12.dp), color = TextWhite.copy(alpha = 0.06f))
-                    ProgressionDisclosure("Tous les niveaux", showLevels) { showLevels = !showLevels }
+                    ProgressionDisclosure(tr("Tous les niveaux"), showLevels) { showLevels = !showLevels }
                     if (showLevels) {
                         PROGRESSION_LEVELS.forEach { level ->
                             val current = level == score.level
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(level.title + if (current) " · actuel" else "", color = if (current) NeonPurple else TextGray,
+                                Text(level.title + if (current) tr(" · actuel") else "", color = if (current) NeonPurple else TextGray,
                                     fontSize = 12.sp, modifier = Modifier.weight(1f))
                                 Text("${level.minimumPoints} pts", color = if (current) NeonPurple else TextGray, fontSize = 12.sp)
                             }
                         }
                     }
                     HorizontalDivider(color = TextWhite.copy(alpha = 0.06f))
-                    ProgressionDisclosure("Comment ça marche ?", showCalculation) { showCalculation = !showCalculation }
+                    ProgressionDisclosure(tr("Comment ça marche ?"), showCalculation) { showCalculation = !showCalculation }
                     if (showCalculation) {
-                        Text("1 % de progrès en 1RM estimé = 1 point, jusqu’à 100 pts par exercice.",
+                        Text(tr("1 % de progrès en 1RM estimé = 1 point, jusqu’à 100 pts par exercice."),
                             color = TextGray, fontSize = 12.sp, lineHeight = 18.sp)
-                        Text("On compare ton meilleur résultat au meilleur du premier jour.",
+                        Text(tr("On compare ton meilleur résultat au meilleur du premier jour."),
                             color = TextGray, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-                        Text("2 jours distincts · 1 à 12 reps · poids du corps renseigné si nécessaire.",
+                        Text(tr("2 jours distincts · 1 à 12 reps · poids du corps renseigné si nécessaire."),
                             color = TextGray, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-                        Text("Total arrondi à l’entier inférieur ; il change si tu modifies ton historique.",
+                        Text(tr("Total arrondi à l’entier inférieur ; il change si tu modifies ton historique."),
                             color = TextGray, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text("Fermer", color = NeonPurple)
+                    Text(tr("Fermer"), color = NeonPurple)
                 }
             }
         }
@@ -505,7 +505,7 @@ fun ExerciseCard(exercise: Exercise, progress: Int, onClick: () -> Unit, iconBit
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f).padding(end = 10.dp)) {
                 Text(exercise.name, color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(exercise.category, color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(categoryLabel(exercise.category), color = TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             if (progress != 0) {
                 val color = if (progress > 0) NeonGreen else NeonRed
@@ -526,7 +526,7 @@ fun GoalItem(goal: Goal, linkedExercise: Exercise?, onToggle: () -> Unit, onEdit
     var showDeleteConfirm by remember { mutableStateOf(false) }
     GoalCardContent(goal, linkedExercise?.name, goalTargetLabel(goal, linkedExercise), goalModeLabel(goal),
         onToggle = onToggle, onEdit = onEdit, onDelete = { showDeleteConfirm = true })
-    if (showDeleteConfirm) DeleteConfirmationDialog("Supprimer l'objectif ?", "Voulez-vous vraiment supprimer cet objectif ?", { onDelete(); showDeleteConfirm = false }, { showDeleteConfirm = false })
+    if (showDeleteConfirm) DeleteConfirmationDialog(tr("Supprimer l'objectif ?"), tr("Voulez-vous vraiment supprimer cet objectif ?"), { onDelete(); showDeleteConfirm = false }, { showDeleteConfirm = false })
 }
 
 @Composable
@@ -541,7 +541,7 @@ fun PremiumStatCard(category: GymCategory, progress: Int?, onClick: () -> Unit, 
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { if (iconBitmap != null) Image(iconBitmap, null, Modifier.size(32.dp)) else Icon(Icons.Rounded.FitnessCenter, null, tint = category.color, modifier = Modifier.size(28.dp)); if (progress != null) Icon(if (progress > 0) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown, null, tint = if (progress > 0) NeonGreen else NeonRed, modifier = Modifier.size(16.dp)) }
-            Column { Text(category.name, color = TextGray, fontSize = 12.sp); Text(text = if (progress == null) "--" else "${if(progress>0) "+" else ""}$progress%", color = if (progress != null && progress > 0) NeonGreen else if (progress != null && progress < 0) NeonRed else TextWhite, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) }
+            Column { Text(category.label, color = TextGray, fontSize = 12.sp); Text(text = if (progress == null) "--" else "${if(progress>0) "+" else ""}$progress%", color = if (progress != null && progress > 0) NeonGreen else if (progress != null && progress < 0) NeonRed else TextWhite, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) }
         }
     }
 }
@@ -563,7 +563,7 @@ fun LogItem(record: Record, performance: Float, weightDisplay: String, medalText
                     Text(" x ${record.reps}", color = TextGray, fontSize = 16.sp)
                     if (medalText != null && medalColor != null) { Spacer(modifier = Modifier.width(8.dp)); Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                 }
-                Text("Performance : ${performance.toInt()} kg", color = NeonBlue, fontSize = 12.sp)
+                Text(tr("Performance : %s kg", performance.toInt()), color = NeonBlue, fontSize = 12.sp)
             }
         }
     }
