@@ -49,6 +49,8 @@ pdf-writer = "0.15"
 subsetter = "0.2"
 ttf-parser = "0.25"
 miniz_oxide = "0.8"
+# Police de secours du PDF (déjà intégrée par egui : aucun octet supplémentaire).
+epaint_default_fonts = "0.38"
 # Divers
 directories = "6"
 sys-locale = "0.3"

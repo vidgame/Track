@@ -34,6 +34,13 @@ const SHOTS: [PageId; 10] = [
     PageId::Lab,
 ];
 
+/// Captures des boîtes de dialogue, après celles des pages.
+const DIALOGS: [&str; 2] = ["dialog-source", "dialog-export"];
+
+fn shot_name(i: usize) -> &'static str {
+    SHOTS.get(i).map_or_else(|| DIALOGS[i - SHOTS.len()], |p| p.key())
+}
+
 /// Boîtes de dialogue simulées : ouvrent `fixture.json`, enregistrent dans le dossier du test.
 pub struct Dialogs {
     dir: PathBuf,
@@ -55,6 +62,9 @@ impl FileDialogs for Dialogs {
 #[derive(Clone, Copy)]
 enum Stage {
     Restore,
+    Welcome(u32),
+    WelcomeCapture,
+    Checks,
     Import,
     Imported,
     Export(usize),
@@ -115,7 +125,21 @@ impl Smoke {
             return;
         }
         self.stage = match self.stage {
-            Stage::Restore => {
+            // Écran d'accueil (aucune donnée au démarrage).
+            Stage::Restore => Stage::Welcome(0),
+            Stage::Welcome(n) if n < 4 => Stage::Welcome(n + 1),
+            Stage::Welcome(_) => {
+                self.request_shot(ctx);
+                Stage::WelcomeCapture
+            }
+            Stage::WelcomeCapture => match self.take_shot() {
+                Some(img) => {
+                    self.save_png("welcome", &img);
+                    Stage::Checks
+                }
+                None => Stage::WelcomeCapture,
+            },
+            Stage::Checks => {
                 self.memory_checks(app);
                 Stage::Import
             }
@@ -170,36 +194,38 @@ impl Smoke {
                 Stage::Shot(0)
             }
             Stage::Shot(i) => {
-                app.state_mut().page = SHOTS[i];
+                match i.checked_sub(SHOTS.len()) {
+                    None => {
+                        app.set_dialog(None);
+                        app.state_mut().page = SHOTS[i];
+                    }
+                    // Boîtes de dialogue, sur la vue d'ensemble.
+                    Some(d) => {
+                        app.state_mut().page = PageId::Overview;
+                        app.set_dialog(Some(d == 0));
+                    }
+                }
                 app.mark_dirty();
                 Stage::Wait(i, 0)
             }
             // Quelques images pour que la mise en page (hauteurs mesurées) se stabilise.
             Stage::Wait(i, n) if n < 4 => Stage::Wait(i, n + 1),
             Stage::Wait(i, _) => {
-                let slot = self.shot.clone();
-                let ctx2 = ctx.clone();
-                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
-                    if let Ok(mut s) = slot.lock() {
-                        *s = Some(img);
-                    }
-                    ctx2.request_repaint();
-                })));
+                self.request_shot(ctx);
                 Stage::Capture(i)
             }
-            Stage::Capture(i) => {
-                let image = self.shot.lock().ok().and_then(|mut s| s.take());
-                match image {
-                    Some(img) => {
-                        let path = self.dir.join(format!("{}.png", SHOTS[i].key()));
-                        if let Err(e) = std::fs::write(&path, png(&img)) {
-                            self.errors.push(format!("Capture {} : {e}", SHOTS[i].key()));
-                        }
-                        if i + 1 < SHOTS.len() { Stage::Shot(i + 1) } else { Stage::Finish }
+            Stage::Capture(i) => match self.take_shot() {
+                Some(img) => {
+                    self.save_png(shot_name(i), &img);
+                    if i + 1 < SHOTS.len() + DIALOGS.len() {
+                        Stage::Shot(i + 1)
+                    } else {
+                        app.set_dialog(None);
+                        Stage::Finish
                     }
-                    None => Stage::Capture(i),
                 }
-            }
+                None => Stage::Capture(i),
+            },
             Stage::Finish => {
                 self.report_pdf(app);
                 self.write_result();
@@ -213,9 +239,30 @@ impl Smoke {
         };
     }
 
+    fn request_shot(&self, ctx: &egui::Context) {
+        let slot = self.shot.clone();
+        let ctx2 = ctx.clone();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
+            if let Ok(mut s) = slot.lock() {
+                *s = Some(img);
+            }
+            ctx2.request_repaint();
+        })));
+    }
+
+    fn take_shot(&self) -> Option<Arc<ColorImage>> {
+        self.shot.lock().ok().and_then(|mut s| s.take())
+    }
+
+    fn save_png(&mut self, name: &str, img: &ColorImage) {
+        if let Err(e) = std::fs::write(self.dir.join(format!("{name}.png")), png(img)) {
+            self.errors.push(format!("Capture {name} : {e}"));
+        }
+    }
+
     fn stage_name(&self) -> &'static str {
         match self.stage {
-            Stage::Restore => "restauration",
+            Stage::Restore | Stage::Welcome(_) | Stage::WelcomeCapture | Stage::Checks => "accueil",
             Stage::Import | Stage::Imported => "import",
             Stage::Export(_) | Stage::Exported(_) => "export",
             Stage::Forget | Stage::Forgotten => "effacement",

@@ -1,5 +1,5 @@
 {
-  "description": "Cas de référence du 1RM estimé (Epley, 1 à 12 répétitions). Lus par les tests Android (EstimatedOneRepMaxTest.kt) et PC (track-desktop/tests/analysis.test.mjs).",
+  "description": "Cas de référence du 1RM estimé (Epley, 1 à 12 répétitions). Lus par les tests Android (EstimatedOneRepMaxTest.kt) et PC (track-desktop/tests/analysis.rs).",
   "cases": [
     { "name": "série unique : la charge elle-même", "isBodyweight": false, "weight": 100, "reps": 1, "bodyweightKg": 0, "expected": 100 },
     { "name": "Epley à 10 répétitions", "isBodyweight": false, "weight": 100, "reps": 10, "bodyweightKg": 0, "expected": 133.3333 },

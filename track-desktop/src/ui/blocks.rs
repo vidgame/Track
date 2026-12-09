@@ -102,8 +102,8 @@ pub fn page(ui: &mut Ui, page: &Page, cx: &mut Cx) {
             Block::SectionTitle(a, b) => {
                 ui.add_space(28.0);
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 14.0), Sense::hover());
-                ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, spaced(a), regular(10.0), NOTE);
-                ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, spaced(b), regular(10.0), NOTE);
+                ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, a, regular(10.0), NOTE);
+                ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, b, regular(10.0), NOTE);
                 ui.add_space(15.0);
             }
             Block::Insights(items) => {
@@ -150,17 +150,10 @@ pub fn page(ui: &mut Ui, page: &Page, cx: &mut Cx) {
     }
 }
 
-/// Texte espacé des étiquettes en capitales (`letter-spacing`).
-fn spaced(s: &str) -> String {
-    s.to_owned()
-}
-
 fn metrics(ui: &mut Ui, id: Id, ms: &[Metric], narrow: bool) {
     let style = |m: &Metric| if m.accent { (hex(0x1c2620), hex(0x3c4c32), 10) } else { (PANEL, BORDER, 10) };
     let pad = if narrow { 18.0 } else { 21.0 };
     let gap = if narrow { 12.0 } else { 18.0 };
-    // Fond dégradé des indicateurs mis en avant : peint par-dessus le fond uni.
-    let top = ui.cursor().min;
     columns(ui, id, &[1.0, 1.0, 1.0, 1.0], gap, pad, ms, style, |ui, m| {
         let w = ui.available_width();
         let (r, _) = ui.allocate_exact_size(Vec2::new(w, 13.0), Sense::hover());
@@ -189,7 +182,6 @@ fn metrics(ui: &mut Ui, id: Id, ms: &[Metric], narrow: bool) {
         ui.add_space(10.0);
         widgets::label(ui, &m.detail, regular(10.0), MUTED);
     });
-    let _ = top;
 }
 
 fn insights(ui: &mut Ui, id: Id, items: &[InsightCard], narrow: bool) {
@@ -316,7 +308,7 @@ fn card_contents(ui: &mut Ui, c: &Card, cx: &mut Cx, id: Id) {
     for (i, item) in c.body.iter().enumerate() {
         let iid = id.with(("item", &c.title, i));
         match item {
-            Item::Line(l) => charts::line(ui, l, iid),
+            Item::Line(l) => charts::line(ui, l),
             Item::Scatter(s) => charts::scatter(ui, s),
             Item::Empty(t) => charts::empty(ui, t),
             Item::Bars(b) => charts::bars(ui, b),
@@ -433,22 +425,6 @@ fn measure(ui: &Ui, c: &Cell) -> (f32, f32) {
         max = max.min(250.0);
     }
     (max.max(word.max(sw)), word.max(sw))
-}
-
-pub fn column_widths(avail: f32, natural: &[f32], minimal: &[f32]) -> Vec<f32> {
-    let pad = 24.0;
-    let max: Vec<f32> = natural.iter().map(|w| w + pad).collect();
-    let min: Vec<f32> = minimal.iter().map(|w| w + pad).collect();
-    let (smax, smin): (f32, f32) = (max.iter().sum(), min.iter().sum());
-    if smax <= avail {
-        let extra = avail - smax;
-        max.iter().map(|w| w + extra * w / smax).collect()
-    } else if smin >= avail {
-        min
-    } else {
-        let k = (avail - smin) / (smax - smin);
-        min.iter().zip(&max).map(|(a, b)| a + (b - a) * k).collect()
-    }
 }
 
 pub fn table(ui: &mut Ui, t: &Table, cx: &mut Cx, id: Id) {

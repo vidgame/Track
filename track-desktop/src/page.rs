@@ -1682,6 +1682,24 @@ pub fn record_table(data: &Dataset, records: &[u32], include_exercise: bool) -> 
 }
 
 /// Texte affichable d'une page (contrôles et tests).
+/// Répartition des colonnes d'un tableau (algorithme automatique des navigateurs) : largeur
+/// naturelle si elle tient, sinon interpolation entre largeurs minimale et naturelle.
+pub fn column_widths(avail: f32, natural: &[f32], minimal: &[f32]) -> Vec<f32> {
+    let pad = 24.0;
+    let max: Vec<f32> = natural.iter().map(|w| w + pad).collect();
+    let min: Vec<f32> = minimal.iter().map(|w| w + pad).collect();
+    let (smax, smin): (f32, f32) = (max.iter().sum(), min.iter().sum());
+    if smax <= avail {
+        let extra = avail - smax;
+        max.iter().map(|w| w + extra * w / smax).collect()
+    } else if smin >= avail {
+        min
+    } else {
+        let k = (avail - smin) / (smax - smin);
+        min.iter().zip(&max).map(|(a, b)| a + (b - a) * k).collect()
+    }
+}
+
 pub fn page_text(page: &Page) -> String {
     let mut s = String::new();
     let mut push = |t: &str| {

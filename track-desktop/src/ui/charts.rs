@@ -33,7 +33,7 @@ pub fn empty(ui: &mut Ui, text: &str) {
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, regular(12.0), MUTED);
 }
 
-pub fn line(ui: &mut Ui, c: &LineChart, id: Id) {
+pub fn line(ui: &mut Ui, c: &LineChart) {
     let (w, h, l, r, top, bottom) = (720.0f32, c.height, 48.0f32, 12.0f32, 16.0f32, 32.0f32);
     let width = ui.available_width().max(200.0);
     let scale = width / w;
@@ -91,7 +91,6 @@ pub fn line(ui: &mut Ui, c: &LineChart, id: Id) {
         let text = c.tooltip(&c.points[i]);
         resp.on_hover_text_at_pointer(text);
     }
-    let _ = id;
 }
 
 pub fn scatter(ui: &mut Ui, s: &Scatter) {

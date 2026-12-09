@@ -1049,6 +1049,10 @@ impl App {
             }
         }
     }
+    /// `Some(true)` : choix de la source ; `Some(false)` : export.
+    pub(crate) fn set_dialog(&mut self, dialog: Option<bool>) {
+        self.dialog = dialog.map(|source| if source { Dialog::Source } else { Dialog::Export });
+    }
     pub(crate) fn clear_toast(&mut self) {
         self.toast = None;
     }

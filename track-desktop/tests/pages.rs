@@ -90,3 +90,23 @@ fn custom_period_is_kept() {
     state.set_dates(Some(&data), time::now_ms());
     assert_eq!(state.from, data.records[0].day);
 }
+
+#[test]
+fn every_page_renders_to_pdf() {
+    let data = demo_data();
+    let mut cache = AnalysisCache::default();
+    let mut state = ViewState::default();
+    state.set_dates(Some(&data), time::now_ms());
+    let out = std::env::var_os("TRACK_PDF_DIR").map(std::path::PathBuf::from);
+    for page in PageId::NAV {
+        state.page = page;
+        let p = build(&data, &mut cache, &mut state);
+        let report = track_desktop::pdf::Report { page: p, notices: vec!["Avertissement de test.".into()], footer: "Europe/Brussels".into() };
+        let bytes = track_desktop::pdf::render(&report).unwrap();
+        assert!(bytes.starts_with(b"%PDF-1.7"), "{}", page.key());
+        assert!(bytes.ends_with(b"%%EOF\n") || bytes.ends_with(b"%%EOF"), "{}", page.key());
+        if let Some(dir) = &out {
+            std::fs::write(dir.join(format!("{}.pdf", page.key())), bytes).unwrap();
+        }
+    }
+}
