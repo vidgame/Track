@@ -77,7 +77,7 @@ Une seule fenêtre est ouverte à la fois : un second lancement remet la premiè
 
 ## Performances et mémoire
 
-- Exécutable unique, interface native dessinée par le GPU (egui, OpenGL), sans Chromium ni Node : quelques dizaines de Mo de mémoire au lieu de plusieurs centaines pour Electron, et un démarrage quasi immédiat.
+- Exécutable unique d’environ 17 Mo (build release Linux), interface native dessinée par le GPU (egui, OpenGL), sans Chromium ni Node : un seul processus, environ 41 Mo de mémoire privée une fois la fenêtre ouverte (mesuré sous Linux avec le rendu OpenGL logiciel de Mesa), et un démarrage quasi immédiat.
 - La copie locale est relue au format binaire compact (`postcard`) déjà validé, sans analyse JSON ni normalisation complète.
 - Les séries sont stockées en structures compactes (jour et heure locaux précalculés, notes et noms partagés) ; les analyses sont calculées une fois par sélection et gardées dans un petit cache (6 entrées), réutilisé par les exports.
 - Les pages sont construites uniquement quand la sélection change ; l’affichage ne redessine que lors d’une interaction. Import, cloud, connexion et exports s’exécutent sur un fil de travail : l’interface ne se fige jamais.
