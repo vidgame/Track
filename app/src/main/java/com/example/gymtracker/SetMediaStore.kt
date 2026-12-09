@@ -46,15 +46,15 @@ internal data class SetMedia(
     companion object {
         fun fromJson(json: JSONObject): SetMedia {
             val id = json.getString("id")
-            require(UUID.fromString(id).toString() == id) { "Identifiant de média invalide." }
+            require(UUID.fromString(id).toString() == id) { tr("Identifiant de média invalide.") }
             val mime = json.getString("mime")
-            require(mime.startsWith("image/") || mime.startsWith("video/")) { "Type de média invalide." }
+            require(mime.startsWith("image/") || mime.startsWith("video/")) { tr("Type de média invalide.") }
             val snapshot = WorkoutSnapshot.fromJson(json.getString("set"))
             snapshot.validate()
             require(snapshot.exercises.size == 1 && snapshot.records.size == 1)
             require(snapshot.records.single().exerciseId == snapshot.exercises.single().id)
             val sha256 = if (json.has("sha256")) json.getString("sha256").also {
-                require(it.matches(Regex("[0-9a-f]{64}"))) { "Somme de contrôle de média invalide." }
+                require(it.matches(Regex("[0-9a-f]{64}"))) { tr("Somme de contrôle de média invalide.") }
             } else null
             return SetMedia(id, mime, snapshot.exercises.single(), snapshot.records.single(), json.getLong("addedAt"), json.optBoolean("favorite", false), sha256)
         }
@@ -68,10 +68,10 @@ internal fun copyMediaBounded(input: InputStream, output: OutputStream, limit: L
         val count = input.read(buffer)
         if (count < 0) break
         total += count
-        require(total <= limit) { "Fichier trop volumineux (maximum ${limit / 1024 / 1024} Mo)." }
+        require(total <= limit) { tr("Fichier trop volumineux (maximum %s Mo).", limit / 1024 / 1024) }
         output.write(buffer, 0, count)
     }
-    require(total > 0) { "Le fichier est vide." }
+    require(total > 0) { tr("Le fichier est vide.") }
     return total
 }
 
@@ -163,15 +163,15 @@ internal class SetMediaStore(private val context: Context,
     suspend fun add(owner: String, exercise: Exercise, record: Record, uri: Uri) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val existing = read(owner)
-            require(existing.size < MAX_MEDIA_COUNT) { "La médiathèque est pleine (2 000 médias)." }
-            val mime = context.contentResolver.getType(uri) ?: error("Type du fichier inconnu.")
-            require(mime.startsWith("image/") || mime.startsWith("video/")) { "Choisis une photo ou une vidéo." }
+            require(existing.size < MAX_MEDIA_COUNT) { tr("La médiathèque est pleine (2 000 médias).") }
+            val mime = context.contentResolver.getType(uri) ?: error(tr("Type du fichier inconnu."))
+            require(mime.startsWith("image/") || mime.startsWith("video/")) { tr("Choisis une photo ou une vidéo.") }
             var item = SetMedia(UUID.randomUUID().toString(), mime, exercise, record)
             val target = file(owner, item)
             try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     target.outputStream().use { copyMediaBounded(input, it) }
-                } ?: error("Le fichier n’est plus accessible.")
+                } ?: error(tr("Le fichier n’est plus accessible."))
                 validateFile(target, item)
                 item = item.copy(sha256 = mediaSha256(target))
                 write(owner, existing + item)
@@ -185,10 +185,10 @@ internal class SetMediaStore(private val context: Context,
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(file.path)
-                require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") { "Vidéo illisible." }
+                require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") { tr("Vidéo illisible.") }
             } finally { retriever.release() }
         } else {
-            val bitmap = decodeSetPhoto(file) ?: error("Photo illisible ou format non pris en charge.")
+            val bitmap = decodeSetPhoto(file) ?: error(tr("Photo illisible ou format non pris en charge."))
             bitmap.recycle()
         }
     }
@@ -225,9 +225,9 @@ internal class SetMediaStore(private val context: Context,
             val items = read(owner).filter { (!photosOnly || !it.isVideo) && (onlyIds == null || it.id in onlyIds) }.map(resolve).map { item ->
                 if (item.sha256 != null) item else item.copy(sha256 = mediaSha256(file(owner, item)))
             }
-            require(items.isNotEmpty()) { "Aucun média à sauvegarder." }
+            require(items.isNotEmpty()) { tr("Aucun média à sauvegarder.") }
             require(items.sumOf { file(owner, it).length() } <= MAX_ARCHIVE_BYTES - 8L * 1024 * 1024) {
-                "Sauvegarde trop volumineuse (maximum 4 Go). Choisis les photos uniquement."
+                tr("Sauvegarde trop volumineuse (maximum 4 Go). Choisis les photos uniquement.")
             }
             try { context.contentResolver.openOutputStream(destination, "wt")?.use { output ->
                 ZipOutputStream(output.buffered()).use { zip ->
@@ -245,11 +245,11 @@ internal class SetMediaStore(private val context: Context,
                         zip.closeEntry()
                         // L'archive incomplète n'est jamais publiée : l'appelant la supprime.
                         check(digest.digest().joinToString("") { "%02x".format(it) } == item.sha256) {
-                            "Média modifié ou endommagé : ${item.id}. La sauvegarde est arrêtée."
+                            tr("Média modifié ou endommagé : %s. La sauvegarde est arrêtée.", item.id)
                         }
                     }
                 }
-            } ?: error("Destination indisponible.") } catch (e: Exception) {
+            } ?: error(tr("Destination indisponible.")) } catch (e: Exception) {
                 // Never leave a truncated archive that looks like a valid backup.
                 runCatching {
                     if (destination.scheme == "file") java.io.File(checkNotNull(destination.path)).delete()
@@ -277,39 +277,39 @@ internal class SetMediaStore(private val context: Context,
                     ZipInputStream(input.buffered()).use { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
-                            require(!entry.isDirectory && seen.add(entry.name) && seen.size <= MAX_MEDIA_COUNT + 1) { "Archive invalide." }
+                            require(!entry.isDirectory && seen.add(entry.name) && seen.size <= MAX_MEDIA_COUNT + 1) { tr("Archive invalide.") }
                             if (entry.name == "track-media.json") {
                                 val bytes = java.io.ByteArrayOutputStream()
                                 total += copyMediaBounded(zip, bytes, 8L * 1024 * 1024)
                                 val json = JSONObject(bytes.toString("UTF-8"))
-                                require(json.getInt("format") == 1) { "Version de sauvegarde inconnue." }
-                                require(!json.has("integrityVersion") || json.getInt("integrityVersion") == 1) { "Version d'intégrité inconnue." }
+                                require(json.getInt("format") == 1) { tr("Version de sauvegarde inconnue.") }
+                                require(!json.has("integrityVersion") || json.getInt("integrityVersion") == 1) { tr("Version d'intégrité inconnue.") }
                                 val array = json.getJSONArray("media")
                                 require(array.length() <= MAX_MEDIA_COUNT)
                                 manifest = (0 until array.length()).map { SetMedia.fromJson(array.getJSONObject(it)).also { item ->
-                                    require(!json.has("integrityVersion") || item.sha256 != null) { "Somme de contrôle manquante." }
+                                    require(!json.has("integrityVersion") || item.sha256 != null) { tr("Somme de contrôle manquante.") }
                                 } }
                             } else {
                                 val id = entry.name.removeSuffix(".media")
-                                require(entry.name == "$id.media" && UUID.fromString(id).toString() == id) { "Nom de fichier invalide." }
+                                require(entry.name == "$id.media" && UUID.fromString(id).toString() == id) { tr("Nom de fichier invalide.") }
                                 File(staging, entry.name).outputStream().use {
                                     total += copyMediaBounded(zip, it, minOf(MAX_MEDIA_BYTES, MAX_ARCHIVE_BYTES - total))
                                 }
                             }
-                            require(total <= MAX_ARCHIVE_BYTES) { "Sauvegarde trop volumineuse (maximum 4 Go)." }
+                            require(total <= MAX_ARCHIVE_BYTES) { tr("Sauvegarde trop volumineuse (maximum 4 Go).") }
                             zip.closeEntry()
                         }
                     }
-                } ?: error("Sauvegarde inaccessible.")
-                val manifestItems = manifest ?: error("Ce fichier n’est pas une sauvegarde Track.")
+                } ?: error(tr("Sauvegarde inaccessible."))
+                val manifestItems = manifest ?: error(tr("Ce fichier n’est pas une sauvegarde Track."))
                 if (recoveryMediaId != null) require(manifestItems.size == 1 && manifestItems.single().id == recoveryMediaId) {
-                    "L'archive Drive ne correspond pas au média attendu."
+                    tr("L'archive Drive ne correspond pas au média attendu.")
                 }
                 require(manifestItems.map { it.id }.distinct().size == manifestItems.size)
-                require(seen == manifestItems.map { "${it.id}.media" }.toSet() + "track-media.json") { "Sauvegarde incomplète." }
+                require(seen == manifestItems.map { "${it.id}.media" }.toSet() + "track-media.json") { tr("Sauvegarde incomplète.") }
                 val items = manifestItems.map { item ->
                     val actual = mediaSha256(File(staging, "${item.id}.media"))
-                    require(item.sha256 == null || item.sha256 == actual) { "Sauvegarde endommagée : somme de contrôle incorrecte pour ${item.id}." }
+                    require(item.sha256 == null || item.sha256 == actual) { tr("Sauvegarde endommagée : somme de contrôle incorrecte pour %s.", item.id) }
                     item.copy(sha256 = actual)
                 }
                 items.forEach { validateFile(File(staging, "${it.id}.media"), it) }
@@ -325,15 +325,15 @@ internal class SetMediaStore(private val context: Context,
                 items.forEach { item -> existing.firstOrNull { it.id == item.id }?.let { previous ->
                     if (recoveryMediaId != null && !file(owner, previous).exists()) {
                         require((previous.sha256 == null || previous.sha256 == item.sha256) && previous.mime == item.mime) {
-                            "Cette version Drive ne correspond pas au fichier perdu."
+                            tr("Cette version Drive ne correspond pas au fichier perdu.")
                         }
                         repaired[item.id] = previous.copy(sha256 = item.sha256)
                     } else require(file(owner, previous).exists() && mediaSha256(file(owner, previous)) == item.sha256 && previous.mime == item.mime) {
-                        "Conflit de média ${item.id} : cet identifiant désigne déjà un contenu différent. Aucun fichier remplacé."
+                        tr("Conflit de média %s : cet identifiant désigne déjà un contenu différent. Aucun fichier remplacé.", item.id)
                     }
                 } }
                 val added = items.filter { item -> existing.none { it.id == item.id } }
-                require(existing.size + added.size <= MAX_MEDIA_COUNT) { "La médiathèque serait trop volumineuse." }
+                require(existing.size + added.size <= MAX_MEDIA_COUNT) { tr("La médiathèque serait trop volumineuse.") }
                 (added + repaired.values).forEach { item ->
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     checkAccount()
@@ -341,9 +341,9 @@ internal class SetMediaStore(private val context: Context,
                     if (target.exists()) {
                         // A killed import may have moved this file before committing its index.
                         // Reuse only identical bytes; never delete/replace an unexplained file.
-                        check(mediaSha256(target) == item.sha256) { "Un fichier différent existe déjà pour ce média. Aucun fichier remplacé." }
+                        check(mediaSha256(target) == item.sha256) { tr("Un fichier différent existe déjà pour ce média. Aucun fichier remplacé.") }
                     } else {
-                        check(File(staging, "${item.id}.media").renameTo(target)) { "Espace de stockage insuffisant." }
+                        check(File(staging, "${item.id}.media").renameTo(target)) { tr("Espace de stockage insuffisant.") }
                         moved += target
                     }
                 }

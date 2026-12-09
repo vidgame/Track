@@ -238,10 +238,10 @@ fun ExerciseSearchDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Fermer", tint = TextWhite)
+                            Icon(Icons.Default.ArrowBack, contentDescription = tr("Fermer"), tint = TextWhite)
                         }
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Rechercher un exo", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Rechercher un exo"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -255,7 +255,7 @@ fun ExerciseSearchDialog(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         leadingIcon = { Icon(Icons.Default.Search, null, tint = NeonBlue) },
-                        placeholder = { Text("Nom de l'exercice", color = TextGray) },
+                        placeholder = { Text(tr("Nom de l'exercice"), color = TextGray) },
                         shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = TextWhite,
@@ -273,8 +273,8 @@ fun ExerciseSearchDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${filteredExercises.size} exercice(s)", color = TextGray, fontSize = 12.sp)
-                        TextButton(onClick = { query = "" }) { Text("Effacer", color = NeonBlue) }
+                        Text(tr("%s exercice(s)", filteredExercises.size), color = TextGray, fontSize = 12.sp)
+                        TextButton(onClick = { query = "" }) { Text(tr("Effacer"), color = NeonBlue) }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -294,10 +294,10 @@ fun ExerciseSearchDialog(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text("Aucun", color = TextGray)
+                                    Text(tr("Aucun"), color = TextGray)
                                     if (selectedExerciseId == null) {
                                         Text(
-                                            "Sélection actuelle",
+                                            tr("Sélection actuelle"),
                                             color = NeonBlue,
                                             fontSize = 11.sp,
                                             lineHeight = 12.sp
@@ -325,7 +325,7 @@ fun ExerciseSearchDialog(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(exo.name, color = TextWhite, fontWeight = FontWeight.Medium)
-                                        Text(exo.category, color = TextGray, fontSize = 11.sp)
+                                        Text(categoryLabel(exo.category), color = TextGray, fontSize = 11.sp)
                                     }
                                     if (isSelected) {
                                         Icon(Icons.Default.Check, null, tint = NeonBlue)
@@ -340,7 +340,7 @@ fun ExerciseSearchDialog(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Aucun résultat", color = TextGray)
+                                    Text(tr("Aucun résultat"), color = TextGray)
                                 }
                             }
                         }

@@ -112,7 +112,7 @@ internal object InAppUpdateInstaller {
             state = InAppUpdateDownloadState(
                 phase = InAppUpdatePhase.Failed,
                 targetVersion = info.targetVersion,
-                message = "Lien de téléchargement manquant."
+                message = tr("Lien de téléchargement manquant.")
             )
             return
         }
@@ -125,7 +125,7 @@ internal object InAppUpdateInstaller {
             phase = InAppUpdatePhase.Downloading,
             targetVersion = info.targetVersion,
             progress = 0f,
-            message = "Téléchargement de ${info.targetVersion}…"
+            message = tr("Téléchargement de %s…", info.targetVersion)
         )
 
         scope.launch {
@@ -148,14 +148,14 @@ internal object InAppUpdateInstaller {
                         progress = 1f,
                         downloadedBytes = file.length(),
                         totalBytes = file.length(),
-                        message = "Téléchargement terminé. Installation en attente."
+                        message = tr("Téléchargement terminé. Installation en attente.")
                     )
                     runCatchingCancellable { openInstaller(appContext, file) }
                         .onFailure { error ->
                             state = InAppUpdateDownloadState(
                                 phase = InAppUpdatePhase.Failed,
                                 targetVersion = info.targetVersion,
-                                message = error.localizedMessage ?: "Impossible d'ouvrir l'installation."
+                                message = error.localizedMessage ?: tr("Impossible d'ouvrir l'installation.")
                             )
                         }
                 }
@@ -164,7 +164,7 @@ internal object InAppUpdateInstaller {
                     state = InAppUpdateDownloadState(
                         phase = InAppUpdatePhase.Failed,
                         targetVersion = info.targetVersion,
-                        message = error.localizedMessage ?: "Échec du téléchargement."
+                        message = error.localizedMessage ?: tr("Échec du téléchargement.")
                     )
                 }
             }
@@ -182,7 +182,7 @@ internal object InAppUpdateInstaller {
             .onFailure { error ->
                 state = state.copy(
                     phase = InAppUpdatePhase.Failed,
-                    message = error.localizedMessage ?: "Impossible d'ouvrir l'installation."
+                    message = error.localizedMessage ?: tr("Impossible d'ouvrir l'installation.")
                 )
             }
     }
@@ -211,7 +211,7 @@ internal object InAppUpdateInstaller {
         try {
             connection.connect()
             if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("Téléchargement GitHub impossible (${connection.responseCode}).")
+                throw IllegalStateException(tr("Téléchargement GitHub impossible (%s).", connection.responseCode))
             }
             val totalBytes = connection.contentLengthLong
             validateUpdateDownloadSize(totalBytes)
@@ -224,7 +224,7 @@ internal object InAppUpdateInstaller {
                     progress = if (totalBytes > 0) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else null,
                     downloadedBytes = downloadedBytes,
                     totalBytes = totalBytes,
-                    message = "Téléchargement de ${info.targetVersion}…"
+                    message = tr("Téléchargement de %s…", info.targetVersion)
                 )
             }
             connection.inputStream.use { input ->
@@ -244,7 +244,7 @@ internal object InAppUpdateInstaller {
                     output.flush()
                 }
             }
-            check(totalBytes < 0 || downloadedBytes == totalBytes) { "Téléchargement incomplet. Réessaie." }
+            check(totalBytes < 0 || downloadedBytes == totalBytes) { tr("Téléchargement incomplet. Réessaie.") }
             updateProgress()
         } catch (e: Exception) {
             tempFile.delete()
@@ -255,7 +255,7 @@ internal object InAppUpdateInstaller {
 
         if (targetFile.exists()) targetFile.delete()
         if (!tempFile.renameTo(targetFile)) {
-            throw IllegalStateException("Impossible de finaliser le fichier de mise à jour.")
+            throw IllegalStateException(tr("Impossible de finaliser le fichier de mise à jour."))
         }
         return targetFile
     }
@@ -264,18 +264,17 @@ internal object InAppUpdateInstaller {
         validateUpdateSignature(context, apkFile.absolutePath)
         @Suppress("DEPRECATION")
         val archive = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
-            ?: error("Le fichier téléchargé n'est pas un APK valide.")
+            ?: error(tr("Le fichier téléchargé n'est pas un APK valide."))
         check(archive.packageName == context.packageName) {
-            "Le fichier téléchargé ne correspond pas à Track."
+            tr("Le fichier téléchargé ne correspond pas à Track.")
         }
         val archiveVersion = archive.versionName.orEmpty()
         check(isSupportedAppVersion(archiveVersion) &&
             compareAppVersionLabels(archiveVersion, targetVersion) == 0) {
-            "L'APK téléchargé contient la version $archiveVersion au lieu de $targetVersion. " +
-                "Un APK compilé avec la bonne version doit être publié."
+            tr("L'APK téléchargé contient la version %s au lieu de %s. Un APK compilé avec la bonne version doit être publié.", archiveVersion, targetVersion)
         }
         check(compareAppVersionLabels(archiveVersion, context.installedAppVersionCompat()) > 0) {
-            "Cet APK ne contient pas une version plus récente de Track."
+            tr("Cet APK ne contient pas une version plus récente de Track.")
         }
     }
 
@@ -293,7 +292,7 @@ internal object InAppUpdateInstaller {
         try {
             context.startActivity(installIntent)
         } catch (error: ActivityNotFoundException) {
-            throw IllegalStateException("Aucun installateur Android n'a été trouvé.", error)
+            throw IllegalStateException(tr("Aucun installateur Android n'a été trouvé."), error)
         }
     }
 

@@ -202,12 +202,18 @@ val Gold = Color(0xFFFFD700)
 val Silver = Color(0xFFC0C0C0)
 val Bronze = Color(0xFFCD7F32)
 
-data class GymCategory(val name: String, val iconRes: Int, val color: Color)
+/** [name] est la valeur enregistrée (en français, dans la base et le cloud) ; [label] est affiché. */
+data class GymCategory(val name: String, val iconRes: Int, val color: Color) {
+    val label: String get() = categoryLabel(name)
+}
 val CATEGORIES = listOf(
-    GymCategory("Pecs", R.drawable.chest, Color(0xFFF43F5E)),
-    GymCategory("Dos", R.drawable.back, NeonBlue),
-    GymCategory("Bras", R.drawable.arms, NeonGreen),
-    GymCategory("Jambes", R.drawable.legs, NeonOrange),
-    GymCategory("Épaules", R.drawable.shoulders, NeonPurple),
-    GymCategory("Abdos", R.drawable.abs, Color(0xFF14B8A6))
+    GymCategory(trKey("Pecs"), R.drawable.chest, Color(0xFFF43F5E)),
+    GymCategory(trKey("Dos"), R.drawable.back, NeonBlue),
+    GymCategory(trKey("Bras"), R.drawable.arms, NeonGreen),
+    GymCategory(trKey("Jambes"), R.drawable.legs, NeonOrange),
+    GymCategory(trKey("Épaules"), R.drawable.shoulders, NeonPurple),
+    GymCategory(trKey("Abdos"), R.drawable.abs, Color(0xFF14B8A6))
 )
+
+/** Nom affiché d'une catégorie enregistrée (« Pecs » → « Chest » en anglais). */
+fun categoryLabel(name: String): String = tr(name)

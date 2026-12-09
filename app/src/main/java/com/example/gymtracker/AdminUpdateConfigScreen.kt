@@ -85,7 +85,7 @@ fun AdminUpdateConfigScreen(
     var downloadUrl by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(AdminUpdateMode.Soft) }
     var hasExistingConfig by remember { mutableStateOf(false) }
-    var existingLabel by remember { mutableStateOf("Aucune") }
+    var existingLabel by remember { mutableStateOf(tr("Aucune")) }
     var existingTarget by remember { mutableStateOf(currentAppVersion) }
     var isLoading by remember { mutableStateOf(true) }
     var isSaving by remember { mutableStateOf(false) }
@@ -129,8 +129,8 @@ fun AdminUpdateConfigScreen(
                 if (encrypted == null) remove(ENCRYPTED_ADMIN_TOKEN) else putString(ENCRYPTED_ADMIN_TOKEN, encrypted)
                 remove(KEY_GITHUB_TOKEN)
             }
-        }.commit()) { "Impossible d'enregistrer la configuration GitHub." }
-        }.onFailure { statusMessage = "Configuration non enregistrée : stockage sécurisé indisponible. Réessaie." }
+        }.commit()) { tr("Impossible d'enregistrer la configuration GitHub.") }
+        }.onFailure { statusMessage = tr("Configuration non enregistrée : stockage sécurisé indisponible. Réessaie.") }
     }
 
     fun savePendingGithubConfig() {
@@ -167,7 +167,7 @@ fun AdminUpdateConfigScreen(
             }.onSuccess { files ->
                 cloudFiles = files
             }.onFailure { error ->
-                statusMessage = "Erreur GitHub: ${error.localizedMessage ?: "inconnue"}"
+                statusMessage = tr("Erreur GitHub: %s", error.localizedMessage ?: tr("inconnue"))
             }
             isLoadingCloud = false
         }
@@ -186,7 +186,7 @@ fun AdminUpdateConfigScreen(
         }.onFailure {
             applyDraft(AdminUpdateManager.defaultDraft(currentAppVersion))
             hasExistingConfig = false
-            existingLabel = "Aucune"
+            existingLabel = tr("Aucune")
             existingTarget = currentAppVersion
         }
         reloadCloudFiles()
@@ -198,9 +198,9 @@ fun AdminUpdateConfigScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             isUploading = true
-            statusMessage = "Upload GitHub en cours..."
+            statusMessage = tr("Upload GitHub en cours...")
             if (githubConfig.owner.isBlank() || githubConfig.repo.isBlank() || githubConfig.token.isBlank()) {
-                statusMessage = "Renseigne owner, repo et token GitHub."
+                statusMessage = tr("Renseigne owner, repo et token GitHub.")
                 isUploading = false
                 return@launch
             }
@@ -215,10 +215,10 @@ fun AdminUpdateConfigScreen(
                 downloadUrl = file.downloadUrl
                 selectedCloudPath = file.path
                 selectedCloudName = file.name
-                statusMessage = "APK envoyée dans la release ${currentReleaseTag()} (brouillon tant qu'elle n'est pas publiée)."
+                statusMessage = tr("APK envoyée dans la release %s (brouillon tant qu'elle n'est pas publiée).", currentReleaseTag())
                 reloadCloudFiles()
             }.onFailure { error ->
-                statusMessage = "Erreur upload: ${error.localizedMessage ?: "inconnue"}"
+                statusMessage = tr("Erreur upload: %s", error.localizedMessage ?: tr("inconnue"))
             }
             isUploading = false
         }
@@ -243,10 +243,10 @@ fun AdminUpdateConfigScreen(
                         .size(40.dp)
                         .background(CardBgElevated, RoundedCornerShape(999.dp))
                 ) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Retour", tint = TextWhite)
+                    Icon(Icons.Default.ArrowBack, contentDescription = tr("Retour"), tint = TextWhite)
                 }
                 Column {
-                    Text("Maj admin", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                    Text(tr("Maj admin"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                     Text(currentAppVersion, color = TextGray, fontSize = 12.sp)
                 }
             }
@@ -258,14 +258,14 @@ fun AdminUpdateConfigScreen(
                 ) {
                     Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = NeonRed, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Supprimer", color = NeonRed)
+                    Text(tr("Supprimer"), color = NeonRed)
                 }
             }
         }
 
         CompactInfoCard(
-            title = if (hasExistingConfig) "Active" else "Aucune publiee",
-            value = if (hasExistingConfig) "$existingTarget - $existingLabel" else "La prochaine publication remplacera tout l'ancien",
+            title = if (hasExistingConfig) tr("Active@@publication") else tr("Aucune publiee"),
+            value = if (hasExistingConfig) "$existingTarget - $existingLabel" else tr("La prochaine publication remplacera tout l'ancien"),
             accent = if (hasExistingConfig) NeonOrange else TextGray
         )
 
@@ -283,13 +283,13 @@ fun AdminUpdateConfigScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ModeChip(
-                        label = "Soft",
+                        label = tr("Soft"),
                         active = mode == AdminUpdateMode.Soft,
                         activeColor = NeonBlue,
                         onClick = { mode = AdminUpdateMode.Soft }
                     )
                     ModeChip(
-                        label = "Bloquante",
+                        label = tr("Bloquante"),
                         active = mode == AdminUpdateMode.Mandatory,
                         activeColor = NeonOrange,
                         onClick = { mode = AdminUpdateMode.Mandatory }
@@ -297,8 +297,8 @@ fun AdminUpdateConfigScreen(
                 }
 
                 CompactInfoCard(
-                    title = "Version de sortie",
-                    value = "Détectée sur le téléphone admin : $currentAppVersion",
+                    title = tr("Version de sortie"),
+                    value = tr("Détectée sur le téléphone admin : %s", currentAppVersion),
                     accent = NeonGreen
                 )
 
@@ -308,7 +308,7 @@ fun AdminUpdateConfigScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Version cible", color = TextGray, fontSize = 12.sp)
+                        Text(tr("Version cible"), color = TextGray, fontSize = 12.sp)
                         OutlinedTextField(
                             value = targetVersion,
                             onValueChange = { targetVersion = it },
@@ -318,7 +318,7 @@ fun AdminUpdateConfigScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
-                            "Format accepte: v4.1, v5.6, v0.9",
+                            tr("Format accepte: v4.1, v5.6, v0.9"),
                             color = TextGray,
                             fontSize = 11.sp
                         )
@@ -332,8 +332,8 @@ fun AdminUpdateConfigScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Rappel", color = TextWhite, fontWeight = FontWeight.SemiBold)
-                            Text("${reminderDays} jours", color = NeonBlue, fontWeight = FontWeight.Bold)
+                            Text(tr("Rappel"), color = TextWhite, fontWeight = FontWeight.SemiBold)
+                            Text(tr("%s jours", reminderDays), color = NeonBlue, fontWeight = FontWeight.Bold)
                         }
                         Slider(
                             value = reminderDays.toFloatOrNull()?.coerceIn(1f, 14f) ?: 3f,
@@ -355,7 +355,7 @@ fun AdminUpdateConfigScreen(
                                         containerColor = if (reminderDays == day) NeonBlue.copy(alpha = 0.14f) else DarkBg
                                     )
                                 ) {
-                                    Text("$day j", color = if (reminderDays == day) NeonBlue else TextGray)
+                                    Text(tr("%s j", day), color = if (reminderDays == day) NeonBlue else TextGray)
                                 }
                             }
                         }
@@ -368,7 +368,7 @@ fun AdminUpdateConfigScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Titre", color = TextGray, fontSize = 12.sp)
+                        Text(tr("Titre"), color = TextGray, fontSize = 12.sp)
                         OutlinedTextField(
                             value = title,
                             onValueChange = { title = it },
@@ -385,7 +385,7 @@ fun AdminUpdateConfigScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Message", color = TextGray, fontSize = 12.sp)
+                        Text(tr("Message"), color = TextGray, fontSize = 12.sp)
                         OutlinedTextField(
                             value = message,
                             onValueChange = { message = it },
@@ -402,9 +402,9 @@ fun AdminUpdateConfigScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Quoi de neuf ?", color = TextGray, fontSize = 12.sp)
+                        Text(tr("Quoi de neuf ?"), color = TextGray, fontSize = 12.sp)
                         Text(
-                            "Ce texte s'affichera automatiquement après l'installation de la mise à jour.",
+                            tr("Ce texte s'affichera automatiquement après l'installation de la mise à jour."),
                             color = TextGray,
                             fontSize = 11.sp
                         )
@@ -412,7 +412,7 @@ fun AdminUpdateConfigScreen(
                             value = whatsNew,
                             onValueChange = { whatsNew = it },
                             minLines = 5,
-                            placeholder = { Text("- Nouveau design\n- Correction des bugs\n- Amelioration du chrono") },
+                            placeholder = { Text(tr("- Nouveau design\n- Correction des bugs\n- Amelioration du chrono")) },
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text),
                             colors = adminFieldColors(),
                             modifier = Modifier.fillMaxWidth()
@@ -429,9 +429,9 @@ fun AdminUpdateConfigScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("GitHub", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(tr("GitHub"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(
-                            "L'APK est envoyée dans une release GitHub du dépôt. Une fois publiée, l'app la propose à tous les utilisateurs.",
+                            tr("L'APK est envoyée dans une release GitHub du dépôt. Une fois publiée, l'app la propose à tous les utilisateurs."),
                             color = TextGray,
                             fontSize = 12.sp
                         )
@@ -439,7 +439,7 @@ fun AdminUpdateConfigScreen(
                             OutlinedTextField(
                                 value = githubOwner,
                                 onValueChange = { githubOwner = it; configEdited = true },
-                                label = { Text("Owner") },
+                                label = { Text(tr("Owner")) },
                                 singleLine = true,
                                 colors = adminFieldColors(),
                                 modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) savePendingGithubConfig() }
@@ -447,7 +447,7 @@ fun AdminUpdateConfigScreen(
                             OutlinedTextField(
                                 value = githubRepo,
                                 onValueChange = { githubRepo = it; configEdited = true },
-                                label = { Text("Repo") },
+                                label = { Text(tr("Repo")) },
                                 singleLine = true,
                                 colors = adminFieldColors(),
                                 modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) savePendingGithubConfig() }
@@ -461,14 +461,14 @@ fun AdminUpdateConfigScreen(
                                 githubToken = it
                                 tokenEdited = true
                             },
-                            label = { Text("Token GitHub") },
+                            label = { Text(tr("Token GitHub")) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             colors = adminFieldColors(),
                             modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) savePendingGithubConfig() }
                         )
                         Text(
-                            "Token « fine-grained » limité à ce dépôt, permission Contents : Read and write. Le dépôt doit être public pour que l'app lise les releases sans jeton.",
+                            tr("Token « fine-grained » limité à ce dépôt, permission Contents : Read and write. Le dépôt doit être public pour que l'app lise les releases sans jeton."),
                             color = TextGray,
                             fontSize = 11.sp
                         )
@@ -497,7 +497,7 @@ fun AdminUpdateConfigScreen(
                                 Icon(Icons.Default.FileUpload, contentDescription = null, tint = DarkBg)
                                 Spacer(modifier = Modifier.size(8.dp))
                                 Text(
-                                    text = if (isUploading) "Upload..." else "Envoyer",
+                                    text = if (isUploading) tr("Upload...") else tr("Envoyer"),
                                     color = DarkBg,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -527,7 +527,7 @@ fun AdminUpdateConfigScreen(
                         }
 
                         Text(
-                            if (downloadUrl.isBlank()) "Aucun fichier sélectionné" else "Fichier GitHub pret a publier",
+                            if (downloadUrl.isBlank()) tr("Aucun fichier sélectionné") else tr("Fichier GitHub pret a publier"),
                             color = if (downloadUrl.isBlank()) TextGray else NeonGreen,
                             fontSize = 12.sp
                         )
@@ -536,13 +536,13 @@ fun AdminUpdateConfigScreen(
             }
 
         if (statusMessage != null) {
-            Text(statusMessage ?: "", color = if (statusMessage!!.startsWith("Erreur")) NeonRed else TextGray, fontSize = 12.sp)
+            Text(statusMessage ?: "", color = if (statusMessage!!.startsWith(tr("Erreur"))) NeonRed else TextGray, fontSize = 12.sp)
         }
 
         Button(
             onClick = {
                 isSaving = true
-                statusMessage = "Publication..."
+                statusMessage = tr("Publication...")
                 scope.launch {
                     runCatchingCancellable {
                         AdminUpdateManager.saveDraft(
@@ -561,10 +561,10 @@ fun AdminUpdateConfigScreen(
                     }.onSuccess {
                         hasExistingConfig = true
                         existingTarget = normalizeAppVersionLabel(targetVersion)
-                        existingLabel = if (mode == AdminUpdateMode.Mandatory) "Bloquante" else "Soft"
-                        statusMessage = "Release ${normalizeAppVersionLabel(targetVersion)} publiée sur GitHub."
+                        existingLabel = if (mode == AdminUpdateMode.Mandatory) tr("Bloquante") else tr("Soft")
+                        statusMessage = tr("Release %s publiée sur GitHub.", normalizeAppVersionLabel(targetVersion))
                     }.onFailure { error ->
-                        statusMessage = "Erreur: ${error.localizedMessage ?: "inconnue"}"
+                        statusMessage = tr("Erreur: %s", error.localizedMessage ?: tr("inconnue"))
                     }
                     isSaving = false
                 }
@@ -578,7 +578,7 @@ fun AdminUpdateConfigScreen(
         ) {
             Icon(Icons.Default.Update, contentDescription = null, tint = DarkBg)
             Spacer(modifier = Modifier.size(8.dp))
-            Text(if (hasExistingConfig) "Mettre a jour la publication" else "Publier la mise à jour", color = DarkBg, fontWeight = FontWeight.Bold)
+            Text(if (hasExistingConfig) tr("Mettre a jour la publication") else tr("Publier la mise à jour"), color = DarkBg, fontWeight = FontWeight.Bold)
         }
     }
 
@@ -586,37 +586,37 @@ fun AdminUpdateConfigScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = CardBg,
-            title = { Text("Supprimer la mise à jour ?", color = TextWhite, fontWeight = FontWeight.Bold) },
-            text = { Text("La release $existingTarget et son APK seront supprimés de GitHub. La release publiée précédente redeviendra la référence.", color = TextGray) },
+            title = { Text(tr("Supprimer la mise à jour ?"), color = TextWhite, fontWeight = FontWeight.Bold) },
+            text = { Text(tr("La release %s et son APK seront supprimés de GitHub. La release publiée précédente redeviendra la référence.", existingTarget), color = TextGray) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showDeleteConfirm = false
                         isSaving = true
-                        statusMessage = "Suppression..."
+                        statusMessage = tr("Suppression...")
                         scope.launch {
                             runCatchingCancellable {
                                 AdminUpdateManager.deleteDraft(githubConfig, existingTarget)
                             }.onSuccess {
                                 hasExistingConfig = false
-                                existingLabel = "Aucune"
+                                existingLabel = tr("Aucune")
                                 existingTarget = currentAppVersion
                                 applyDraft(AdminUpdateManager.defaultDraft(currentAppVersion))
                                 selectedCloudPath = ""
-                                statusMessage = "Release supprimée."
+                                statusMessage = tr("Release supprimée.")
                             }.onFailure { error ->
-                                statusMessage = "Erreur: ${error.localizedMessage ?: "inconnue"}"
+                                statusMessage = tr("Erreur: %s", error.localizedMessage ?: tr("inconnue"))
                             }
                             isSaving = false
                         }
                     }
                 ) {
-                    Text("Supprimer", color = NeonRed, fontWeight = FontWeight.Bold)
+                    Text(tr("Supprimer"), color = NeonRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Annuler", color = TextGray)
+                    Text(tr("Annuler"), color = TextGray)
                 }
             }
         )
@@ -626,18 +626,18 @@ fun AdminUpdateConfigScreen(
         AlertDialog(
             onDismissRequest = { showCloudPicker = false },
             containerColor = CardBg,
-            title = { Text("Choisir une APK GitHub", color = TextWhite, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Choisir une APK GitHub"), color = TextWhite, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (githubConfig.owner.isBlank() || githubConfig.repo.isBlank() || githubConfig.token.isBlank()) {
-                        Text("Renseigne owner, repo et token GitHub dans la carte du dessus.", color = TextGray)
+                        Text(tr("Renseigne owner, repo et token GitHub dans la carte du dessus."), color = TextGray)
                     } else if (isLoadingCloud) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = NeonBlue)
-                            Text("Chargement...", color = TextGray)
+                            Text(tr("Chargement..."), color = TextGray)
                         }
                     } else if (cloudFiles.isEmpty()) {
-                        Text("Aucun APK dans les releases publiées.", color = TextGray)
+                        Text(tr("Aucun APK dans les releases publiées."), color = TextGray)
                     } else {
                         cloudFiles.take(12).forEach { file ->
                             Row(
@@ -671,7 +671,7 @@ fun AdminUpdateConfigScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showCloudPicker = false }) {
-                    Text("Fermer", color = NeonBlue)
+                    Text(tr("Fermer"), color = NeonBlue)
                 }
             }
         )

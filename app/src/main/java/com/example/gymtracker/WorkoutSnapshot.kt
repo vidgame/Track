@@ -21,30 +21,30 @@ internal data class WorkoutSnapshot(
 
     fun validate() {
         require(currentBodyweightKg == null || (currentBodyweightKg.isFinite() && currentBodyweightKg >= 0f)) {
-            "Sauvegarde : poids du profil invalide."
+            tr("Sauvegarde : poids du profil invalide.")
         }
-        require(exercises.map { it.id }.distinct().size == exercises.size) { "Sauvegarde : identifiants d'exercices en double." }
-        require(records.map { it.id }.distinct().size == records.size) { "Sauvegarde : identifiants de séries en double." }
-        require(goals.map { it.id }.distinct().size == goals.size) { "Sauvegarde : identifiants d'objectifs en double." }
+        require(exercises.map { it.id }.distinct().size == exercises.size) { tr("Sauvegarde : identifiants d'exercices en double.") }
+        require(records.map { it.id }.distinct().size == records.size) { tr("Sauvegarde : identifiants de séries en double.") }
+        require(goals.map { it.id }.distinct().size == goals.size) { tr("Sauvegarde : identifiants d'objectifs en double.") }
         // Validate storage integrity here, not the rules for NEW user input. Older
         // versions accepted zero repetitions, signed weights and orphaned records.
         // Keep those historical values intact instead of blocking the entire backup.
         exercises.forEach { exercise ->
-            require(exercise.id > 0) { "Sauvegarde : identifiant invalide pour l'exercice « ${exercise.name} »." }
-            require(exercise.bodyweightKg.isFinite()) { "Sauvegarde : poids du corps invalide pour l'exercice « ${exercise.name} »." }
+            require(exercise.id > 0) { tr("Sauvegarde : identifiant invalide pour l'exercice « %s ».", exercise.name) }
+            require(exercise.bodyweightKg.isFinite()) { tr("Sauvegarde : poids du corps invalide pour l'exercice « %s ».", exercise.name) }
         }
         records.forEach { record ->
-            require(record.id > 0) { "Sauvegarde : identifiant invalide pour une série de l'exercice ${record.exerciseId}." }
-            require(record.weight.isFinite() && record.bodyweightKg.isFinite()) { "Sauvegarde : poids invalide dans la série ${record.id} (exercice ${record.exerciseId})." }
+            require(record.id > 0) { tr("Sauvegarde : identifiant invalide pour une série de l'exercice %s.", record.exerciseId) }
+            require(record.weight.isFinite() && record.bodyweightKg.isFinite()) { tr("Sauvegarde : poids invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
         }
         favoriteRecordIds?.let { favorites ->
-            require(favorites.size <= MAX_CLOUD_FAVORITES) { "Sauvegarde : trop de favoris." }
+            require(favorites.size <= MAX_CLOUD_FAVORITES) { tr("Sauvegarde : trop de favoris.") }
             val recordIds = records.mapTo(HashSet()) { it.id }
-            require(favorites.all { it in recordIds }) { "Sauvegarde : favori sans série correspondante." }
+            require(favorites.all { it in recordIds }) { tr("Sauvegarde : favori sans série correspondante.") }
         }
         goals.forEach { goal ->
-            require(goal.id.isNotBlank()) { "Sauvegarde : identifiant manquant pour l'objectif « ${goal.name} »." }
-            require(goal.targetWeight.isFinite()) { "Sauvegarde : poids invalide pour l'objectif « ${goal.name} »." }
+            require(goal.id.isNotBlank()) { tr("Sauvegarde : identifiant manquant pour l'objectif « %s ».", goal.name) }
+            require(goal.targetWeight.isFinite()) { tr("Sauvegarde : poids invalide pour l'objectif « %s ».", goal.name) }
         }
     }
 
@@ -143,18 +143,18 @@ internal data class WorkoutSnapshot(
             // Decimal conversion preserves Long precision, including values above 2^53.
             fun <T> Map<String, Any?>.integer(key: String, convert: (java.math.BigDecimal) -> T): T {
                 val value = get(key)
-                require(value is Number) { "Sauvegarde : entier manquant ou invalide pour « $key »." }
+                require(value is Number) { tr("Sauvegarde : entier manquant ou invalide pour « %s ».", key) }
                 return try {
                     convert(value.toString().toBigDecimal())
                 } catch (e: ArithmeticException) {
-                    throw IllegalArgumentException("Sauvegarde : entier hors limites ou fractionnaire pour « $key ».", e)
+                    throw IllegalArgumentException(tr("Sauvegarde : entier hors limites ou fractionnaire pour « %s ».", key), e)
                 } catch (e: NumberFormatException) {
-                    throw IllegalArgumentException("Sauvegarde : nombre invalide pour « $key ».", e)
+                    throw IllegalArgumentException(tr("Sauvegarde : nombre invalide pour « %s ».", key), e)
                 }
             }
             fun Map<String, Any?>.int(key: String) = integer(key) { it.intValueExact() }
             fun Map<String, Any?>.float(key: String, default: Float? = null) =
-                (get(key) as? Number)?.toFloat() ?: default ?: error("Champ absent : $key")
+                (get(key) as? Number)?.toFloat() ?: default ?: error(tr("Champ absent : %s", key))
             return WorkoutSnapshot(
                 exercises.map { e -> Exercise(e.int("id"), e["name"] as String, e["category"] as String,
                     e["isBodyweight"] as? Boolean ?: false, e.float("bodyweightKg", 0f)) },

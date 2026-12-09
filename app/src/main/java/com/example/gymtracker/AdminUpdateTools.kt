@@ -66,7 +66,7 @@ object AdminUpdateManager {
 
     /** Release la plus récente (brouillon compris) pour préremplir le formulaire. */
     suspend fun loadConfig(currentVersion: String, config: GitHubConfig): AdminUpdateConfig = withContext(Dispatchers.IO) {
-        val empty = AdminUpdateConfig(defaultDraft(currentVersion), false, "", currentVersion, "Aucune")
+        val empty = AdminUpdateConfig(defaultDraft(currentVersion), false, "", currentVersion, tr("Aucune"))
         if (!config.isComplete()) return@withContext empty
         val release = config.client().releases()
             .filter { !it.prerelease && isSupportedAppVersion(it.tag) }
@@ -88,27 +88,27 @@ object AdminUpdateManager {
             updatedByEmail = "",
             targetVersion = targetVersion,
             updateTypeLabel = when {
-                release.draft -> "Brouillon"
-                mode == AdminUpdateMode.Mandatory -> "Bloquante"
-                else -> "Soft"
+                release.draft -> tr("Brouillon")
+                mode == AdminUpdateMode.Mandatory -> tr("Bloquante")
+                else -> tr("Soft")
             }
         )
     }
 
     /** Crée ou met à jour la release du tag cible et la publie comme dernière version. */
     suspend fun saveDraft(currentVersion: String, draft: AdminUpdateDraft, config: GitHubConfig): Unit = withContext(Dispatchers.IO) {
-        require(config.isComplete()) { "Renseigne owner, repo et token GitHub." }
+        require(config.isComplete()) { tr("Renseigne owner, repo et token GitHub.") }
         val tag = normalizeAppVersionLabel(draft.targetVersion)
-        require(isSupportedAppVersion(tag)) { "Version invalide. Utilise un format comme v4.1" }
+        require(isSupportedAppVersion(tag)) { tr("Version invalide. Utilise un format comme v4.1") }
         require(compareAppVersionLabels(tag, currentVersion) >= 0) {
-            "La version cible doit être supérieure ou égale à la version actuelle."
+            tr("La version cible doit être supérieure ou égale à la version actuelle.")
         }
         val client = config.client()
         val existing = client.releaseForTag(tag)
         val url = draft.downloadUrl.trim()
         // Un APK de cette release est retrouvé automatiquement ; seul un APK d'une autre release est mémorisé.
         val ownAsset = url.isBlank() || existing?.apks?.any { url.endsWith("/${it.name}") } == true
-        require(url.isNotBlank() || existing?.apks?.isNotEmpty() == true) { "Ajoute l'APK avant de publier." }
+        require(url.isNotBlank() || existing?.apks?.isNotEmpty() == true) { tr("Ajoute l'APK avant de publier.") }
         val settings = ReleaseUpdateSettings(
             mandatory = draft.mode == AdminUpdateMode.Mandatory,
             reminderDays = draft.reminderDays.toIntOrNull()?.coerceAtLeast(1) ?: DEFAULT_REMINDER_DAYS,
@@ -124,7 +124,7 @@ object AdminUpdateManager {
 
     /** Supprime la release (et son tag) : la release publiée précédente redevient la référence. */
     suspend fun deleteDraft(config: GitHubConfig, targetVersion: String): Unit = withContext(Dispatchers.IO) {
-        require(config.isComplete()) { "Renseigne owner, repo et token GitHub." }
+        require(config.isComplete()) { tr("Renseigne owner, repo et token GitHub.") }
         val client = config.client()
         client.releaseForTag(normalizeAppVersionLabel(targetVersion))?.let(client::deleteRelease)
         Unit
@@ -141,20 +141,20 @@ object AdminUpdateManager {
     /** Envoie l'APK dans la release du tag (créée en brouillon si besoin). */
     suspend fun uploadApk(context: Context, uri: Uri, config: GitHubConfig, releaseTag: String): AdminCloudFile =
         withContext(Dispatchers.IO) {
-            require(config.isComplete()) { "Renseigne owner, repo et token GitHub." }
+            require(config.isComplete()) { tr("Renseigne owner, repo et token GitHub.") }
             val tag = normalizeAppVersionLabel(releaseTag)
-            require(isSupportedAppVersion(tag)) { "Version de release invalide." }
+            require(isSupportedAppVersion(tag)) { tr("Version de release invalide.") }
             val apk = File.createTempFile("release-", ".apk", context.cacheDir)
             try {
-                val input = context.contentResolver.openInputStream(uri) ?: error("Impossible de lire le fichier sélectionné.")
+                val input = context.contentResolver.openInputStream(uri) ?: error(tr("Impossible de lire le fichier sélectionné."))
                 input.use { source -> apk.outputStream().use { source.copyTo(it) } }
                 validateUpdateDownloadSize(apk.length())
                 @Suppress("DEPRECATION")
                 val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
-                    ?: error("Le fichier choisi n'est pas un APK valide.")
-                check(archive.packageName == context.packageName) { "Cet APK n'est pas une version de Track." }
+                    ?: error(tr("Le fichier choisi n'est pas un APK valide."))
+                check(archive.packageName == context.packageName) { tr("Cet APK n'est pas une version de Track.") }
                 check(compareAppVersionLabels(archive.versionName.orEmpty(), tag) == 0) {
-                    "L'APK contient la version ${archive.versionName} alors que la version cible est $tag."
+                    tr("L'APK contient la version %s alors que la version cible est %s.", archive.versionName, tag)
                 }
                 val client = config.client()
                 val release = client.releaseForTag(tag)

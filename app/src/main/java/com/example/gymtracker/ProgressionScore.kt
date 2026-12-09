@@ -4,13 +4,16 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.floor
 
-internal data class ProgressionLevel(val title: String, val minimumPoints: Int)
+internal data class ProgressionLevel(val key: String, val minimumPoints: Int) {
+    /** Nom du niveau dans la langue de l'interface. */
+    val title: String get() = tr(key)
+}
 internal val PROGRESSION_LEVELS = listOf(
-    ProgressionLevel("Débutant", 0),
-    ProgressionLevel("Régulier", 75),
-    ProgressionLevel("Confirmé", 200),
-    ProgressionLevel("Avancé", 500),
-    ProgressionLevel("Athlète", 1000)
+    ProgressionLevel(trKey("Débutant"), 0),
+    ProgressionLevel(trKey("Régulier"), 75),
+    ProgressionLevel(trKey("Confirmé"), 200),
+    ProgressionLevel(trKey("Avancé"), 500),
+    ProgressionLevel(trKey("Athlète"), 1000)
 )
 
 internal data class ExerciseProgression(val exercise: Exercise, val points: Double)
@@ -20,8 +23,8 @@ internal data class ProgressionScore(val points: Int, val exercises: List<Exerci
     val nextLevel: ProgressionLevel? get() = PROGRESSION_LEVELS.getOrNull(levelIndex + 1)
     val progressLabel: String get() = nextLevel?.let {
         val percent = String.format(uiLocale(), "%.1f", progress * 100)
-        "Palier ${level.title} → ${it.title} : ${points - level.minimumPoints} / ${it.minimumPoints - level.minimumPoints} pts · $percent %"
-    } ?: "Tous les niveaux atteints"
+        tr("Palier %s → %s : %s / %s pts · %s %%", level.title, it.title, points - level.minimumPoints, it.minimumPoints - level.minimumPoints, percent)
+    } ?: tr("Tous les niveaux atteints")
     val progressScale: String get() = nextLevel?.let {
         "${level.title} · ${level.minimumPoints} pts → ${it.title} · ${it.minimumPoints} pts"
     } ?: "${level.title} · ${level.minimumPoints} pts"

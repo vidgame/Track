@@ -199,7 +199,7 @@ private fun UpdateCheckScreen() {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             CircularProgressIndicator(color = NeonOrange)
-            Text("Vérification de la version...", color = TextWhite, fontWeight = FontWeight.SemiBold)
+            Text(tr("Vérification de la version..."), color = TextWhite, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -209,10 +209,10 @@ internal fun LocalWriteFailureDialog(vm: GymViewModel) {
     vm.localWriteFailure.value?.let { message ->
         AlertDialog(
             onDismissRequest = vm::dismissLocalWriteFailure,
-            title = { Text("Enregistrement interrompu") },
+            title = { Text(tr("Enregistrement interrompu")) },
             text = { Text(message) },
-            confirmButton = { TextButton(onClick = { vm.retryLocalWrite() }) { Text("Réessayer") } },
-            dismissButton = { TextButton(onClick = vm::dismissLocalWriteFailure) { Text("Fermer") } }
+            confirmButton = { TextButton(onClick = { vm.retryLocalWrite() }) { Text(tr("Réessayer")) } },
+            dismissButton = { TextButton(onClick = vm::dismissLocalWriteFailure) { Text(tr("Fermer")) } }
         )
     }
 }
@@ -244,14 +244,14 @@ fun TopBarWithProfile(onProfileClick: () -> Unit, avatarBitmap: Bitmap? = null, 
             if (avatarBitmap != null) {
                 Image(
                     bitmap = avatarBitmap.asImageBitmap(),
-                    contentDescription = "Profil",
+                    contentDescription = tr("Profil"),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
             } else {
                 Icon(
                     Icons.Rounded.Person,
-                    contentDescription = "Profil",
+                    contentDescription = tr("Profil"),
                     tint = TextWhite,
                     modifier = Modifier.size(30.dp)
                 )
@@ -263,9 +263,9 @@ fun TopBarWithProfile(onProfileClick: () -> Unit, avatarBitmap: Bitmap? = null, 
 @Composable
 internal fun GymBottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
     NavigationBar(containerColor = CardBg, contentColor = NeonBlue, tonalElevation = 0.dp) {
-        NavigationBarItem(selected = current == MainTab.Home, onClick = { onSelect(MainTab.Home) }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Accueil") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonBlue.copy(alpha = 0.2f), selectedIconColor = NeonBlue, unselectedIconColor = TextGray, selectedTextColor = NeonBlue, unselectedTextColor = TextGray))
-        NavigationBarItem(selected = current == MainTab.Performance, onClick = { onSelect(MainTab.Performance) }, icon = { Icon(Icons.Default.EmojiEvents, null) }, label = { Text("Records") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonPurple.copy(alpha = 0.2f), selectedIconColor = NeonPurple, unselectedIconColor = TextGray, selectedTextColor = NeonPurple, unselectedTextColor = TextGray))
-        NavigationBarItem(selected = current == MainTab.Timer, onClick = { onSelect(MainTab.Timer) }, icon = { Icon(Icons.Default.Timer, null) }, label = { Text("Pause") }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonOrange.copy(alpha = 0.2f), selectedIconColor = NeonOrange, unselectedIconColor = TextGray, selectedTextColor = NeonOrange, unselectedTextColor = TextGray))
+        NavigationBarItem(selected = current == MainTab.Home, onClick = { onSelect(MainTab.Home) }, icon = { Icon(Icons.Default.Home, null) }, label = { Text(tr("Accueil")) }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonBlue.copy(alpha = 0.2f), selectedIconColor = NeonBlue, unselectedIconColor = TextGray, selectedTextColor = NeonBlue, unselectedTextColor = TextGray))
+        NavigationBarItem(selected = current == MainTab.Performance, onClick = { onSelect(MainTab.Performance) }, icon = { Icon(Icons.Default.EmojiEvents, null) }, label = { Text(tr("Records")) }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonPurple.copy(alpha = 0.2f), selectedIconColor = NeonPurple, unselectedIconColor = TextGray, selectedTextColor = NeonPurple, unselectedTextColor = TextGray))
+        NavigationBarItem(selected = current == MainTab.Timer, onClick = { onSelect(MainTab.Timer) }, icon = { Icon(Icons.Default.Timer, null) }, label = { Text(tr("Pause")) }, colors = NavigationBarItemDefaults.colors(indicatorColor = NeonOrange.copy(alpha = 0.2f), selectedIconColor = NeonOrange, unselectedIconColor = TextGray, selectedTextColor = NeonOrange, unselectedTextColor = TextGray))
     }
 }
 
@@ -273,5 +273,5 @@ private fun roundToHalfKg(value: Float): Float = round(value * 2f) / 2f
 
 fun getRelativeTime(timestamp: Long): String {
     val diff = System.currentTimeMillis() - timestamp; val days = diff / (1000 * 60 * 60 * 24)
-    return when { days == 0L -> "Aujourd'hui"; days == 1L -> "Hier"; days < 30 -> "Il y a $days jrs"; days < 365 -> "Il y a ${days / 30} mois"; else -> "Il y a ${days / 365} ans" }
+    return when { days == 0L -> tr("Aujourd'hui"); days == 1L -> tr("Hier"); days < 30 -> tr("Il y a %s jrs", days); days < 365 -> tr("Il y a %s mois", days / 30); else -> tr("Il y a %s ans", days / 365) }
 }

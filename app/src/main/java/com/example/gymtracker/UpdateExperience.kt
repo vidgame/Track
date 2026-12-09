@@ -74,7 +74,7 @@ internal fun UpdatePresentation(
                         Text("TRACK", color = TextWhite, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Black,
                             modifier = Modifier.weight(1f))
                         if (onDismiss != null) IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Close, if (installed) "Fermer les nouveautés" else "Reporter la mise à jour", tint = TextGray, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Close, if (installed) tr("Fermer les nouveautés") else tr("Reporter la mise à jour"), tint = TextGray, modifier = Modifier.size(20.dp))
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -82,7 +82,7 @@ internal fun UpdatePresentation(
                         Icon(if (installed) Icons.Default.Check else Icons.Default.SystemUpdate, null, tint = NeonBlue, modifier = Modifier.size(28.dp))
                     }
                     Spacer(Modifier.height(20.dp))
-                    Text(if (installed) "MISE À JOUR INSTALLÉE" else "NOUVELLE VERSION", color = NeonBlue,
+                    Text(if (installed) tr("MISE À JOUR INSTALLÉE") else tr("NOUVELLE VERSION"), color = NeonBlue,
                         fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
                     Text(title, color = TextWhite, fontSize = 28.sp, lineHeight = 33.sp, letterSpacing = (-0.7).sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
@@ -102,7 +102,7 @@ internal fun UpdatePresentation(
                 if (notes.isNotBlank()) Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HorizontalDivider(color = TextWhite.copy(alpha = 0.07f), modifier = Modifier.padding(bottom = 8.dp))
-                    Text(if (installed) "À découvrir dans cette version" else "Dans cette mise à jour", color = TextWhite,
+                    Text(if (installed) tr("À découvrir dans cette version") else tr("Dans cette mise à jour"), color = TextWhite,
                         fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     val lines = notes.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
                     fun isBullet(line: String) = line.startsWith("- ") || line.startsWith("• ") || line.startsWith("* ")
@@ -151,7 +151,7 @@ private fun UpdateScrollSlider(scroll: ScrollState, modifier: Modifier = Modifie
     }
     Canvas(modifier
         .semantics {
-            contentDescription = "Progression du défilement"
+            contentDescription = tr("Progression du défilement")
             progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
             setProgress { setScroll(it); true }
         }

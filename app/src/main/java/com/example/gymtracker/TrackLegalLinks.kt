@@ -13,7 +13,7 @@ internal fun openTrackWebPage(context: Context, url: String, onError: (String) -
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: ActivityNotFoundException) {
-        onError("Aucun navigateur disponible pour ouvrir cette page.")
+        onError(tr("Aucun navigateur disponible pour ouvrir cette page."))
     }
 }
 

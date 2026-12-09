@@ -231,8 +231,8 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                     contentScale = ContentScale.Fit
                 )
                 Spacer(modifier = Modifier.height(30.dp))
-                Text("Tes charges, tes objectifs", color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Ton suivi de salle, clair et motivant", color = TextGray, fontSize = 14.sp)
+                Text(tr("Tes charges, tes objectifs"), color = TextWhite, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text(tr("Ton suivi de salle, clair et motivant"), color = TextGray, fontSize = 14.sp)
             }
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -250,15 +250,15 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                         verticalArrangement = Arrangement.Top
                     ) {
                         Column {
-                            Text("Simple, rapide, propre", color = TextWhite, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                            Text("Commence ta séance en 30s.", color = TextGray, fontSize = 12.sp)
+                            Text(tr("Simple, rapide, propre"), color = TextWhite, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                            Text(tr("Commence ta séance en 30s."), color = TextGray, fontSize = 12.sp)
                         }
                         Spacer(modifier = Modifier.height(36.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             // Étiquettes décoratives : du texte, pas des boutons (TalkBack les lit sans « bouton »).
-                            FeatureTag("Notes & PR")
-                            FeatureTag("Sync cloud")
-                            FeatureTag("Podomètre")
+                            FeatureTag(tr("Notes & PR"))
+                            FeatureTag(tr("Sync cloud"))
+                            FeatureTag(tr("Podomètre"))
                         }
                     }
                 }
@@ -274,9 +274,9 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                 ) {
                     Checkbox(checked = acceptedTerms, onCheckedChange = { acceptedTerms = it }, colors = CheckboxDefaults.colors(checkedColor = NeonBlue))
                     Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-                        Text("J'accepte :", color = TextWhite, fontSize = 12.sp)
+                        Text(tr("J'accepte :"), color = TextWhite, fontSize = 12.sp)
                         Text(
-                            "Conditions d’utilisation et mentions légales",
+                            tr("Conditions d’utilisation et mentions légales"),
                             color = NeonBlue,
                             fontSize = 12.sp,
                             textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
@@ -285,7 +285,7 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                                 .padding(vertical = 8.dp)
                         )
                         Text(
-                            "Politique de confidentialité",
+                            tr("Politique de confidentialité"),
                             color = NeonBlue,
                             fontSize = 12.sp,
                             textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
@@ -305,7 +305,7 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     if (isLoading) CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(22.dp))
-                    else { Icon(Icons.Default.Login, null, tint = Color.Black); Spacer(modifier = Modifier.width(10.dp)); Text("Continuer avec Google", color = Color.Black, fontWeight = FontWeight.Bold) }
+                    else { Icon(Icons.Default.Login, null, tint = Color.Black); Spacer(modifier = Modifier.width(10.dp)); Text(tr("Continuer avec Google"), color = Color.Black, fontWeight = FontWeight.Bold) }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
@@ -315,7 +315,7 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
-                ) { Text("Utiliser sans compte (Mode Hors-ligne)", color = TextGray, fontSize = 13.sp) }
+                ) { Text(tr("Utiliser sans compte (Mode Hors-ligne)"), color = TextGray, fontSize = 13.sp) }
                 Spacer(modifier = Modifier.height(14.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CardBgElevated.copy(alpha = 0.45f)),
@@ -324,14 +324,14 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Pourquoi se connecter ?", color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                            Text(tr("Pourquoi se connecter ?"), color = TextWhite, fontWeight = FontWeight.Medium, fontSize = 12.sp)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.CloudDone, null, tint = NeonBlue, modifier = Modifier.size(16.dp)); Spacer(modifier = Modifier.width(8.dp)); Text("Sauvegarde cloud sécurisée", color = TextGray, fontSize = 12.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.CloudDone, null, tint = NeonBlue, modifier = Modifier.size(16.dp)); Spacer(modifier = Modifier.width(8.dp)); Text(tr("Sauvegarde cloud sécurisée"), color = TextGray, fontSize = 12.sp) }
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.EmojiEvents, null, tint = NeonPurple, modifier = Modifier.size(16.dp)); Spacer(modifier = Modifier.width(8.dp)); Text("Records & objectifs synchronisés", color = TextGray, fontSize = 12.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.EmojiEvents, null, tint = NeonPurple, modifier = Modifier.size(16.dp)); Spacer(modifier = Modifier.width(8.dp)); Text(tr("Records & objectifs synchronisés"), color = TextGray, fontSize = 12.sp) }
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Analytics, null, tint = NeonGreen, modifier = Modifier.size(16.dp)); Spacer(modifier = Modifier.width(8.dp)); Text("Progression claire et durable", color = TextGray, fontSize = 12.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Analytics, null, tint = NeonGreen, modifier = Modifier.size(16.dp)); Spacer(modifier = Modifier.width(8.dp)); Text(tr("Progression claire et durable"), color = TextGray, fontSize = 12.sp) }
                     }
                 }
             }

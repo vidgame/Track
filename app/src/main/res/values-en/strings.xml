@@ -1,0 +1,27 @@
+<resources>
+    <!-- English plurals (beta). Keep in step with values/strings.xml. -->
+    <plurals name="exercise_count">
+        <item quantity="one">%d exercise</item>
+        <item quantity="other">%d exercises</item>
+    </plurals>
+    <plurals name="compared_exercise_count">
+        <item quantity="one">%d exercise compared</item>
+        <item quantity="other">%d exercises compared</item>
+    </plurals>
+    <plurals name="goals_in_progress">
+        <item quantity="one">%d goal in progress</item>
+        <item quantity="other">%d goals in progress</item>
+    </plurals>
+    <plurals name="records_by_muscle_group">
+        <item quantity="one">%d record · by muscle group</item>
+        <item quantity="other">%d records · by muscle group</item>
+    </plurals>
+    <plurals name="reps_times">
+        <item quantity="one">× %d rep</item>
+        <item quantity="other">× %d reps</item>
+    </plurals>
+    <plurals name="media_count">
+        <item quantity="one">%d media item</item>
+        <item quantity="other">%d media items</item>
+    </plurals>
+</resources>

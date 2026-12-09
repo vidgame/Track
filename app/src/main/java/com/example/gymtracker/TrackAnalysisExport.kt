@@ -47,7 +47,7 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, onBack: () -> Unit) {
             message = null
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message = e.localizedMessage ?: "Export impossible. Réessaie." }
+            catch (e: Exception) { message = e.localizedMessage ?: tr("Export impossible. Réessaie.") }
             finally { busy = false }
         }
     }
@@ -55,12 +55,12 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, onBack: () -> Unit) {
         val data = pendingExport
         pendingExport = null
         if (uri != null && data != null) action {
-            check(vm.mediaAccountOwner == owner) { "Le compte a changé. Recommence l'export." }
+            check(vm.mediaAccountOwner == owner) { tr("Le compte a changé. Recommence l'export.") }
             withContext(Dispatchers.IO) {
-                val output = context.contentResolver.openOutputStream(uri) ?: error("Fichier inaccessible.")
+                val output = context.contentResolver.openOutputStream(uri) ?: error(tr("Fichier inaccessible."))
                 output.bufferedWriter(Charsets.UTF_8).use { it.write(data) }
             }
-            message = "Fichier enregistré. Joins-le à ton message dans ChatGPT."
+            message = tr("Fichier enregistré. Joins-le à ton message dans ChatGPT.")
         }
     }
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.85f
@@ -78,9 +78,9 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     IconButton(onClick = onBack, enabled = !busy,
                         modifier = Modifier.size(44.dp).background(CardBgElevated, CircleShape)) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour au profil", tint = TextWhite, modifier = Modifier.size(20.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Retour au profil"), tint = TextWhite, modifier = Modifier.size(20.dp))
                     }
-                    Text("Analyse avec ChatGPT", color = TextWhite, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Analyse avec ChatGPT"), color = TextWhite, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(28.dp))
                 Box(Modifier.size(52.dp).background(NeonBlue.copy(alpha = 0.12f), RoundedCornerShape(18.dp)),
@@ -88,24 +88,24 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, onBack: () -> Unit) {
                     Icon(Icons.Rounded.Analytics, null, tint = NeonBlue, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.height(18.dp))
-                Text("Analyse ta progression", color = TextWhite, fontSize = 25.sp,
+                Text(tr("Analyse ta progression"), color = TextWhite, fontSize = 25.sp,
                     lineHeight = 30.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                Text("Partage ton historique pour analyser tes entraînements et ton évolution vers tes objectifs.",
+                Text(tr("Partage ton historique pour analyser tes entraînements et ton évolution vers tes objectifs."),
                     color = TextGray, fontSize = 13.sp, lineHeight = 20.sp)
                 Spacer(Modifier.height(22.dp))
                 Surface(onClick = { showDetails = !showDetails }, color = CardBgElevated.copy(alpha = 0.5f),
                     shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Shield, null, tint = NeonBlue, modifier = Modifier.size(18.dp))
-                        Text("Quelles données sont partagées ?", color = TextWhite, fontSize = 12.sp,
+                        Text(tr("Quelles données sont partagées ?"), color = TextWhite, fontSize = 12.sp,
                             modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                         Icon(if (showDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            if (showDetails) "Masquer les détails" else "Afficher les détails", tint = TextGray, modifier = Modifier.size(18.dp))
+                            if (showDetails) tr("Masquer les détails") else tr("Afficher les détails"), tint = TextGray, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (showDetails) {
-                    Text("Exercices, séries, notes, objectifs, favoris, poids du corps et activité disponible. Sans photos, vidéos ni identifiants de compte.\n\nL'activité Santé Connect appartient à cet appareil, quel que soit le compte Track ouvert. Le fichier reflète les données de ce téléphone. Refais un export pour actualiser l'analyse.",
+                    Text(tr("Exercices, séries, notes, objectifs, favoris, poids du corps et activité disponible. Sans photos, vidéos ni identifiants de compte.\n\nL'activité Santé Connect appartient à cet appareil, quel que soit le compte Track ouvert. Le fichier reflète les données de ce téléphone. Refais un export pour actualiser l'analyse."),
                         color = TextGray, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp))
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp), color = NeonBlue, trackColor = CardBgElevated)
@@ -122,21 +122,21 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, onBack: () -> Unit) {
                             val directory = File(context.cacheDir, "analysis-exports").apply { mkdirs() }
                             File.createTempFile("track-", ".txt", directory).apply { writeText(data, Charsets.UTF_8) }
                         }
-                        check(vm.mediaAccountOwner == owner) { "Le compte a changé. Recommence l'export." }
+                        check(vm.mediaAccountOwner == owner) { tr("Le compte a changé. Recommence l'export.") }
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_TEXT, "Analyse mes entraînements Track à partir du fichier joint : progression par exercice, régularité et évolution vers mes objectifs. Distingue les séries des séances et précise les limites des données.")
-                            clipData = ClipData.newRawUri("Données Track", uri)
+                            putExtra(Intent.EXTRA_TEXT, tr("Analyse mes entraînements Track à partir du fichier joint : progression par exercice, régularité et évolution vers mes objectifs. Distingue les séries des séances et précise les limites des données."))
+                            clipData = ClipData.newRawUri(tr("Données Track"), uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Partager les données Track"))
+                        context.startActivity(Intent.createChooser(intent, tr("Partager les données Track")))
                     } }
                 ) {
                     Icon(Icons.Rounded.IosShare, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(if (busy) "Préparation…" else "Partager avec ChatGPT", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (busy) tr("Préparation…") else tr("Partager avec ChatGPT"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(
@@ -147,15 +147,15 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, onBack: () -> Unit) {
                     enabled = !busy && pendingExport == null,
                     onClick = { action {
                         pendingExport = vm.analysisExport()
-                        try { save.launch("track-entrainements.txt") }
+                        try { save.launch(tr("track-entrainements.txt")) }
                         catch (e: Exception) { pendingExport = null; throw e }
                     } }
                 ) {
                     Icon(Icons.Rounded.FileDownload, null, tint = TextGray, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text("Enregistrer le fichier", fontSize = 13.sp)
+                    Text(tr("Enregistrer le fichier"), fontSize = 13.sp)
                 }
-                Text("Choisis ChatGPT dans le menu de partage, ou joins le fichier enregistré avec + dans ton chat.",
+                Text(tr("Choisis ChatGPT dans le menu de partage, ou joins le fichier enregistré avec + dans ton chat."),
                     color = TextGray, fontSize = 11.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
             }
         }

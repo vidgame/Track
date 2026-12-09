@@ -93,20 +93,21 @@ object TimerManager {
     }
 
     private fun init(context: Context) {
+        AppLanguageState.ensureLoaded(context)
         if (notificationManager == null) {
             notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val alertChannel = NotificationChannel(CHANNEL_ID_ALERT, "Chronomètre (son)", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Alertes de fin de repos avec son"
+                val alertChannel = NotificationChannel(CHANNEL_ID_ALERT, tr("Chronomètre (son)"), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = tr("Alertes de fin de repos avec son")
                     enableVibration(true)
                 }
-                val vibrateChannel = NotificationChannel(CHANNEL_ID_VIBRATE, "Chronomètre (vibration)", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Alertes de fin de repos sans son"
+                val vibrateChannel = NotificationChannel(CHANNEL_ID_VIBRATE, tr("Chronomètre (vibration)"), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = tr("Alertes de fin de repos sans son")
                     setSound(null, null)
                     enableVibration(true)
                 }
-                val progressChannel = NotificationChannel(CHANNEL_ID_PROGRESS, "Chronomètre (compte à rebours)", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Temps de repos restant, sans son ni vibration"
+                val progressChannel = NotificationChannel(CHANNEL_ID_PROGRESS, tr("Chronomètre (compte à rebours)"), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = tr("Temps de repos restant, sans son ni vibration")
                     setSound(null, null)
                     enableVibration(false)
                 }
@@ -255,9 +256,9 @@ object TimerManager {
         }
 
         val title = when {
-            timerRemaining.intValue == 0 -> "Terminé"
-            isTimerRunning.value -> "Repos"
-            else -> "Pause"
+            timerRemaining.intValue == 0 -> tr("Terminé")
+            isTimerRunning.value -> tr("Repos")
+            else -> tr("Pause@@état du minuteur")
         }
         val remainingText = String.format(
             Locale.getDefault(),
@@ -295,31 +296,31 @@ object TimerManager {
         )
 
         if (finished) {
-            builder.setContentText("Repos terminé")
+            builder.setContentText(tr("Repos terminé"))
             if (alertNow && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 // Before Android 8 there are no channels: the notification carries the alert.
                 if (!isTimerMuted.value) builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
                 builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
             }
-            builder.addAction(android.R.drawable.ic_media_play, "Relancer", getPendingIntent(context, "RESTART_TIMER"))
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Fermer", getPendingIntent(context, "STOP_TIMER"))
+            builder.addAction(android.R.drawable.ic_media_play, tr("Relancer"), getPendingIntent(context, "RESTART_TIMER"))
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, tr("Fermer"), getPendingIntent(context, "STOP_TIMER"))
         } else if (isTimerRunning.value) {
             // Le décompte animé est le chronomètre système (en-tête). Le texte n'est pas reposté chaque
             // seconde : y mettre le temps restant le figerait. L'heure de fin, elle, reste exacte.
             val endTime = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(targetEndTimeMs.longValue))
-            builder.setContentText("Fin à $endTime")
+            builder.setContentText(tr("Fin à %s", endTime))
             // The system animates the countdown: no need to repost every second.
             builder.setUsesChronometer(true)
                 .setChronometerCountDown(true)
                 .setWhen(targetEndTimeMs.longValue)
                 .setShowWhen(true)
 
-            builder.addAction(android.R.drawable.ic_media_pause, "Pause", getPendingIntent(context, "PAUSE_TIMER"))
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Arrêter", getPendingIntent(context, "STOP_TIMER"))
+            builder.addAction(android.R.drawable.ic_media_pause, tr("Pause@@bouton du minuteur"), getPendingIntent(context, "PAUSE_TIMER"))
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, tr("Arrêter"), getPendingIntent(context, "STOP_TIMER"))
         } else {
             builder.setContentText(remainingText)
-            builder.addAction(android.R.drawable.ic_media_play, "Reprendre", getPendingIntent(context, "RESUME_TIMER"))
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Arrêter", getPendingIntent(context, "STOP_TIMER"))
+            builder.addAction(android.R.drawable.ic_media_play, tr("Reprendre"), getPendingIntent(context, "RESUME_TIMER"))
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, tr("Arrêter"), getPendingIntent(context, "STOP_TIMER"))
         }
         val notification = builder.build()
         addXiaomiHyperIslandData(context, notification, title)
@@ -332,7 +333,7 @@ object TimerManager {
         val timeText = if (remaining > 0) {
             String.format(Locale.getDefault(), "%02d:%02d", remaining / 60, remaining % 60)
         } else {
-            "Repos terminé"
+            tr("Repos terminé")
         }
         val running = isTimerRunning.value
         val finished = remaining == 0 && timerTotal.intValue > 0
@@ -353,20 +354,20 @@ object TimerManager {
             if (!finished) {
                 action(
                     toggleKey,
-                    if (running) "Pause" else "Reprendre",
+                    if (running) tr("Pause@@bouton du minuteur") else tr("Reprendre"),
                     if (running) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                     if (running) "PAUSE_TIMER" else "RESUME_TIMER"
                 )
             }
-            action(restartKey, "Relancer", android.R.drawable.ic_menu_rotate, "RESTART_TIMER")
-            action(stopKey, "Arrêter", android.R.drawable.ic_menu_close_clear_cancel, "STOP_TIMER")
+            action(restartKey, tr("Relancer"), android.R.drawable.ic_menu_rotate, "RESTART_TIMER")
+            action(stopKey, tr("Arrêter"), android.R.drawable.ic_menu_close_clear_cancel, "STOP_TIMER")
         }
         notification.extras.putBundle("miui.focus.actions", focusActions)
         notification.extras.putBundle("miui.focus.pics", Bundle().apply {
             putParcelable("miui.focus.pic_timer", Icon.createWithResource(context, context.applicationInfo.icon))
         })
         val textInfo = JSONObject()
-            .put("title", if (finished) "Terminé" else if (running) "Repos" else "Pause")
+            .put("title", if (finished) tr("Terminé") else if (running) tr("Repos") else tr("Pause@@état du minuteur"))
             .put("showHighlightColor", false)
         val islandActions = JSONArray().apply {
             if (!finished) put(JSONObject().put("action", toggleKey))
@@ -405,11 +406,11 @@ object TimerManager {
                         .put("title", title)
                         // baseInfo is used by the expanded Focus Notification view.
                         // Its content must carry the ticking value, not a static label.
-                        .put("content", if (finished) "Série suivante" else timeText)
+                        .put("content", if (finished) tr("Série suivante") else timeText)
                         .put("type", 2))
                     .put("hintInfo", JSONObject()
                         .put("type", 1)
-                        .put("title", if (finished) "Terminé" else if (running) "Actif" else "En pause"))
+                        .put("title", if (finished) tr("Terminé") else if (running) tr("Actif") else tr("En pause")))
                     .put("param_island", JSONObject()
                         .put("islandProperty", 2)
                         .put("islandOrder", false)

@@ -2,9 +2,12 @@ package com.example.gymtracker
 
 import java.util.Calendar
 
-internal enum class ChartRange(val label: String) {
-    WEEK("1 sem."), MONTH("1 mois"), THREE_MONTHS("3 mois"),
-    SIX_MONTHS("6 mois"), YEAR("1 an"), ALL("Depuis tjs")
+internal enum class ChartRange(private val key: String) {
+    WEEK(trKey("1 sem.")), MONTH(trKey("1 mois")), THREE_MONTHS(trKey("3 mois")),
+    SIX_MONTHS(trKey("6 mois")), YEAR(trKey("1 an")), ALL(trKey("Depuis tjs"));
+
+    /** Libellé affiché, dans la langue de l'interface. */
+    val label: String get() = tr(key)
 }
 
 internal fun getRangeStart(now: Long, range: ChartRange): Long {

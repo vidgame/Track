@@ -41,16 +41,16 @@ fun PedometerCard(compact: Boolean = false, onDetailsClick: () -> Unit = {}) {
     val caloriesToday = PedometerManager.caloriesToday.intValue
     val available = PedometerManager.isAvailable.value
     val caloriesAvailable = PedometerManager.caloriesAvailable.value
-    val sourceLabel = PedometerManager.statusMessage.value
+    val sourceLabel = tr(PedometerManager.statusMessage.value)
     val showConnectButton = PedometerManager.missingPermissions.value.isNotEmpty()
     Card(colors = CardDefaults.cardColors(containerColor = Color.Transparent), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(CardBg, Color(0xFF13131A))), RoundedCornerShape(24.dp)).border(1.dp, NeonBlue.copy(alpha = 0.3f), RoundedCornerShape(24.dp))) {
         Row(modifier = Modifier.padding(if (compact) 16.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(if (compact) 44.dp else 56.dp).clip(RoundedCornerShape(16.dp)).background(NeonBlue.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) { Icon(Icons.Default.DirectionsWalk, null, tint = NeonBlue, modifier = Modifier.size(if (compact) 24.dp else 32.dp)) }
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Activité Journalière", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 16.sp)
-                Text(if (available || PedometerManager.healthConnectSynced.value) "${formatStepCount(steps)} pas aujourd'hui" else "Données podomètre indisponibles", color = TextGray, fontSize = if (compact) 12.sp else 14.sp)
-                Text(if (caloriesAvailable) "${formatCaloriesKcal(caloriesToday)} kcal" else "Aucune donnée de calories dans Santé Connect", color = TextGray, fontSize = if (compact) 11.sp else 13.sp)
+                Text(tr("Activité Journalière"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 16.sp)
+                Text(if (available || PedometerManager.healthConnectSynced.value) tr("%s pas aujourd'hui", formatStepCount(steps)) else tr("Données podomètre indisponibles"), color = TextGray, fontSize = if (compact) 12.sp else 14.sp)
+                Text(if (caloriesAvailable) tr("%s kcal", formatCaloriesKcal(caloriesToday)) else tr("Aucune donnée de calories dans Santé Connect"), color = TextGray, fontSize = if (compact) 11.sp else 13.sp)
                 Text(sourceLabel, color = if (available || PedometerManager.healthConnectSynced.value) NeonGreen else NeonOrange, fontSize = if (compact) 10.sp else 12.sp)
                 if (showConnectButton) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -60,11 +60,11 @@ fun PedometerCard(compact: Boolean = false, onDetailsClick: () -> Unit = {}) {
                         border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.4f)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("Connecter", color = NeonBlue, fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Connecter"), color = NeonBlue, fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            Button(onClick = onDetailsClick, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Détails", color = NeonBlue, fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold) }
+            Button(onClick = onDetailsClick, colors = ButtonDefaults.buttonColors(containerColor = CardBgElevated), shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text(tr("Détails"), color = NeonBlue, fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -90,7 +90,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
     val caloriesToday = PedometerManager.caloriesToday.intValue
     val available = PedometerManager.isAvailable.value
     val caloriesAvailable = PedometerManager.caloriesAvailable.value
-    val sourceLabel = PedometerManager.statusMessage.value
+    val sourceLabel = tr(PedometerManager.statusMessage.value)
     val showConnectButton = PedometerManager.missingPermissions.value.isNotEmpty()
     var selectedWeekOffset by remember { mutableIntStateOf(0) }
     val historySnapshot by remember {
@@ -125,10 +125,10 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
             containerColor = DarkBg,
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text("Podomètre", color = TextWhite, fontWeight = FontWeight.Bold) },
+                    title = { Text(tr("Podomètre"), color = TextWhite, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Rounded.Close, "Fermer", tint = TextWhite)
+                            Icon(Icons.Rounded.Close, tr("Fermer"), tint = TextWhite)
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)
@@ -170,9 +170,9 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Aujourd'hui", color = TextGray, fontSize = 13.sp)
+                                Text(tr("Aujourd'hui"), color = TextGray, fontSize = 13.sp)
                                 Text(
-                                    "${formatStepCount(stepsToday)} pas",
+                                    tr("%s pas", formatStepCount(stepsToday)),
                                     color = TextWhite,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 28.sp
@@ -184,7 +184,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    if (caloriesAvailable) "${formatCaloriesKcal(caloriesToday)} kcal" else "Aucune donnée de calories dans Santé Connect",
+                                    if (caloriesAvailable) tr("%s kcal", formatCaloriesKcal(caloriesToday)) else tr("Aucune donnée de calories dans Santé Connect"),
                                     color = TextGray,
                                     fontSize = 12.sp
                                 )
@@ -195,7 +195,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.4f))
                                     ) {
-                                        Text("Connecter", color = NeonBlue, fontWeight = FontWeight.Bold)
+                                        Text(tr("Connecter"), color = NeonBlue, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -218,7 +218,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                         ) {
                             Icon(
                                 Icons.Rounded.ChevronLeft,
-                                "Semaine précédente",
+                                tr("Semaine précédente"),
                                 tint = if (canGoBack) TextWhite else TextGray
                             )
                         }
@@ -233,16 +233,16 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    "Semaine du ${formatShortDate(selectedWeekStart)} au ${formatShortDate(selectedWeekEnd)}",
+                                    tr("Semaine du %s au %s", formatShortDate(selectedWeekStart), formatShortDate(selectedWeekEnd)),
                                     color = TextWhite,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
                                 )
                                 Text(
                                     when (selectedWeekOffset) {
-                                        0 -> "Semaine en cours"
-                                        1 -> "Semaine précédente"
-                                        else -> "${selectedWeekOffset} semaines en arrière"
+                                        0 -> tr("Semaine en cours")
+                                        1 -> tr("Semaine précédente")
+                                        else -> tr("%s semaines en arrière", selectedWeekOffset)
                                     },
                                     color = TextGray,
                                     fontSize = 11.sp
@@ -260,7 +260,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                         ) {
                             Icon(
                                 Icons.Rounded.ChevronRight,
-                                "Semaine suivante",
+                                tr("Semaine suivante"),
                                 tint = if (canGoForward) TextWhite else TextGray
                             )
                         }
@@ -274,26 +274,26 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Aperçu", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(tr("Aperçu"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Text(
-                                "Moyenne : ${weekSummary.averageSteps?.let(::formatStepCount) ?: "—"}",
+                                tr("Moyenne : %s", weekSummary.averageSteps?.let(::formatStepCount) ?: "—"),
                                 color = TextGray,
                                 fontSize = 12.sp
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                             PedometerStatCard(
-                                label = "Moyenne",
+                                label = tr("Moyenne"),
                                 value = weekSummary.averageSteps?.let(::formatStepCount) ?: "—",
-                                subtitle = "${weekSummary.stepDays} jours renseignés",
+                                subtitle = tr("%s jours renseignés", weekSummary.stepDays),
                                 icon = Icons.Default.Timeline,
                                 tint = NeonPurple,
                                 modifier = Modifier.weight(1f)
                             )
                             PedometerStatCard(
-                                label = "Meilleur jour",
+                                label = tr("Meilleur jour"),
                                 value = formatStepCount(bestDay?.steps ?: 0),
-                                subtitle = bestDay?.let { formatDayLabel(it.date) } ?: "Aucune donnée",
+                                subtitle = bestDay?.let { formatDayLabel(it.date) } ?: tr("Aucune donnée"),
                                 icon = Icons.Default.EmojiEvents,
                                 tint = NeonGreen,
                                 modifier = Modifier.weight(1f)
@@ -301,9 +301,9 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                             PedometerStatCard(
-                                label = "Calories actives",
-                                value = weekSummary.averageActiveCalories?.let { "${formatCaloriesKcal(it)} kcal/j" } ?: "—",
-                                subtitle = if (weekSummary.activeCalorieDays > 0) "${weekSummary.activeCalorieDays} jours renseignés · hors repos" else "Données indisponibles",
+                                label = tr("Calories actives"),
+                                value = weekSummary.averageActiveCalories?.let { tr("%s kcal/j", formatCaloriesKcal(it)) } ?: "—",
+                                subtitle = if (weekSummary.activeCalorieDays > 0) tr("%s jours renseignés · hors repos", weekSummary.activeCalorieDays) else tr("Données indisponibles"),
                                 icon = Icons.Default.LocalFireDepartment,
                                 tint = NeonOrange,
                                 modifier = Modifier.fillMaxWidth()
@@ -313,7 +313,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                 }
 
                 item {
-                    Text("Évolution", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(tr("Évolution"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     if (weekPoints.isNotEmpty()) {
                         PedometerWeeklyBarChart(
@@ -329,7 +329,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                                 .background(CardBgElevated),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Pas encore de données", color = TextGray)
+                            Text(tr("Pas encore de données"), color = TextGray)
                         }
                     }
                 }

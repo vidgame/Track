@@ -36,31 +36,31 @@ internal sealed interface SyncStatus {
     data class Error(val step: ErrorStep, val detail: String?) : SyncStatus
 
     enum class ErrorStep(val label: String) {
-        OpenData("Erreur à l’ouverture des données"),
-        OpenAccount("Erreur à l’ouverture"),
-        SignIn("Erreur"),
-        SignOut("Erreur à la déconnexion"),
-        Sync("Erreur de synchronisation"),
-        Restore("Erreur de récupération"),
+        OpenData(trKey("Erreur à l’ouverture des données")),
+        OpenAccount(trKey("Erreur à l’ouverture")),
+        SignIn(trKey("Erreur")),
+        SignOut(trKey("Erreur à la déconnexion")),
+        Sync(trKey("Erreur de synchronisation")),
+        Restore(trKey("Erreur de récupération")),
     }
 
     val isError: Boolean get() = this is Error
     val isUpToDate: Boolean get() = this == UpToDate || this == Merged
 
     fun label(): String = when (this) {
-        NotChecked -> "Non vérifiée"
-        Disabled -> "Désactivée"
-        SigningIn -> "Identification..."
-        Syncing -> "Synchronisation..."
-        Restoring -> "Récupération..."
-        UpToDate -> "À jour ✅"
-        SlowConnection -> "Connexion lente : données locales conservées"
-        CloudEmpty -> "Cloud vide : données locales conservées"
-        UnreadableGoals -> "Objectifs illisibles : récupère la sauvegarde cloud"
-        Merged -> "Modifications des deux appareils fusionnées ✅"
-        MergePending -> "Fusion en attente : le cloud a encore changé"
-        is ChoiceRequired -> if (legacyBackup) "Ancienne sauvegarde différente : choix requis" else "Données différentes : choix requis"
-        is Error -> if (detail.isNullOrBlank()) step.label else "${step.label}. $detail"
+        NotChecked -> tr("Non vérifiée")
+        Disabled -> tr("Désactivée")
+        SigningIn -> tr("Identification...")
+        Syncing -> tr("Synchronisation...")
+        Restoring -> tr("Récupération...")
+        UpToDate -> tr("À jour ✅")
+        SlowConnection -> tr("Connexion lente : données locales conservées")
+        CloudEmpty -> tr("Cloud vide : données locales conservées")
+        UnreadableGoals -> tr("Objectifs illisibles : récupère la sauvegarde cloud")
+        Merged -> tr("Modifications des deux appareils fusionnées ✅")
+        MergePending -> tr("Fusion en attente : le cloud a encore changé")
+        is ChoiceRequired -> if (legacyBackup) tr("Ancienne sauvegarde différente : choix requis") else tr("Données différentes : choix requis")
+        is Error -> if (detail.isNullOrBlank()) tr(step.label) else "${tr(step.label)}. $detail"
     }
 }
 
