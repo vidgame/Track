@@ -60,8 +60,8 @@ impl Big {
     fn sub(&self, other: &Big) -> Big {
         let mut out = Vec::with_capacity(self.0.len());
         let mut borrow = 0i64;
-        for i in 0..self.0.len() {
-            let mut v = i64::from(self.0[i]) - i64::from(*other.0.get(i).unwrap_or(&0)) - borrow;
+        for (i, &word) in self.0.iter().enumerate() {
+            let mut v = i64::from(word) - i64::from(*other.0.get(i).unwrap_or(&0)) - borrow;
             borrow = i64::from(v < 0);
             if v < 0 {
                 v += 1 << 32;

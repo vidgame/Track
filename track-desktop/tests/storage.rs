@@ -75,6 +75,19 @@ fn encrypted_snapshot_round_trip() {
 }
 
 #[test]
+fn sealed_snapshot_is_never_replaced_by_plaintext() {
+    let dir = temp("no-downgrade");
+    let sealed = Storage::new(dir.clone(), Box::new(MemoryKeyring::default()));
+    sealed.save_snapshot(&payload()).unwrap();
+    // Même profil, trousseau indisponible : pas de copie en clair à la place de la copie chiffrée.
+    let unavailable = Storage::new(dir.clone(), Box::new(NoKeyring));
+    unavailable.save_snapshot(&payload()).unwrap();
+    assert!(!dir.join("snapshot.dat").exists(), "copie chiffrée périmée retirée, rien d'écrit en clair");
+    assert!(unavailable.load_snapshot().is_none());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn plaintext_fallback_is_checked() {
     let dir = temp("plain");
     let storage = Storage::new(dir.clone(), Box::new(NoKeyring));

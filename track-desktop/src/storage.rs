@@ -209,7 +209,8 @@ impl Storage {
     /// Clé existante (`create` : en crée une si le trousseau est disponible).
     fn key(&self, create: bool) -> Option<Box<Key>> {
         let mut state = self.key.lock().unwrap();
-        if matches!(*state, KeyState::Unknown) {
+        // Trousseau indisponible lors d'une écriture : nouvel essai (erreur passagère du service).
+        if matches!(*state, KeyState::Unknown) || (create && matches!(*state, KeyState::Unavailable)) {
             *state = match self.keys.get() {
                 Ok(Some(k)) => KeyState::Ready(Box::new(Key::from(k))),
                 Ok(None) => KeyState::Missing,
@@ -319,6 +320,9 @@ impl Storage {
         let plain = postcard::to_extend(payload, vec![FORMAT_VERSION]).map_err(|e| format!("Copie locale impossible : {e}"))?;
         let bytes = match self.key(true) {
             Some(key) => seal(&key, b"snapshot", &plain)?,
+            // Une copie chiffrée existe mais le trousseau ne répond pas : elle n'est jamais remplacée par une
+            // copie en clair. L'ancienne, périmée, est retirée ; l'historique reste en mémoire.
+            None if is_sealed(&self.file(SNAPSHOT)) => return remove(&self.file(SNAPSHOT)),
             None => wrap_plain(&plain),
         };
         drop(plain);
@@ -354,6 +358,12 @@ fn open(key: &Key, kind: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
     }
     let (nonce, sealed) = rest.split_at(12);
     ChaCha20Poly1305::new(key).decrypt(Nonce::from_slice(nonce), AeadPayload { msg: sealed, aad: kind }).ok()
+}
+
+/// Le fichier commence par l'en-tête d'une copie chiffrée.
+fn is_sealed(path: &Path) -> bool {
+    let mut magic = [0u8; 4];
+    fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic)).is_ok() && magic == *MAGIC_SEALED
 }
 
 fn wrap_plain(plain: &[u8]) -> Vec<u8> {

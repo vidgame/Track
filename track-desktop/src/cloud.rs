@@ -25,14 +25,14 @@ impl CloudConfig {
         c
     }
 
-    /// Configuration intégrée à la compilation, remplaçable par un `firebase-config.json` placé à
-    /// côté de l'exécutable ou dans le dossier de profil.
+    /// Configuration intégrée à la compilation, remplaçable par un `firebase-config.json` placé dans le
+    /// dossier de profil. Pas à côté de l'exécutable : un fichier déposé dans le même dossier (par
+    /// exemple Téléchargements) pourrait sinon envoyer la connexion vers un autre projet Firebase.
     pub fn load(profile_dir: Option<&std::path::Path>) -> CloudConfig {
-        let exe_dir: Option<std::path::PathBuf> = std::env::current_exe().ok().and_then(|p| p.parent().map(Into::into));
-        for dir in [exe_dir.as_deref(), profile_dir].into_iter().flatten() {
-            if let Ok(text) = std::fs::read_to_string(dir.join("firebase-config.json")) {
-                return CloudConfig::parse(&text);
-            }
+        if let Some(dir) = profile_dir
+            && let Ok(text) = std::fs::read_to_string(dir.join("firebase-config.json"))
+        {
+            return CloudConfig::parse(&text);
         }
         CloudConfig::parse(include_str!(concat!(env!("OUT_DIR"), "/firebase-config.json")))
     }
