@@ -6,22 +6,6 @@ use super::widgets::fade;
 use crate::page::{Bar, COLORS, Calendar, LineChart, Scatter, Spark, WEEKDAYS, WEEKDAYS_LONG};
 use eframe::egui::{self, Align2, Color32, CornerRadius, Id, Mesh, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, epaint::Vertex, pos2};
 
-/// Repère d'un graphique : coordonnées du `viewBox` → écran.
-struct Frame {
-    origin: Pos2,
-    scale: f32,
-}
-
-impl Frame {
-    fn at(&self, x: f32, y: f32) -> Pos2 {
-        self.origin + Vec2::new(x, y) * self.scale
-    }
-}
-
-fn dashed(painter: &egui::Painter, a: Pos2, b: Pos2, scale: f32) {
-    painter.extend(Shape::dashed_line(&[a, b], Stroke::new(scale.max(0.6), GRID_LINE), 3.0 * scale, 5.0 * scale));
-}
-
 /// Point le plus proche du pointeur (dans un rayon donné).
 fn nearest(points: impl Iterator<Item = (usize, Pos2)>, pointer: Option<Pos2>, radius: f32) -> Option<(usize, Pos2)> {
     let pointer = pointer?;
@@ -33,32 +17,47 @@ pub fn empty(ui: &mut Ui, text: &str) {
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, regular(12.0), MUTED);
 }
 
-pub fn line(ui: &mut Ui, c: &LineChart) {
-    let (w, h, l, r, top, bottom) = (720.0f32, c.height, 48.0f32, 12.0f32, 16.0f32, 32.0f32);
+/// Zone de tracé : marges en pixels, hauteur bornée pour rester lisible sur grand écran.
+fn plot_area(ui: &mut Ui, base_height: f32, left: f32, bottom: f32) -> (Rect, Rect, egui::Response) {
     let width = ui.available_width().max(200.0);
-    let scale = width / w;
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, h * scale), Sense::hover());
+    let height = (base_height * (width / 720.0)).clamp(base_height * 0.85, base_height * 1.25);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    let plot = Rect::from_min_max(pos2(rect.left() + left, rect.top() + 10.0), pos2(rect.right() - 8.0, rect.bottom() - bottom));
+    (rect, plot, resp)
+}
+
+fn grid_line(painter: &egui::Painter, plot: Rect, y: f32) {
+    painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, GRID_LINE));
+}
+
+/// Point mis en valeur : halo, anneau sombre et cœur coloré.
+fn highlight(painter: &egui::Painter, p: Pos2, color: Color32, r: f32) {
+    painter.circle_filled(p, r + 7.0, fade(color, 0.16));
+    painter.circle(p, r, color, Stroke::new(2.5, BG));
+}
+
+pub fn line(ui: &mut Ui, c: &LineChart) {
+    let (rect, plot, resp) = plot_area(ui, c.height, 54.0, 30.0);
     if !ui.is_rect_visible(rect) {
         return;
     }
-    let f = Frame { origin: rect.min, scale };
     let span_x = (c.xmax - c.xmin) as f32;
     let span_y = (c.ymax - c.ymin) as f32;
-    let x = |v: f64| l + ((v - c.xmin) as f32 / span_x) * (w - l - r);
-    let y = |v: f64| h - bottom - ((v - c.ymin) as f32 / span_y) * (h - top - bottom);
-    let painter = ui.painter_at(rect.expand(6.0));
-    let font = regular(10.0 * scale);
+    let x = |v: f64| plot.left() + ((v - c.xmin) as f32 / span_x) * plot.width();
+    let y = |v: f64| plot.bottom() - ((v - c.ymin) as f32 / span_y) * plot.height();
+    let painter = ui.painter_at(rect.expand(8.0));
+    let font = regular(11.0);
     for (v, label) in &c.y_ticks {
         let yy = y(*v);
-        dashed(&painter, f.at(l, yy), f.at(w - r, yy), scale);
-        painter.text(f.at(l - 10.0, yy), Align2::RIGHT_CENTER, label, font.clone(), CHART_TEXT);
+        grid_line(&painter, plot, yy);
+        painter.text(pos2(plot.left() - 12.0, yy), Align2::RIGHT_CENTER, label, font.clone(), CHART_TEXT);
     }
     let color = hex(c.color);
-    let pts: Vec<Pos2> = c.points.iter().map(|p| f.at(x(p.x), y(p.y))).collect();
-    // Remplissage dégradé sous la courbe.
-    let base = f.at(0.0, h - bottom).y;
+    let pts: Vec<Pos2> = c.points.iter().map(|p| pos2(x(p.x), y(p.y))).collect();
+    // Remplissage dégradé sous la courbe : intense près du tracé, nul sur l'axe.
+    let base = plot.bottom();
     let top_y = pts.iter().map(|p| p.y).fold(base, f32::min);
-    let alpha = |py: f32| if base - top_y > 0.0 { 0.12 * (base - py) / (base - top_y) } else { 0.0 };
+    let alpha = |py: f32| if base - top_y > 0.0 { 0.26 * ((base - py) / (base - top_y)).powf(1.3) } else { 0.0 };
     let mut mesh = Mesh::default();
     for (i, p) in pts.iter().enumerate() {
         mesh.vertices.push(Vertex { pos: *p, uv: egui::epaint::WHITE_UV, color: fade(color, alpha(p.y)) });
@@ -71,57 +70,67 @@ pub fn line(ui: &mut Ui, c: &LineChart) {
     }
     painter.add(Shape::mesh(mesh));
     if pts.len() > 1 {
-        painter.add(Shape::line(pts.clone(), Stroke::new(2.0 * scale, color)));
+        // Trait lumineux : un voile large sous la ligne nette.
+        painter.add(Shape::line(pts.clone(), Stroke::new(6.0, fade(color, 0.12))));
+        painter.add(Shape::line(pts.clone(), Stroke::new(2.4, color)));
     }
-    let radius = c.marker_radius() * scale;
-    let ring = Stroke::new(1.5 * scale, PANEL);
-    for p in &pts {
-        painter.circle(*p, radius, color, ring);
+    // Repères seulement quand ils restent lisibles ; le dernier point est toujours marqué.
+    if pts.len() <= 24 {
+        for p in &pts {
+            painter.circle(*p, 3.2, color, Stroke::new(2.0, PANEL));
+        }
+    }
+    if let Some(last) = pts.last() {
+        highlight(&painter, *last, color, 4.5);
     }
     for (i, (v, label)) in c.x_ticks.iter().enumerate() {
         let align = match i {
-            0 => Align2::LEFT_BOTTOM,
-            2 => Align2::RIGHT_BOTTOM,
-            _ => Align2::CENTER_BOTTOM,
+            0 => Align2::LEFT_TOP,
+            2 => Align2::RIGHT_TOP,
+            _ => Align2::CENTER_TOP,
         };
-        painter.text(f.at(x(*v), h - 2.0), align, label, font.clone(), CHART_TEXT);
+        painter.text(pos2(x(*v), plot.bottom() + 10.0), align, label, font.clone(), CHART_TEXT);
     }
-    if let Some((i, p)) = nearest(pts.iter().copied().enumerate(), resp.hover_pos(), (8.0f32).max(radius + 4.0)) {
-        painter.circle(p, radius + 2.5, color, Stroke::new(2.0, TEXT));
-        let text = c.tooltip(&c.points[i]);
-        resp.on_hover_text_at_pointer(text);
+    // Survol : le point le plus proche horizontalement, avec un repère vertical.
+    let hovered = resp.hover_pos().filter(|p| plot.expand(10.0).contains(*p)).and_then(|pointer| {
+        pts.iter().enumerate().min_by(|a, b| (a.1.x - pointer.x).abs().total_cmp(&(b.1.x - pointer.x).abs())).map(|(i, p)| (i, *p))
+    });
+    if let Some((i, p)) = hovered {
+        painter.extend(Shape::dashed_line(&[pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, fade(TEXT, 0.3)), 3.0, 4.0));
+        highlight(&painter, p, color, 5.0);
+        resp.on_hover_text_at_pointer(c.tooltip(&c.points[i]));
     }
 }
 
 pub fn scatter(ui: &mut Ui, s: &Scatter) {
-    let (w, h, l, r, t, b) = (720.0f32, 265.0f32, 52.0f32, 18.0f32, 18.0f32, 42.0f32);
-    let width = ui.available_width().max(200.0);
-    let scale = width / w;
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, h * scale), Sense::hover());
+    let (rect, plot, resp) = plot_area(ui, 265.0, 58.0, 46.0);
     if !ui.is_rect_visible(rect) {
         return;
     }
-    let f = Frame { origin: rect.min, scale };
-    let x = |v: f64| l + ((v - s.xmin) / (s.xmax - s.xmin)) as f32 * (w - l - r);
-    let y = |v: f64| h - b - ((v - s.ymin) / (s.ymax - s.ymin)) as f32 * (h - t - b);
-    let painter = ui.painter_at(rect.expand(6.0));
-    let font = regular(10.0 * scale);
+    let x = |v: f64| plot.left() + ((v - s.xmin) / (s.xmax - s.xmin)) as f32 * plot.width();
+    let y = |v: f64| plot.bottom() - ((v - s.ymin) / (s.ymax - s.ymin)) as f32 * plot.height();
+    let painter = ui.painter_at(rect.expand(8.0));
+    let font = regular(11.0);
     for i in 0..4 {
         let (yv, ylabel) = &s.y_ticks[i];
         let (xv, xlabel) = &s.x_ticks[i];
         let yy = y(*yv);
-        dashed(&painter, f.at(l, yy), f.at(w - r, yy), scale);
-        painter.text(f.at(l - 10.0, yy), Align2::RIGHT_CENTER, ylabel, font.clone(), CHART_TEXT);
-        painter.text(f.at(x(*xv), h - 22.0), Align2::CENTER_BOTTOM, xlabel, font.clone(), CHART_TEXT);
+        grid_line(&painter, plot, yy);
+        painter.text(pos2(plot.left() - 12.0, yy), Align2::RIGHT_CENTER, ylabel, font.clone(), CHART_TEXT);
+        painter.text(pos2(x(*xv), plot.bottom() + 8.0), Align2::CENTER_TOP, xlabel, font.clone(), CHART_TEXT);
     }
     let n = s.points.len() as f32;
-    let pts: Vec<Pos2> = s.points.iter().map(|p| f.at(x(p.x), y(p.y))).collect();
+    let color = hex(COLORS[0]);
+    let pts: Vec<Pos2> = s.points.iter().map(|p| pos2(x(p.x), y(p.y))).collect();
+    // Les points récents sont plus opaques.
     for (i, p) in pts.iter().enumerate() {
-        painter.circle_filled(*p, 5.0 * scale, fade(hex(COLORS[0]), 0.25 + 0.7 * i as f32 / n));
+        let a = 0.2 + 0.7 * i as f32 / n;
+        painter.circle_filled(*p, 8.0, fade(color, a * 0.15));
+        painter.circle_filled(*p, 4.2, fade(color, a));
     }
-    painter.text(f.at(w / 2.0, h - 2.0), Align2::CENTER_BOTTOM, s.x_unit, font, CHART_TEXT);
-    if let Some((i, p)) = nearest(pts.iter().copied().enumerate(), resp.hover_pos(), 9.0) {
-        painter.circle_stroke(p, 5.0 * scale + 2.0, Stroke::new(1.5, TEXT));
+    painter.text(pos2(plot.center().x, rect.bottom()), Align2::CENTER_BOTTOM, s.x_unit, font, CHART_TEXT);
+    if let Some((i, p)) = nearest(pts.iter().copied().enumerate(), resp.hover_pos(), 10.0) {
+        highlight(&painter, p, color, 5.0);
         resp.on_hover_text_at_pointer(s.tooltip(&s.points[i]));
     }
 }
@@ -146,34 +155,53 @@ pub fn spark(ui: &mut Ui, s: &Spark) {
 pub fn bars(ui: &mut Ui, rows: &[Bar]) {
     for (i, row) in rows.iter().enumerate() {
         let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 18.0), Sense::hover());
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::hover());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{} : {}", row.name, row.value)));
+        let color = hex(row.color);
         let p = ui.painter();
-        p.text(rect.left_top(), Align2::LEFT_TOP, &row.name, regular(11.0), TEXT);
-        p.text(rect.right_top() + Vec2::new(0.0, 1.0), Align2::RIGHT_TOP, &row.value, regular(10.0), MUTED);
-        let (track, _) = ui.allocate_exact_size(Vec2::new(width, 5.0), Sense::hover());
-        ui.painter().rect_filled(track, CornerRadius::same(3), TRACK);
+        p.circle_filled(pos2(rect.left() + 4.0, rect.center().y), 4.0, color);
+        p.text(pos2(rect.left() + 16.0, rect.center().y), Align2::LEFT_CENTER, &row.name, regular(13.0), TEXT);
+        p.text(rect.right_center(), Align2::RIGHT_CENTER, &row.value, strong(12.5), INPUT_TEXT);
+        ui.add_space(8.0);
+        let (track, _) = ui.allocate_exact_size(Vec2::new(width, 8.0), Sense::hover());
+        ui.painter().rect_filled(track, CornerRadius::same(255), TRACK);
         let mut fill = track;
-        fill.set_width((track.width() * row.frac.clamp(0.0, 1.0)).max(if row.frac > 0.0 { 2.0 } else { 0.0 }));
-        ui.painter().rect_filled(fill, CornerRadius::same(3), hex(row.color));
+        fill.set_width((track.width() * row.frac.clamp(0.0, 1.0)).max(if row.frac > 0.0 { 8.0 } else { 0.0 }));
+        if fill.width() > 0.0 {
+            ui.painter().rect_filled(fill, CornerRadius::same(255), color);
+            ui.painter().add(textured(fill.with_max_y(fill.center().y), 4, fade_texture(ui.ctx()), Color32::from_white_alpha(30)));
+        }
         if i + 1 < rows.len() {
-            ui.add_space(19.0 - ui.spacing().item_spacing.y);
+            ui.add_space(20.0);
         }
     }
 }
 
-const LEVELS: [Color32; 5] = [hex(0x222936), hex(0x395031), hex(0x64834d), hex(0x8ab45f), LIME];
+const LEVELS: [Color32; 5] = [hex(0x1a2029), hex(0x2f4428), hex(0x557a40), hex(0x86b45c), LIME];
 
 pub fn calendar(ui: &mut Ui, c: &Calendar, id: Id) {
     let width = ui.available_width();
     let (row, _) = ui.allocate_exact_size(Vec2::new(width, 14.0), Sense::hover());
-    ui.painter().text(row.left_top(), Align2::LEFT_TOP, &c.from_label, regular(9.0), MUTED);
-    ui.painter().text(row.right_top(), Align2::RIGHT_TOP, &c.to_label, regular(9.0), MUTED);
+    ui.painter().text(row.left_top(), Align2::LEFT_TOP, &c.from_label, regular(11.0), MUTED);
+    ui.painter().text(row.right_top(), Align2::RIGHT_TOP, &c.to_label, regular(11.0), MUTED);
     ui.add_space(4.0);
     let weeks = c.weeks();
-    let grid_w = weeks as f32 * 15.0 - 4.0;
+    // Les semaines occupent toute la largeur de la carte (11 px au minimum, sinon défilement) ;
+    // la hauteur des cases reste bornée.
+    let gap = 4.0;
+    let label_w = 38.0;
+    let cell_w = ((width - label_w + gap) / weeks.max(1) as f32 - gap).max(11.0);
+    let cell_h = cell_w.clamp(11.0, 20.0);
+    let (step_x, step_y) = (cell_w + gap, cell_h + gap);
+    let grid_w = label_w + weeks as f32 * step_x - gap;
+    let radius = (cell_h / 4.0) as u8;
     let draw = |ui: &mut Ui| {
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(grid_w, 7.0 * 15.0 - 4.0 + 15.0), Sense::hover());
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(grid_w, 7.0 * step_y - gap + 15.0), Sense::hover());
         let p = ui.painter();
+        for (d, name) in WEEKDAYS.iter().enumerate().step_by(2) {
+            p.text(pos2(rect.left(), rect.top() + 5.0 + d as f32 * step_y + cell_h / 2.0), Align2::LEFT_CENTER, *name, regular(10.5), NOTE);
+        }
+        let origin = rect.min + Vec2::new(label_w, 0.0);
         let mut hovered = None;
         for w in 0..weeks {
             for d in 0..7 {
@@ -182,15 +210,15 @@ pub fn calendar(ui: &mut Ui, c: &Calendar, id: Id) {
                 if day > c.to {
                     continue;
                 }
-                let r = Rect::from_min_size(rect.min + Vec2::new(w as f32 * 15.0, 5.0 + d as f32 * 15.0), Vec2::splat(11.0));
-                p.rect_filled(r, CornerRadius::same(2), LEVELS[Calendar::level(c.counts[i]) as usize]);
+                let r = Rect::from_min_size(origin + Vec2::new(w as f32 * step_x, 5.0 + d as f32 * step_y), Vec2::new(cell_w, cell_h));
+                p.rect_filled(r, CornerRadius::same(radius), LEVELS[Calendar::level(c.counts[i]) as usize]);
                 if resp.hover_pos().is_some_and(|pos| r.expand(2.0).contains(pos)) {
                     hovered = Some((i, r));
                 }
             }
         }
         if let Some((i, r)) = hovered {
-            p.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, TEXT), egui::StrokeKind::Outside);
+            p.rect_stroke(r, CornerRadius::same(radius), Stroke::new(1.5, TEXT), egui::StrokeKind::Outside);
             resp.on_hover_text_at_pointer(c.tooltip(i));
         }
     };
@@ -201,16 +229,16 @@ pub fn calendar(ui: &mut Ui, c: &Calendar, id: Id) {
     }
     let (cap, _) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::hover());
     let p = ui.painter();
-    p.text(cap.left_bottom(), Align2::LEFT_BOTTOM, &c.caption, regular(9.0), hex(0x717e92));
+    p.text(cap.left_bottom(), Align2::LEFT_BOTTOM, &c.caption, regular(11.0), NOTE);
     // Légende : « Moins ▪ ▪ ▪ ▪ Plus » avec les couleurs des niveaux.
-    let plus = p.layout_no_wrap("Plus".into(), regular(9.0), hex(0x717e92));
+    let plus = p.layout_no_wrap("Plus".into(), regular(11.0), NOTE);
     let mut xr = cap.right() - plus.size().x;
-    p.galley(pos2(xr, cap.bottom() - plus.size().y), plus, hex(0x717e92));
+    p.galley(pos2(xr, cap.bottom() - plus.size().y), plus, NOTE);
     for level in (1..=4).rev() {
         xr -= 13.0;
         p.rect_filled(Rect::from_min_size(pos2(xr, cap.bottom() - 10.0), Vec2::splat(9.0)), CornerRadius::same(2), LEVELS[level]);
     }
-    p.text(pos2(xr - 5.0, cap.bottom()), Align2::RIGHT_BOTTOM, "Moins", regular(9.0), hex(0x717e92));
+    p.text(pos2(xr - 5.0, cap.bottom()), Align2::RIGHT_BOTTOM, "Moins", regular(11.0), NOTE);
 }
 
 pub fn heat(ui: &mut Ui, slots: &[[u32; 24]; 7]) {
@@ -223,17 +251,17 @@ pub fn heat(ui: &mut Ui, slots: &[[u32; 24]; 7]) {
     let max = slots.iter().flatten().copied().max().unwrap_or(0).max(1) as f32;
     let col = |h: usize| rect.left() + 35.0 + gap + h as f32 * (cell + gap);
     for h in (0..24).step_by(3) {
-        p.text(pos2(col(h), rect.top()), Align2::LEFT_TOP, format!("{h}h"), regular(8.0), MUTED);
+        p.text(pos2(col(h), rect.top()), Align2::LEFT_TOP, format!("{h}h"), regular(10.0), MUTED);
     }
     let mut hovered = None;
     for (d, hours) in slots.iter().enumerate() {
         let top = rect.top() + 14.0 + d as f32 * (cell + gap);
-        p.text(pos2(rect.left(), top + cell / 2.0), Align2::LEFT_CENTER, WEEKDAYS[d], regular(8.0), MUTED);
+        p.text(pos2(rect.left(), top + cell / 2.0), Align2::LEFT_CENTER, WEEKDAYS[d], regular(10.0), MUTED);
         for (h, &n) in hours.iter().enumerate() {
             let r = Rect::from_min_size(pos2(col(h), top), Vec2::splat(cell));
             let fill =
-                if n > 0 { Color32::from_rgba_unmultiplied(184, 237, 128, ((0.15 + 0.85 * n as f32 / max) * 255.0) as u8) } else { hex(0x242b35) };
-            p.rect_filled(r, CornerRadius::same(3), fill);
+                if n > 0 { Color32::from_rgba_unmultiplied(184, 237, 128, ((0.15 + 0.85 * n as f32 / max) * 255.0) as u8) } else { hex(0x1a2029) };
+            p.rect_filled(r, CornerRadius::same((cell / 4.0).min(6.0) as u8), fill);
             if resp.hover_pos().is_some_and(|pos| r.contains(pos)) {
                 hovered = Some((d, h, n, r));
             }
@@ -247,9 +275,12 @@ pub fn heat(ui: &mut Ui, slots: &[[u32; 24]; 7]) {
 
 /// Barre de progression d'un objectif.
 pub fn progress(ui: &mut Ui, frac: f32) {
-    let (track, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 5.0), Sense::hover());
-    ui.painter().rect_filled(track, CornerRadius::same(3), TRACK);
+    let (track, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 10.0), Sense::hover());
+    ui.painter().rect_filled(track, CornerRadius::same(255), TRACK);
     let mut fill = track;
-    fill.set_width(track.width() * frac.clamp(0.0, 1.0));
-    ui.painter().rect_filled(fill, CornerRadius::same(3), LIME);
+    fill.set_width((track.width() * frac.clamp(0.0, 1.0)).max(if frac > 0.0 { 10.0 } else { 0.0 }));
+    if fill.width() > 0.0 {
+        ui.painter().rect_filled(fill, CornerRadius::same(255), LIME);
+        ui.painter().add(textured(fill.with_max_y(fill.center().y), 5, fade_texture(ui.ctx()), Color32::from_white_alpha(45)));
+    }
 }

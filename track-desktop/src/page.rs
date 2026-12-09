@@ -80,18 +80,34 @@ impl PageId {
         }
     }
 
+    /// Surtitre de la page, au-dessus du grand titre.
+    pub fn kicker(self) -> &'static str {
+        match self {
+            PageId::Overview => "Une vue plus loin",
+            PageId::Exercises => "Exercice par exercice",
+            PageId::Sessions => "Ton rythme",
+            PageId::Volume => "Où va l’effort",
+            PageId::Activity => "Au-delà de la salle",
+            PageId::Compare => "Avant, après",
+            PageId::Goals => "Cap sur la suite",
+            PageId::Lab => "Pistes à explorer",
+            PageId::Records => "Chaque série compte",
+            PageId::Methods => "Sous le capot",
+        }
+    }
+
     pub fn description(self) -> &'static str {
         match self {
-            PageId::Overview => "Comprendre le travail accompli. Voir la progression se dessiner.",
-            PageId::Exercises => "Chaque mouvement a son histoire. Explore la tienne.",
-            PageId::Sessions => "Le rythme de ton entraînement, au fil des semaines.",
-            PageId::Volume => "Où va ton effort ? Observe les charges, séries et répétitions.",
-            PageId::Activity => "Mets ton entraînement en perspective avec les mesures disponibles.",
-            PageId::Compare => "Deux périodes. Des repères communs pour mesurer le changement.",
-            PageId::Goals => "Relie tes ambitions aux performances réellement enregistrées.",
-            PageId::Lab => "Explore les facteurs associés à tes performances, exercice par exercice.",
-            PageId::Records => "Toutes les séries, les notes et les détails de ton historique.",
-            PageId::Methods => "Des calculs transparents. Des limites visibles.",
+            PageId::Overview => "Régularité, volume, records et tendances de la période.",
+            PageId::Exercises => "Progression, records et historique d’un exercice.",
+            PageId::Sessions => "Séances estimées, calendrier et horaires d’entraînement.",
+            PageId::Volume => "Tonnage, séries et répétitions par semaine et par groupe.",
+            PageId::Activity => "Poids du corps, pas et calories à côté des séries.",
+            PageId::Compare => "Deux périodes de même durée, indicateur par indicateur.",
+            PageId::Goals => "Avancement de tes objectifs selon tes séries réelles.",
+            PageId::Lab => "Facteurs associés aux performances d’un exercice.",
+            PageId::Records => "Toutes les séries : recherche, tri et favoris.",
+            PageId::Methods => "Formules utilisées et limites des calculs.",
         }
     }
 

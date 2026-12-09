@@ -1,9 +1,14 @@
-//! Contrôles dessinés à l'image de la version Electron : boutons, sélecteurs, champs de date.
+//! Contrôles dessinés : boutons, sélecteurs, champs de date.
+//!
+//! Chaque contrôle est accessible au clavier (Tab, Entrée, Espace), affiche un anneau de focus
+//! visible et publie son rôle et son libellé aux lecteurs d'écran (AccessKit).
 
+use super::icons::{self, Glyph};
 use super::theme::*;
 use crate::time;
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Id, Popup, PopupCloseBehavior, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
+    self, Align2, Color32, CornerRadius, FontId, Id, Popup, PopupCloseBehavior, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,11 +28,28 @@ pub fn fade(c: Color32, alpha: f32) -> Color32 {
     c.gamma_multiply(alpha)
 }
 
+/// Anneau de focus clavier (2 px, contraste élevé), dessiné autour du contrôle.
+pub fn focus_ring(ui: &Ui, rect: Rect, resp: &Response, radius: u8) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(rect.expand(3.0), CornerRadius::same(radius.saturating_add(3)), Stroke::new(2.0, FOCUS), StrokeKind::Outside);
+    }
+}
+
+/// Rôle et libellé pour les lecteurs d'écran.
+pub fn describe(resp: &Response, kind: Role, enabled: bool, label: &str) {
+    resp.widget_info(|| WidgetInfo::labeled(kind, enabled, label));
+}
+
+/// Libellé lisible d'un bouton : sans les flèches et symboles décoratifs.
+fn spoken(text: &str) -> String {
+    text.trim_matches(|c: char| !c.is_alphanumeric() && c != '…').trim().to_owned()
+}
+
 #[allow(clippy::too_many_arguments)]
-fn paint_button(ui: &Ui, rect: Rect, resp: &Response, kind: Kind, enabled: bool, text: &str, font: FontId, align: Align2) {
+fn paint_button(ui: &Ui, rect: Rect, resp: &Response, kind: Kind, enabled: bool, text: &str, font: FontId, icon: Option<Glyph>) {
     let (mut fill, mut stroke, mut color) = match kind {
-        Kind::Primary => (LIME, LIME, hex(0x1b2516)),
-        Kind::Normal => (hex(0x1b222e), hex(0x333c48), TEXT),
+        Kind::Primary => (LIME, LIME, ON_LIME),
+        Kind::Normal => (PANEL2, hex(0x2a313d), TEXT),
         Kind::Subtle => (Color32::TRANSPARENT, BORDER, TEXT),
     };
     if enabled && resp.hovered() {
@@ -41,44 +63,114 @@ fn paint_button(ui: &Ui, rect: Rect, resp: &Response, kind: Kind, enabled: bool,
         color = fade(color, 0.45);
     }
     let p = ui.painter();
-    p.rect(rect, CornerRadius::same(7), fill, Stroke::new(1.0, stroke), StrokeKind::Inside);
-    let pos = match align {
-        Align2::LEFT_CENTER => rect.left_center() + Vec2::new(16.0, 0.0),
-        _ => rect.center(),
-    };
-    p.text(pos, align, text, font, color);
-    if resp.has_focus() {
-        p.rect_stroke(rect.expand(3.0), CornerRadius::same(9), Stroke::new(1.0, fade(LIME, 0.6)), StrokeKind::Outside);
+    p.rect(rect, CornerRadius::same(10), fill, Stroke::new(1.0, stroke), StrokeKind::Inside);
+    if kind == Kind::Primary && enabled {
+        // Reflet sur le bord haut : relief discret.
+        let top = Rect::from_min_size(rect.min, Vec2::new(rect.width(), rect.height() * 0.5));
+        p.add(textured(top, 10, fade_texture(ui.ctx()), Color32::from_white_alpha(40)));
     }
+    // Icône et texte centrés ensemble.
+    let galley = p.layout_no_wrap(text.to_owned(), font, color);
+    let icon_w = if icon.is_some() { ICON + ICON_GAP } else { 0.0 };
+    let left = rect.center().x - (icon_w + galley.size().x) / 2.0;
+    if let Some(g) = icon {
+        icons::glyph(p, Rect::from_min_size(egui::pos2(left, rect.center().y - ICON / 2.0), Vec2::splat(ICON)), g, color);
+    }
+    p.galley(egui::pos2(left + icon_w, rect.center().y - galley.size().y / 2.0), galley, color);
+    focus_ring(ui, rect, resp, 10);
+    describe(resp, Role::Button, enabled, &spoken(text));
 }
 
 fn cursor(resp: Response, enabled: bool) -> Response {
     if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp.on_hover_cursor(egui::CursorIcon::Wait) }
 }
 
-/// Bouton `.button` (`primary`, normal ou `subtle`).
+const ICON: f32 = 16.0;
+const ICON_GAP: f32 = 8.0;
+
+/// Bouton (`primary`, normal ou `subtle`).
 pub fn button(ui: &mut Ui, text: &str, kind: Kind, enabled: bool) -> Response {
-    let font = strong(11.0);
-    let w = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), TEXT).size().x;
-    let size = Vec2::new(w + 32.0, 34.0);
+    icon_text_button(ui, None, text, kind, enabled)
+}
+
+/// Bouton précédé d'une icône.
+pub fn icon_text_button(ui: &mut Ui, icon: Option<Glyph>, text: &str, kind: Kind, enabled: bool) -> Response {
+    let font = strong(12.0);
+    let w = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), TEXT).size().x + if icon.is_some() { ICON + ICON_GAP } else { 0.0 };
+    let size = Vec2::new(w + 32.0, 36.0);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(size, sense);
-    paint_button(ui, rect, &resp, kind, enabled, text, font, Align2::CENTER_CENTER);
+    paint_button(ui, rect, &resp, kind, enabled, text, font, icon);
     cursor(resp, enabled)
 }
 
-/// Bouton pleine largeur (`.button.full`).
-pub fn full_button(ui: &mut Ui, text: &str, kind: Kind, enabled: bool) -> Response {
+/// Bouton « Continuer avec Google » : fond clair et logo G, comme les écrans de connexion habituels.
+pub fn google_button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     let size = Vec2::new(ui.available_width(), 48.0);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(size, sense);
-    paint_button(ui, rect, &resp, kind, enabled, text, strong(11.0), Align2::CENTER_CENTER);
+    let mut fill = hex(0xf3f5f7);
+    if enabled && resp.hovered() {
+        fill = Color32::WHITE;
+    }
+    if !enabled {
+        fill = fade(fill, 0.5);
+    }
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(12), fill);
+    let font = strong(13.0);
+    let galley = p.layout_no_wrap(text.to_owned(), font, hex(0x1f2328));
+    let total = 20.0 + 12.0 + galley.size().x;
+    let left = rect.center().x - total / 2.0;
+    paint_google_g(p, egui::pos2(left + 10.0, rect.center().y), 9.0);
+    p.galley(egui::pos2(left + 32.0, rect.center().y - galley.size().y / 2.0), galley, hex(0x1f2328));
+    focus_ring(ui, rect, &resp, 12);
+    describe(&resp, Role::Button, enabled, text);
     cursor(resp, enabled)
 }
 
-/// Lien texte (`.text-button`).
+/// « G » en quatre couleurs, dessiné au trait.
+fn paint_google_g(p: &egui::Painter, c: egui::Pos2, r: f32) {
+    let w = r * 0.42;
+    let arc = |from: f32, to: f32, color: Color32| {
+        let n = 16;
+        let pts: Vec<egui::Pos2> = (0..=n)
+            .map(|k| {
+                let t = (from + (to - from) * k as f32 / n as f32).to_radians();
+                c + Vec2::new(t.cos(), -t.sin()) * (r - w / 2.0)
+            })
+            .collect();
+        p.add(egui::Shape::line(pts, Stroke::new(w, color)));
+    };
+    arc(40.0, 140.0, hex(0xea4335));
+    arc(140.0, 220.0, hex(0xfbbc05));
+    arc(220.0, 320.0, hex(0x34a853));
+    arc(320.0, 360.0, hex(0x4285f4));
+    p.line_segment([c, c + Vec2::new(r - w * 0.2, 0.0)], Stroke::new(w, hex(0x4285f4)));
+}
+
+/// Pastille ⓘ : le détail s'affiche au survol et il est lu par les lecteurs d'écran.
+pub fn info_tip(ui: &mut Ui, text: &str) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+    let color = if resp.hovered() || resp.has_focus() { TEXT } else { NOTE };
+    icons::glyph(ui.painter(), rect.shrink(3.0), Glyph::Info, color);
+    focus_ring(ui, rect, &resp, 11);
+    describe(&resp, Role::Button, true, &format!("Détails : {text}"));
+    resp.on_hover_cursor(egui::CursorIcon::Help).on_hover_text(text)
+}
+
+/// Bouton pleine largeur, icône facultative.
+pub fn icon_text_button_full(ui: &mut Ui, icon: Option<Glyph>, text: &str, kind: Kind, enabled: bool) -> Response {
+    let size = Vec2::new(ui.available_width(), 48.0);
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, resp) = ui.allocate_exact_size(size, sense);
+    paint_button(ui, rect, &resp, kind, enabled, text, strong(13.0), icon);
+    cursor(resp, enabled)
+}
+
+/// Lien texte, toujours souligné (repérable sans la couleur).
 pub fn text_button(ui: &mut Ui, text: &str, color: Color32, enabled: bool) -> Response {
-    let font = regular(11.0);
+    let font = regular(12.0);
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(galley.size().x, galley.size().y + 12.0), sense);
@@ -90,17 +182,18 @@ pub fn text_button(ui: &mut Ui, text: &str, color: Color32, enabled: bool) -> Re
         color
     };
     ui.painter().galley(rect.left_top() + Vec2::new(0.0, 6.0), galley, c);
-    if resp.hovered() && enabled {
-        let y = rect.bottom() - 5.0;
-        ui.painter().line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], Stroke::new(1.0, fade(c, 0.5)));
-    }
+    let y = rect.bottom() - 5.0;
+    let underline = if resp.hovered() && enabled { c } else { fade(c, 0.5) };
+    ui.painter().line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], Stroke::new(1.0, underline));
+    focus_ring(ui, rect, &resp, 4);
+    describe(&resp, Role::Link, enabled, &spoken(text));
     cursor(resp, enabled)
 }
 
-/// Bouton carré à symbole (`.icon-button`).
-pub fn icon_button(ui: &mut Ui, symbol: &str, enabled: bool, hint: &str) -> Response {
+/// Bouton carré à symbole ; `hint` sert d'infobulle et de nom pour les lecteurs d'écran.
+pub fn icon_button(ui: &mut Ui, symbol: Glyph, enabled: bool, hint: &str) -> Response {
     let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(32.0), sense);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(36.0), sense);
     let color = if !enabled {
         fade(MUTED, 0.45)
     } else if resp.hovered() {
@@ -111,22 +204,24 @@ pub fn icon_button(ui: &mut Ui, symbol: &str, enabled: bool, hint: &str) -> Resp
     let p = ui.painter();
     p.rect(
         rect,
-        CornerRadius::same(7),
+        CornerRadius::same(10),
         if resp.hovered() && enabled { PANEL2 } else { Color32::TRANSPARENT },
         Stroke::new(1.0, BORDER),
         StrokeKind::Inside,
     );
-    p.text(rect.center(), Align2::CENTER_CENTER, symbol, regular(19.0), color);
+    icons::glyph(p, Rect::from_center_size(rect.center(), Vec2::splat(18.0)), symbol, color);
+    focus_ring(ui, rect, &resp, 10);
+    describe(&resp, Role::Button, enabled, hint);
     cursor(resp, enabled).on_hover_text(hint)
 }
 
-/// Contrôle segmenté (`.segmented`).
+/// Contrôle segmenté : un choix parmi quelques options, chacune atteignable au clavier.
 pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, options: &[(T, &str)], selected: Option<T>) -> Option<T> {
-    let font = regular(10.0);
+    let font = regular(12.0);
     let widths: Vec<f32> = options.iter().map(|o| ui.painter().layout_no_wrap(o.1.to_owned(), font.clone(), TEXT).size().x + 26.0).collect();
     let total = widths.iter().sum::<f32>() + 8.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(total, 38.0), Sense::hover());
-    ui.painter().rect(rect, CornerRadius::same(7), hex(0x141922), Stroke::new(1.0, BORDER), StrokeKind::Inside);
+    ui.painter().rect(rect, CornerRadius::same(19), PANEL, Stroke::new(1.0, HAIRLINE), StrokeKind::Inside);
     let mut x = rect.left() + 4.0;
     let mut out = None;
     for (i, (value, label)) in options.iter().enumerate() {
@@ -135,11 +230,19 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, options: &[(T, &str)], select
         let resp = ui.interact(r, ui.scope_id().with(("segment", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         let on = selected == Some(*value);
         if on {
-            ui.painter().rect_filled(r, CornerRadius::same(4), hex(0x303744));
+            ui.painter().rect(r, CornerRadius::same(15), hex(0x1f2a1c), Stroke::new(1.0, hex(0x3d5530)), StrokeKind::Inside);
         } else if resp.hovered() {
-            ui.painter().rect_filled(r, CornerRadius::same(4), hex(0x1d232d));
+            ui.painter().rect_filled(r, CornerRadius::same(15), PANEL2);
         }
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, font.clone(), if on { TEXT } else { MUTED });
+        ui.painter().text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            *label,
+            if on { strong(12.0) } else { font.clone() },
+            if on { LIME } else { INPUT_TEXT },
+        );
+        focus_ring(ui, r, &resp, 15);
+        resp.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, *label));
         if resp.clicked() {
             out = Some(*value);
         }
@@ -158,10 +261,10 @@ pub fn combo<T: Copy + PartialEq>(
 ) -> Option<T> {
     let mut chosen = None;
     let mut current = value;
-    egui::ComboBox::from_id_salt(id).selected_text(RichText::new(selected_text).size(11.0).color(INPUT_TEXT)).width(width).height(360.0).show_ui(
+    egui::ComboBox::from_id_salt(id).selected_text(RichText::new(selected_text).size(12.0).color(INPUT_TEXT)).width(width).height(360.0).show_ui(
         ui,
         |ui| {
-            ui.style_mut().override_font_id = Some(regular(11.0));
+            ui.style_mut().override_font_id = Some(regular(12.0));
             for (v, label) in options {
                 if ui.selectable_value(&mut current, *v, label.as_str()).clicked() {
                     chosen = Some(*v);
@@ -172,23 +275,33 @@ pub fn combo<T: Copy + PartialEq>(
     chosen
 }
 
-/// Champ de recherche ; renvoie `true` si le texte a changé.
-pub fn search(ui: &mut Ui, id: &str, text: &mut String, hint: &str, width: f32) -> bool {
+/// Champ de recherche ; renvoie `true` si le texte a changé. `focus` y place le curseur ;
+/// Échap vide le champ.
+pub fn search(ui: &mut Ui, id: &str, text: &mut String, hint: &str, width: f32, focus: bool) -> bool {
     let edit = egui::TextEdit::singleline(text)
         .id_salt(id)
-        .hint_text(RichText::new(hint).color(fade(MUTED, 0.8)))
-        .font(regular(11.0))
+        .hint_text(RichText::new(hint).color(MUTED))
+        .font(regular(12.0))
         .text_color(INPUT_TEXT)
         .desired_width(width)
-        .margin(egui::Margin::symmetric(11, 9));
-    ui.add(edit).changed()
+        .margin(egui::Margin::symmetric(11, 10));
+    let resp = ui.add(edit);
+    if focus {
+        resp.request_focus();
+    }
+    if resp.has_focus() && !text.is_empty() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        text.clear();
+        return true;
+    }
+    focus_ring(ui, resp.rect, &resp, 6);
+    resp.changed()
 }
 
 /// Case à cocher compacte.
 pub fn checkbox(ui: &mut Ui, checked: bool, label: &str) -> bool {
-    let font = regular(11.0);
+    let font = regular(12.0);
     let w = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), TEXT).size().x;
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w + 24.0, 30.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w + 26.0, 36.0), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let bx = Rect::from_center_size(egui::pos2(rect.left() + 7.0, rect.center().y), Vec2::splat(14.0));
     let p = ui.painter();
@@ -200,23 +313,24 @@ pub fn checkbox(ui: &mut Ui, checked: bool, label: &str) -> bool {
         StrokeKind::Inside,
     );
     if checked {
-        let c = hex(0x1b2516);
+        let c = ON_LIME;
         p.line_segment([bx.left_center() + Vec2::new(3.0, 0.0), bx.center_bottom() + Vec2::new(-1.0, -3.5)], Stroke::new(1.8, c));
         p.line_segment([bx.center_bottom() + Vec2::new(-1.0, -3.5), bx.right_top() + Vec2::new(-3.0, 3.5)], Stroke::new(1.8, c));
     }
-    p.text(egui::pos2(rect.left() + 20.0, rect.center().y), Align2::LEFT_CENTER, label, font, MUTED);
+    p.text(egui::pos2(rect.left() + 20.0, rect.center().y), Align2::LEFT_CENTER, label, font, INPUT_TEXT);
+    focus_ring(ui, rect, &resp, 4);
+    resp.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, checked, label));
     resp.clicked()
 }
 
 /// Badge (`.pill`).
 pub fn pill(ui: &mut Ui, text: &str, green: bool) {
-    let font = regular(9.0);
     let color = if green { LIME } else { hex(0xa4aec0) };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
-    let (rect, _) = ui.allocate_exact_size(galley.size() + Vec2::new(16.0, 10.0), Sense::hover());
-    let (fill, stroke) = if green { (fade(LIME, 0.04), hex(0x34432d)) } else { (Color32::TRANSPARENT, BORDER) };
-    ui.painter().rect(rect, CornerRadius::same(5), fill, Stroke::new(1.0, stroke), StrokeKind::Inside);
-    ui.painter().galley(rect.min + Vec2::new(8.0, 5.0), galley, color);
+    let galley = ui.painter().layout_job(eyebrow(text, 10.5, color));
+    let (rect, _) = ui.allocate_exact_size(galley.size() + Vec2::new(20.0, 12.0), Sense::hover());
+    let fill = if green { hex(0x1b2418) } else { PANEL2 };
+    ui.painter().rect_filled(rect, CornerRadius::same(255), fill);
+    ui.painter().galley(rect.min + Vec2::new(10.0, 6.0), galley, color);
 }
 
 /// Date affichée selon la langue du système (comme `<input type="date">`).
@@ -231,16 +345,28 @@ pub fn date_text(day: i32) -> String {
 const MONTHS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 /// Champ de date avec calendrier déroulant ; renvoie la date choisie.
-pub fn date_field(ui: &mut Ui, id: &str, day: i32, width: f32) -> Option<i32> {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
+///
+/// Au clavier, le champ focalisé accepte aussi ↑/↓ (jour suivant/précédent) sans ouvrir le
+/// calendrier. `label` nomme le champ pour les lecteurs d'écran.
+pub fn date_field(ui: &mut Ui, id: &str, label: &str, day: i32, width: f32) -> Option<i32> {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 36.0), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let p = ui.painter();
     let hovered = resp.hovered();
-    p.rect(rect, CornerRadius::same(6), INPUT_BG, Stroke::new(1.0, if hovered { hex(0x343e4d) } else { BORDER }), StrokeKind::Inside);
-    p.text(rect.left_center() + Vec2::new(8.0, 0.0), Align2::LEFT_CENTER, date_text(day), regular(11.0), INPUT_TEXT);
-    p.text(rect.right_center() - Vec2::new(9.0, 0.0), Align2::RIGHT_CENTER, "▾", regular(10.0), MUTED);
+    p.rect(rect, CornerRadius::same(9), INPUT_BG, Stroke::new(1.0, if hovered { hex(0x343e4d) } else { BORDER }), StrokeKind::Inside);
+    p.text(rect.left_center() + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, date_text(day), regular(12.0), INPUT_TEXT);
+    p.text(rect.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, "▾", regular(11.0), MUTED);
+    focus_ring(ui, rect, &resp, 9);
+    let spoken_date = crate::format::day(day, false);
+    resp.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{label} : {spoken_date}")));
     let state_id = Id::unique((id, "month"));
     let mut chosen = None;
+    if resp.has_focus() {
+        let step = ui.input(|i| i32::from(i.key_pressed(egui::Key::ArrowUp)) - i32::from(i.key_pressed(egui::Key::ArrowDown)));
+        if step != 0 {
+            chosen = Some(day + step);
+        }
+    }
     let popup = Popup::from_toggle_button_response(&resp).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
     let popup_id = popup.get_id();
     popup.show(|ui| {
@@ -265,7 +391,7 @@ pub fn date_field(ui: &mut Ui, id: &str, day: i32, width: f32) -> Option<i32> {
         let next_month = if month.1 == 12 { time::days_from_civil(month.0 + 1, 1, 1) } else { time::days_from_civil(month.0, month.1 + 1, 1) };
         egui::Grid::new((id, "days")).spacing(Vec2::new(2.0, 2.0)).show(ui, |ui| {
             for w in crate::page::WEEKDAYS {
-                ui.add_sized(Vec2::new(30.0, 18.0), egui::Label::new(RichText::new(&w[..2]).size(9.0).color(MUTED)));
+                ui.add_sized(Vec2::new(30.0, 18.0), egui::Label::new(RichText::new(&w[..2]).size(11.0).color(MUTED)));
             }
             ui.end_row();
             let mut d = start;
@@ -274,15 +400,15 @@ pub fn date_field(ui: &mut Ui, id: &str, day: i32, width: f32) -> Option<i32> {
                     let (_, _, dd) = time::civil(d);
                     let inside = d >= first && d < next_month;
                     let selected = d == day;
-                    let text = RichText::new(dd.to_string()).size(11.0).color(if selected {
-                        hex(0x1b2516)
+                    let text = RichText::new(dd.to_string()).size(12.0).color(if selected {
+                        ON_LIME
                     } else if inside {
                         TEXT
                     } else {
                         fade(MUTED, 0.5)
                     });
                     let b = egui::Button::new(text)
-                        .min_size(Vec2::new(30.0, 24.0))
+                        .min_size(Vec2::new(30.0, 26.0))
                         .fill(if selected { LIME } else { Color32::TRANSPARENT })
                         .stroke(Stroke::NONE);
                     if ui.add(b).clicked() {

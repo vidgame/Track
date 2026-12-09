@@ -1,4 +1,4 @@
-//! Icônes de navigation : chemins SVG d'origine (grille 24 × 24) convertis en polylignes.
+//! Icônes : chemins SVG (grille 24 × 24) convertis en polylignes et dessinés au trait.
 
 use crate::page::PageId;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2};
@@ -16,6 +16,118 @@ pub fn path(page: PageId) -> &'static str {
         PageId::Methods => "M12 16v-5 M12 7v1 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
         PageId::Lab => "M9 3h6 M10 3v7L4 20h16l-6-10V3 M8 14h8",
     }
+}
+
+/// Icônes d'interface (même style que la navigation).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glyph {
+    Upload,
+    Download,
+    Refresh,
+    Help,
+    Info,
+    Calendar,
+    Clock,
+    Flame,
+    Steps,
+    Weight,
+    Trophy,
+    Layers,
+    Repeat,
+    TrendUp,
+    TrendDown,
+    Target,
+    Bars,
+    Chart,
+    Zap,
+    Sparkle,
+    Alert,
+    File,
+    Cloud,
+    Play,
+    Filter,
+    Search,
+    Close,
+    Check,
+    Table,
+    Compare,
+    Lock,
+}
+
+impl Glyph {
+    pub fn path(self) -> &'static str {
+        match self {
+            Glyph::Upload => "M12 15V3 M7 8l5-5 5 5 M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
+            Glyph::Download => "M12 3v12 M7 10l5 5 5-5 M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
+            Glyph::Refresh => "M20 12a8 8 0 1 1-2.4-5.7 M20 4v5h-5",
+            Glyph::Help => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M9.5 9.5a2.5 2.5 0 1 1 2.5 2.5v1.5 M12 17v.4",
+            Glyph::Info => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 16v-5 M12 7.6v.4",
+            Glyph::Calendar => "M4 5h16v16H4z M8 2v6 M16 2v6 M4 10h16",
+            Glyph::Clock => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2",
+            Glyph::Flame => "M12 22a7 7 0 0 1-7-7l3-5 2.5 3L13 2l6 9v4a7 7 0 0 1-7 7z",
+            Glyph::Steps => "M5 7a2.5 3.5 0 1 1 5 0v6H5z M14 13a2.5 3.5 0 1 1 5 0v6h-5z M5 16h5 M14 22h5",
+            Glyph::Weight => "M5 21h14l-2-12H7z M15 9a3 3 0 1 0-6 0",
+            Glyph::Trophy => "M8 21h8 M12 16v5 M7 4h10v5a5 5 0 0 1-10 0z M7 6H4v1a3 3 0 0 0 3 3 M17 6h3v1a3 3 0 0 1-3 3",
+            Glyph::Layers => "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5 M3 17.5l9 5 9-5",
+            Glyph::Repeat => "M17 2l4 4-4 4 M3 12V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 12v3a3 3 0 0 1-3 3H3",
+            Glyph::TrendUp => "M3 17l6-6 4 4 8-8 M15 7h6v6",
+            Glyph::TrendDown => "M3 7l6 6 4-4 8 8 M15 17h6v-6",
+            Glyph::Target => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
+            Glyph::Bars => "M4 20V10h4v10 M10 20V4h4v16 M16 20V7h4v13",
+            Glyph::Chart => "M3 3v18h18 M7 15l4-5 3 3 5-7",
+            Glyph::Zap => "M13 2L4 14h7l-1 8 9-12h-7z",
+            Glyph::Sparkle => "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z M19 3v4 M17 5h4",
+            Glyph::Alert => "M12 9v4 M12 16.6v.4 M10.3 4L2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z",
+            Glyph::File => "M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h6",
+            Glyph::Cloud => "M7 19h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.4 1.5A3.5 3.5 0 0 0 7 19z",
+            Glyph::Play => "M7 4l13 8-13 8z",
+            Glyph::Filter => "M3 5h18l-7 8v6l-4 2v-8z",
+            Glyph::Search => "M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M21 21l-5-5",
+            Glyph::Close => "M6 6l12 12 M18 6L6 18",
+            Glyph::Check => "M5 12l5 5 9-10",
+            Glyph::Table => "M4 4h16v16H4z M4 9h16 M9 9v11",
+            Glyph::Compare => "M4 6h16 M16 2l4 4-4 4 M20 18H4 M8 14l-4 4 4 4",
+            Glyph::Lock => "M5 11h14v10H5z M8 11V8a4 4 0 0 1 8 0v3",
+        }
+    }
+}
+
+/// Icône d'une carte chiffrée, déduite de son libellé.
+pub fn metric_glyph(label: &str, value: &str) -> Glyph {
+    let l = label.to_lowercase();
+    let has = |w: &str| l.contains(w);
+    if has("record") {
+        Glyph::Trophy
+    } else if has("évolution") || has("écart première") {
+        if value.trim_start().starts_with('-') || value.trim_start().starts_with('−') { Glyph::TrendDown } else { Glyph::TrendUp }
+    } else if has("corrélation") {
+        Glyph::Chart
+    } else if has("force") {
+        Glyph::Zap
+    } else if has("calorie") {
+        Glyph::Flame
+    } else if has("pas ") || l.starts_with("pas") {
+        Glyph::Steps
+    } else if has("1rm") || has("charge") || has("poids") {
+        Glyph::Weight
+    } else if has("volume") || has("tonnage") {
+        Glyph::Bars
+    } else if has("répétition") {
+        Glyph::Repeat
+    } else if has("série") {
+        Glyph::Layers
+    } else if has("écart") || has("fenêtre") || has("durée") {
+        Glyph::Clock
+    } else if has("jour") || has("séance") {
+        Glyph::Calendar
+    } else {
+        Glyph::Sparkle
+    }
+}
+
+/// Dessine une icône d'interface dans `rect`.
+pub fn glyph(painter: &Painter, rect: Rect, g: Glyph, color: Color32) {
+    paint_path(painter, rect, g.path(), color);
 }
 
 /// Sous-chemins d'un tracé SVG (commandes M, L, H, V, Z, A, absolues ou relatives).
@@ -156,11 +268,16 @@ fn arc(from: Pos2, to: Pos2, rx: f32, ry: f32, rot_deg: f32, large: bool, sweep:
         .collect()
 }
 
-/// Dessine une icône 24 × 24 dans `rect`.
+/// Dessine l'icône d'une page dans `rect`.
 pub fn paint(painter: &Painter, rect: Rect, page: PageId, color: Color32) {
+    paint_path(painter, rect, path(page), color);
+}
+
+/// Dessine un tracé 24 × 24 dans `rect`.
+fn paint_path(painter: &Painter, rect: Rect, d: &str, color: Color32) {
     let scale = rect.width() / 24.0;
-    let stroke = Stroke::new(1.5 * scale.max(0.75), color);
-    for line in polylines(path(page)) {
+    let stroke = Stroke::new(1.6 * scale.max(0.75), color);
+    for line in polylines(d) {
         let pts: Vec<Pos2> = line.iter().map(|p| rect.min + p.to_vec2() * scale).collect();
         if pts.len() >= 2 {
             painter.add(Shape::line(pts.clone(), stroke));
@@ -192,5 +309,20 @@ mod tests {
         for page in PageId::NAV {
             assert!(!polylines(path(page)).is_empty());
         }
+        // Chaque icône d'interface donne au moins un trait dans la grille.
+        use Glyph::*;
+        for g in [
+            Upload, Download, Refresh, Help, Info, Calendar, Clock, Flame, Steps, Weight, Trophy, Layers, Repeat, TrendUp, TrendDown, Target, Bars,
+            Chart, Zap, Sparkle, Alert, File, Cloud, Play, Filter, Search, Close, Check, Table, Compare, Lock,
+        ] {
+            let lines = polylines(g.path());
+            assert!(!lines.is_empty(), "{g:?}");
+            for p in lines.iter().flatten() {
+                assert!((-0.5..=24.5).contains(&p.x) && (-0.5..=24.5).contains(&p.y), "{g:?} hors grille : {p:?}");
+            }
+        }
+        assert_eq!(metric_glyph("Nouveaux records estimés", "41"), Trophy);
+        assert_eq!(metric_glyph("Écart première → dernière", "-0,7"), TrendDown);
+        assert_eq!(metric_glyph("Pas moyens", "8 306"), Steps);
     }
 }
