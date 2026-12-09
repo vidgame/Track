@@ -16,7 +16,7 @@ pub type Opener = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 
 pub struct Backend {
     storage: Storage,
-    config: CloudConfig,
+    config: Mutex<CloudConfig>,
     http: Arc<dyn Http>,
     open: Box<Opener>,
     auth: Mutex<Option<Auth>>,
@@ -37,7 +37,7 @@ impl Backend {
     pub fn new(storage: Storage, config: CloudConfig, http: Arc<dyn Http>, open: Box<Opener>) -> Backend {
         Backend {
             storage,
-            config,
+            config: Mutex::new(config),
             http,
             open,
             auth: Mutex::new(None),
@@ -59,6 +59,33 @@ impl Backend {
         let payload = self.storage.load_snapshot().map(Arc::new);
         *self.last.lock().unwrap() = payload.clone();
         Restored { payload, account, can_remember: self.storage.can_remember() }
+    }
+
+    fn config(&self) -> CloudConfig {
+        self.config.lock().unwrap().clone()
+    }
+
+    /// Une configuration Firebase est disponible (sinon la connexion Google la demande d'abord).
+    pub fn has_config(&self) -> bool {
+        self.config().require().is_ok()
+    }
+
+    /// Enregistre la configuration Firebase choisie par l'utilisateur : `google-services.json` de
+    /// l'application Android ou `firebase-config.json`. Elle est copiée dans le dossier de profil et
+    /// utilisée sans recompiler.
+    pub fn configure(&self, path: &Path) -> Result<(), String> {
+        let meta = std::fs::metadata(path).map_err(|e| format!("Lecture impossible : {e}"))?;
+        if meta.len() > 1_000_000 {
+            return Err("Fichier de configuration trop volumineux.".into());
+        }
+        let text = std::fs::read_to_string(path).map_err(|e| format!("Lecture impossible : {e}"))?;
+        let config = CloudConfig::parse(&text);
+        if config.require().is_err() {
+            return Err("Ce fichier ne contient pas de configuration Firebase (google-services.json ou firebase-config.json attendu).".into());
+        }
+        self.storage.save_config(&config.to_json())?;
+        *self.config.lock().unwrap() = config;
+        Ok(())
     }
 
     pub fn account(&self) -> Option<String> {
@@ -84,7 +111,7 @@ impl Backend {
         let ticket = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let cancel = Arc::new(AtomicBool::new(false));
         *self.cancel.lock().unwrap() = cancel.clone();
-        let next = login::login(&self.config, self.http.clone(), &*self.open, &cancel)?;
+        let next = login::login(&self.config(), self.http.clone(), &*self.open, &cancel)?;
         if ticket != self.generation.load(Ordering::SeqCst) {
             return Err("Connexion annulée.".into());
         }
@@ -104,7 +131,7 @@ impl Backend {
         let auth = self.auth.lock().unwrap().clone().ok_or("Connecte ton compte Google pour lire la sauvegarde Track.")?;
         let ticket = self.generation.load(Ordering::SeqCst);
         let cancelled = || Err("Lecture annulée.".to_owned());
-        let next = cloud::refresh(&self.config, &*self.http, &auth, crate::time::now_ms())?;
+        let next = cloud::refresh(&self.config(), &*self.http, &auth, crate::time::now_ms())?;
         if ticket != self.generation.load(Ordering::SeqCst) {
             return cancelled();
         }
@@ -115,7 +142,7 @@ impl Backend {
         let last = self.last.lock().unwrap().clone();
         let previous = last.filter(|p| p.source == Source::Cloud && p.uid.as_deref() == Some(next.uid.as_str()));
         let pointer = previous.as_ref().map(|p| Previous { uid: next.uid.clone(), last_sync: p.last_sync, active: p.active.clone() });
-        let result = cloud::read_cloud(&self.config, &*self.http, &next, pointer.as_ref())?;
+        let result = cloud::read_cloud(&self.config(), &*self.http, &next, pointer.as_ref())?;
         if ticket != self.generation.load(Ordering::SeqCst) {
             return cancelled();
         }

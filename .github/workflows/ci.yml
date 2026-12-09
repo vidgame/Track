@@ -94,7 +94,12 @@ jobs:
         with:
           workspaces: track-desktop
       - run: cargo test --locked
+      # Configuration Firebase cliente (publique) intégrée à l'exécutable pour la connexion Google :
+      # secret TRACK_FIREBASE_CONFIG = contenu de google-services.json ou de firebase-config.json.
+      # Sans ce secret, l'application demande le fichier à la première connexion.
       - run: cargo build --release --locked
+        env:
+          TRACK_FIREBASE_CONFIG: ${{ secrets.TRACK_FIREBASE_CONFIG }}
       - uses: actions/upload-artifact@v7
         with:
           name: track-analytics-windows
