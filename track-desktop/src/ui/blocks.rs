@@ -796,6 +796,23 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
                 cx.dirty = true;
             }
         }
+        Control::TrendWindow => {
+            // Réglage posé sur le tableau qu'il modifie : les N derniers jours comparés aux N précédents.
+            let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), Sense::hover());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let opts: Vec<(i32, String)> = crate::analysis::TREND_WINDOWS.iter().map(|d| (*d, format!("{d} j"))).collect();
+                let opts: Vec<(i32, &str)> = opts.iter().map(|(d, l)| (*d, l.as_str())).collect();
+                if let Some(v) = widgets::segmented(ui, &opts, Some(cx.state.trend_days)) {
+                    cx.state.trend_days = v;
+                    cx.dirty = true;
+                }
+                let w = cx.state.trend_days;
+                widgets::label_nowrap(ui, &format!("Évolution : {w} derniers jours comparés aux {w} précédents"), regular(12.0), MUTED);
+                let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, 20.0), Sense::hover());
+                icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(15.0)), Glyph::TrendUp, MUTED);
+            });
+        }
         Control::ExerciseMetric => {
             let opts: Vec<(ChartMetric, String)> = ChartMetric::ALL.iter().map(|m| (m.0, m.1.to_owned())).collect();
             if let Some(v) = widgets::combo(ui, "exercise-metric", cx.state.metric.label(), 160.0, &opts, cx.state.metric) {

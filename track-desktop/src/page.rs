@@ -546,13 +546,29 @@ pub enum Item {
 /// Commandes interactives : affichées à l'écran, omises ou résumées dans le PDF.
 #[derive(Clone, Debug)]
 pub enum Control {
-    ExerciseToolbar { options: Vec<(i64, String)>, selected: i64, selected_name: String },
+    ExerciseToolbar {
+        options: Vec<(i64, String)>,
+        selected: i64,
+        selected_name: String,
+    },
     ExerciseMetric,
     SessionGap,
-    Compare { summary: String },
-    LabToolbar { options: Vec<(i64, String)>, selected: i64, selected_name: String },
+    Compare {
+        summary: String,
+    },
+    LabToolbar {
+        options: Vec<(i64, String)>,
+        selected: i64,
+        selected_name: String,
+    },
     Journal,
-    Pagination { text: String, prev: bool, next: bool },
+    Pagination {
+        text: String,
+        prev: bool,
+        next: bool,
+    },
+    /// Fenêtre de la colonne d'évolution récente (3, 7, 14 ou 30 jours), au-dessus du tableau.
+    TrendWindow,
 }
 
 #[derive(Clone, Debug)]
@@ -807,7 +823,7 @@ impl Builder<'_> {
                 "SÉRIES".into(),
                 "MEILLEUR 1RM EST.".into(),
                 "TENDANCE".into(),
-                format!("{w} J / {w} J PRÉC.", w = a.trend_days),
+                format!("ÉVOLUTION {w} J", w = a.trend_days),
             ],
             rows,
         })
@@ -908,7 +924,7 @@ impl Builder<'_> {
         blocks.push(Block::Card(card_with(
             "Tes mouvements, en perspective",
             "Le 1RM estimé est calculé sur les séries de 1 à 12 répétitions.",
-            vec![self.exercise_table(a, 6)],
+            vec![Item::Control(Control::TrendWindow), self.exercise_table(a, 6)],
             HeadExtra::Link("Explorer les exercices ↗".into(), PageId::Exercises),
         )));
         blocks.push(Block::Spacer);
@@ -1054,7 +1070,7 @@ impl Builder<'_> {
         blocks.push(Block::Card(card(
             "Tous les mouvements",
             "Clique sur un exercice pour ouvrir son analyse.",
-            vec![self.exercise_table(a, usize::MAX)],
+            vec![Item::Control(Control::TrendWindow), self.exercise_table(a, usize::MAX)],
         )));
         blocks
     }
