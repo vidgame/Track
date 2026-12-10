@@ -379,9 +379,14 @@ pub fn search_select<T: Copy + PartialEq>(
     if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
         chosen = matches.get(hi).map(|m| m.0);
     }
-    if !open && resp.has_focus() {
+    // Liste fermée (Échap, Tab, clic ailleurs) : la saisie est abandonnée et le champ réaffiche
+    // l'exercice choisi. Le TextEdit perd seul le focus sur Échap : on ne teste donc pas le focus.
+    // Pendant un clic dans la liste, `open` reste vrai : la saisie n'est pas vidée avant le choix.
+    if !open {
         query.clear();
-        resp.surrender_focus();
+        if resp.has_focus() {
+            resp.surrender_focus();
+        }
     }
     // Champ.
     let active = resp.has_focus();
