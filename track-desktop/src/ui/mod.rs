@@ -496,11 +496,20 @@ impl App {
                 Rect::from_center_size(icon.center(), Vec2::splat(110.0)),
                 0,
                 orb_texture(ui.ctx()),
-                widgets::fade(LIME, 0.18),
+                widgets::fade(LIME, 0.12),
             ));
-            ui.painter().rect_filled(icon, CornerRadius::same(10), LIME);
-            ui.painter().add(textured(icon.with_max_y(icon.center().y), 10, fade_texture(ui.ctx()), Color32::from_white_alpha(70)));
-            ui.painter().text(icon.center(), Align2::CENTER_CENTER, "↗", strong(20.0), ON_LIME);
+            // Logo de l'app mobile (poing et haltère sur fond gris clair)…
+            ui.painter().rect_filled(icon, CornerRadius::same(9), hex(0xd6d7db));
+            if let Some((tex, size)) = brand_texture(ui.ctx()) {
+                let w = icon.width() * 0.86;
+                let art = Rect::from_center_size(icon.center(), Vec2::new(w, w * size.y / size.x));
+                ui.painter().image(tex, art, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            }
+            // … et rappel discret de la version PC : un petit écran en coin.
+            let badge = icon.right_bottom() - Vec2::splat(3.5);
+            ui.painter().circle_filled(badge, 8.0, SIDEBAR);
+            ui.painter().circle_filled(badge, 6.0, PANEL2);
+            icons::glyph(ui.painter(), Rect::from_center_size(badge, Vec2::splat(7.5)), icons::Glyph::Monitor, LIME);
             let mut job = egui::text::LayoutJob::default();
             job.append("Track", 0.0, egui::TextFormat { font_id: strong(17.0), color: TEXT, extra_letter_spacing: -0.4, ..Default::default() });
             job.append(
