@@ -59,6 +59,21 @@ fn gradient(ctx: &egui::Context, name: &'static str, alpha: impl Fn(f32, f32) ->
     tex
 }
 
+/// Poing et haltère du logo de l'app mobile (sans le lettrage), pour la marque de la barre latérale.
+pub fn brand_texture(ctx: &egui::Context) -> Option<(TextureId, Vec2)> {
+    const PNG: &[u8] = include_bytes!("../../assets/brand-fist.png");
+    let id = Id::unique("brand_fist");
+    if let Some(t) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) {
+        return Some((t.id(), t.resolution_vec2()));
+    }
+    let icon = eframe::icon_data::from_png_bytes(PNG).ok()?;
+    let image = ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
+    let handle = ctx.load_texture("brand_fist", image, TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)));
+    let out = (handle.id(), handle.resolution_vec2());
+    ctx.data_mut(|d| d.insert_temp(id, handle));
+    Some(out)
+}
+
 /// Halo radial depuis le coin supérieur droit.
 pub fn glow_texture(ctx: &egui::Context) -> TextureId {
     gradient(ctx, "glow", |x, y| {
