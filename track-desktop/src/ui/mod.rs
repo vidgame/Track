@@ -630,6 +630,15 @@ impl App {
                     self.dirty = true;
                 }
                 glyph_label(ui, icons::Glyph::Filter, "Groupe musculaire");
+                ui.add_space(14.0);
+                // Fenêtre des progressions / régressions récentes.
+                let opts: Vec<(i32, String)> = crate::analysis::TREND_WINDOWS.iter().map(|d| (*d, format!("Évolution sur {d} j"))).collect();
+                let current = format!("Évolution sur {} j", self.state.trend_days);
+                if let Some(v) = widgets::combo(ui, "trend-days", &current, 150.0, &opts, self.state.trend_days) {
+                    self.state.trend_days = v;
+                    self.dirty = true;
+                }
+                glyph_label(ui, icons::Glyph::TrendUp, "Évolution récente : jours comparés aux jours précédents");
             });
         });
         ui.add_space(20.0);

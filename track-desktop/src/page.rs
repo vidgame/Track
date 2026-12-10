@@ -221,6 +221,8 @@ pub struct ViewState {
     pub record_sort: RecordSort,
     pub only_favorites: bool,
     pub gap: i64,
+    /// Fenêtre de l'évolution récente (jours).
+    pub trend_days: i32,
     pub compare_a: Option<i32>,
     pub compare_b: Option<i32>,
     pub compare_length: i32,
@@ -245,6 +247,7 @@ impl Default for ViewState {
             record_sort: RecordSort::DateDesc,
             only_favorites: false,
             gap: 120,
+            trend_days: 14,
             compare_a: None,
             compare_b: None,
             compare_length: 28,
@@ -285,6 +288,7 @@ impl ViewState {
             category: Some(self.category.clone()),
             exercise_id: None,
             gap_minutes: self.gap,
+            trend_days: self.trend_days,
         }
     }
 }
@@ -302,6 +306,7 @@ struct CacheKey {
     to: i32,
     category: String,
     gap: i64,
+    trend_days: i32,
 }
 
 impl AnalysisCache {
@@ -309,7 +314,7 @@ impl AnalysisCache {
 
     /// `data_id` change à chaque nouvelle source (ou bascule d'historique).
     pub fn get(&mut self, data: &Dataset, data_id: u64, state: &ViewState, from: i32, to: i32) -> Arc<Analysis> {
-        let key = CacheKey { data: data_id, from, to, category: state.category.clone(), gap: state.gap };
+        let key = CacheKey { data: data_id, from, to, category: state.category.clone(), gap: state.gap, trend_days: state.trend_days };
         if let Some(i) = self.entries.iter().position(|e| e.0 == key) {
             let entry = self.entries.remove(i);
             let a = entry.1.clone();
@@ -796,7 +801,16 @@ impl Builder<'_> {
                 ]
             })
             .collect();
-        Item::Table(Table { headers: ["EXERCICE", "SÉRIES", "MEILLEUR 1RM EST.", "TENDANCE", "3 JOURS / 3 JOURS"].map(String::from).to_vec(), rows })
+        Item::Table(Table {
+            headers: vec![
+                "EXERCICE".into(),
+                "SÉRIES".into(),
+                "MEILLEUR 1RM EST.".into(),
+                "TENDANCE".into(),
+                format!("{w} J / {w} J PRÉC.", w = a.trend_days),
+            ],
+            rows,
+        })
     }
 
     fn calendar(&self, state: &ViewState, a: &Analysis) -> Vec<Item> {
@@ -946,7 +960,7 @@ impl Builder<'_> {
                     Some(c) => format!("{}{}", if c >= 0.0 { "+" } else { "" }, n(c)),
                 },
                 "%",
-                "Moyenne des 3 derniers jours / 3 précédents",
+                format!("Moyenne des {w} derniers jours / {w} précédents", w = a.trend_days),
                 false,
             ),
         ]));
@@ -1615,7 +1629,7 @@ impl Builder<'_> {
             ),
             (
                 "Tendance et records".to_owned(),
-                "La tendance est une régression linéaire des meilleurs 1RM de chaque jour. R² décrit la qualité d’ajustement, sans garantir le futur. L’évolution récente compare 3 jours d’entraînement aux 3 précédents. Le premier repère n’est pas compté comme nouveau record.".to_owned(),
+                "La tendance est une régression linéaire des meilleurs 1RM de chaque jour. R² décrit la qualité d’ajustement, sans garantir le futur. L’évolution récente compare la moyenne des meilleurs 1RM journaliers des N derniers jours de calendrier (14 par défaut ; 3, 7 ou 30 au choix) à celle des N jours précédents. Le premier repère n’est pas compté comme nouveau record.".to_owned(),
             ),
             (
                 "Volume et catégories".to_owned(),
