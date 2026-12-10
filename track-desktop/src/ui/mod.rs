@@ -110,6 +110,9 @@ pub struct App {
     scroll_top: bool,
     /// Ctrl+F : donner le focus au champ de recherche de la page.
     focus_search: bool,
+    /// Jour civil courant dans le fuseau affiché : les périodes glissantes suivent le passage de
+    /// minuit même si la fenêtre reste ouverte.
+    today: i32,
     smoke: Option<smoke::Smoke>,
 }
 
@@ -140,9 +143,11 @@ impl App {
             rx,
             scroll_top: false,
             focus_search: false,
+            today: 0,
             smoke,
         };
         app.state.set_dates(None, time::now_ms());
+        app.today = app.current_day();
         app.task(&cc.egui_ctx, |b, tx| {
             let _ = tx.send(Msg::Restored(b.restore()));
             Ok(())
@@ -157,6 +162,8 @@ impl App {
     /// Action longue sur le fil de travail (une seule à la fois, comme `task` en Electron).
     fn task(&mut self, ctx: &egui::Context, f: impl FnOnce(&Backend, &Sender<Msg>) -> Result<(), String> + Send + 'static) {
         if self.busy {
+            // Action refusée : le dire plutôt que d'ignorer le clic.
+            self.show_toast("Une action est déjà en cours. Réessaie quand elle sera terminée.".into(), true);
             return;
         }
         self.busy = true;
@@ -186,9 +193,41 @@ impl App {
         self.state.exercise = None;
         self.state.record_page = 0;
         self.switch_data();
+        self.refresh_dates();
+    }
+
+    /// Bornes de la période et périodes de comparaison recalculées pour le jeu affiché.
+    fn refresh_dates(&mut self) {
         let payload = self.payload.clone();
         let data = payload.as_deref().map(|p| dataset(p, self.alternative));
         self.state.set_dates(data, time::now_ms());
+        self.state.compare_a = None;
+        self.state.compare_b = None;
+        self.today = self.current_day();
+        self.dirty = true;
+    }
+
+    /// Jour civil actuel dans le fuseau des données affichées (sinon celui du système).
+    pub(crate) fn current_day(&self) -> i32 {
+        let now = time::now_ms();
+        self.data().map_or_else(|| crate::format::system_zone().day(now), |d| d.zone().day(now))
+    }
+
+    /// Passage de minuit : les périodes prédéfinies avancent d'un jour.
+    fn roll_day(&mut self, ctx: &egui::Context) {
+        let today = self.current_day();
+        if today != self.today {
+            self.today = today;
+            if self.state.period != Period::Custom {
+                let payload = self.payload.clone();
+                let data = payload.as_deref().map(|p| dataset(p, self.alternative));
+                self.state.set_dates(data, time::now_ms());
+                self.dirty = true;
+            }
+        }
+        if self.payload.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(60));
+        }
     }
 
     fn switch_data(&mut self) {
@@ -216,7 +255,11 @@ impl App {
                 Msg::Restored(r) => {
                     self.account = r.account;
                     self.can_remember = r.can_remember;
-                    if let Some(p) = r.payload {
+                    self.dirty = true;
+                    // Une source choisie pendant la restauration (démonstration) n'est pas remplacée.
+                    if let Some(p) = r.payload
+                        && self.payload.is_none()
+                    {
                         self.accept(p);
                     }
                 }
@@ -255,7 +298,8 @@ impl App {
         };
         let data = dataset(&payload, self.alternative);
         let name = payload.source_name();
-        let mut builder = Builder { data, data_id: self.data_id, source: SourceInfo { name: &name }, cache: &mut self.cache };
+        let mut builder =
+            Builder { data, data_id: self.data_id, source: SourceInfo { name: &name, encrypted: self.can_remember }, cache: &mut self.cache };
         self.page = Some(builder.build(&mut self.state));
         self.notices = notices(&payload, data);
     }
@@ -603,11 +647,11 @@ impl App {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if let Some(d) = widgets::date_field(ui, "filter-to", "Fin de la période", self.state.to, 124.0) {
+                if let Some(d) = widgets::date_field(ui, "filter-to", "Fin de la période", self.state.to, 124.0, self.today) {
                     self.set_date(&ctx, false, d);
                 }
                 widgets::label_nowrap(ui, "→", regular(13.0), NOTE);
-                if let Some(d) = widgets::date_field(ui, "filter-from", "Début de la période", self.state.from, 124.0) {
+                if let Some(d) = widgets::date_field(ui, "filter-from", "Début de la période", self.state.from, 124.0, self.today) {
                     self.set_date(&ctx, true, d);
                 }
                 glyph_label(ui, icons::Glyph::Calendar, "Période");
@@ -687,6 +731,7 @@ impl App {
             self.alternative = !self.alternative;
             self.state.exercise = None;
             self.switch_data();
+            self.refresh_dates();
         }
     }
 
@@ -1272,6 +1317,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll(&ctx);
+        self.roll_day(&ctx);
         if let Some(mut smoke) = self.smoke.take() {
             smoke.step(self, &ctx, frame);
             self.smoke = Some(smoke);

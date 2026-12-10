@@ -826,13 +826,27 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 small_label(ui, "A commence le");
-                if let Some(d) = widgets::date_field(ui, "compare-a", "Début de la période A", cx.state.compare_a.unwrap_or(cx.state.to), 120.0) {
+                if let Some(d) = widgets::date_field(
+                    ui,
+                    "compare-a",
+                    "Début de la période A",
+                    cx.state.compare_a.unwrap_or(cx.state.to),
+                    120.0,
+                    cx.data.zone().day(crate::time::now_ms()),
+                ) {
                     cx.state.compare_a = Some(d);
                     cx.dirty = true;
                 }
                 ui.add_space(12.0);
                 small_label(ui, "B commence le");
-                if let Some(d) = widgets::date_field(ui, "compare-b", "Début de la période B", cx.state.compare_b.unwrap_or(cx.state.to), 120.0) {
+                if let Some(d) = widgets::date_field(
+                    ui,
+                    "compare-b",
+                    "Début de la période B",
+                    cx.state.compare_b.unwrap_or(cx.state.to),
+                    120.0,
+                    cx.data.zone().day(crate::time::now_ms()),
+                ) {
                     cx.state.compare_b = Some(d);
                     cx.dirty = true;
                 }

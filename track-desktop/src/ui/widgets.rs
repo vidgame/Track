@@ -348,7 +348,8 @@ const MONTHS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin
 ///
 /// Au clavier, le champ focalisé accepte aussi ↑/↓ (jour suivant/précédent) sans ouvrir le
 /// calendrier. `label` nomme le champ pour les lecteurs d'écran.
-pub fn date_field(ui: &mut Ui, id: &str, label: &str, day: i32, width: f32) -> Option<i32> {
+/// `today` : jour civil actuel dans le fuseau des données (bouton « Aujourd’hui »).
+pub fn date_field(ui: &mut Ui, id: &str, label: &str, day: i32, width: f32, today: i32) -> Option<i32> {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 36.0), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let p = ui.painter();
@@ -369,6 +370,10 @@ pub fn date_field(ui: &mut Ui, id: &str, label: &str, day: i32, width: f32) -> O
     }
     let popup = Popup::from_toggle_button_response(&resp).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
     let popup_id = popup.get_id();
+    // Fenêtre fermée : le mois affiché à la prochaine ouverture est celui de la date choisie.
+    if !Popup::is_id_open(ui.ctx(), popup_id) {
+        ui.data_mut(|d| d.remove::<(i32, u32)>(state_id));
+    }
     popup.show(|ui| {
         ui.set_width(236.0);
         let (y, m, _) = time::civil(day);
@@ -421,7 +426,7 @@ pub fn date_field(ui: &mut Ui, id: &str, label: &str, day: i32, width: f32) -> O
         });
         ui.horizontal(|ui| {
             if ui.small_button("Aujourd’hui").clicked() {
-                chosen = Some(time::now_ms().div_euclid(time::DAY_MS) as i32);
+                chosen = Some(today);
             }
         });
     });

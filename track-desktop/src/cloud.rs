@@ -206,7 +206,13 @@ pub fn refresh(config: &CloudConfig, http: &dyn Http, auth: &Auth, now: i64) -> 
     )?;
     let expired = || "La connexion a expiré. Reconnecte ton compte Google.".to_owned();
     if !r.ok() {
-        return Err(expired());
+        // 400/401/403 : jeton refusé. Autres statuts (429, 5xx…) : incident passager du service,
+        // le compte reste valide.
+        return Err(if matches!(r.status, 400 | 401 | 403) {
+            expired()
+        } else {
+            format!("Renouvellement de la connexion impossible pour le moment ({}). Réessaie dans un instant.", r.status)
+        });
     }
     let j = r.json()?;
     let text = |k: &str| j.get(k).and_then(Value::as_str).map(str::to_owned).ok_or_else(expired);
@@ -419,7 +425,14 @@ pub fn read_cloud(config: &CloudConfig, http: &dyn Http, auth: &Auth, previous: 
             }
             // Les collections historiques ne contenaient jamais les métadonnées du profil : seules
             // les séances sont comparées. Deux historiques différents sont conservés tous les deux.
-            let differs = fingerprint(&snap, 2, false)? != fingerprint(&legacy, 2, true)?;
+            // Collections historiques vides (compte récent ou migré) : rien à proposer. Une collection
+            // historique illisible ne bloque pas la sauvegarde active, déjà vérifiée : elle est
+            // conservée comme historique distinct et validée à part.
+            let differs = !legacy.is_empty()
+                && match fingerprint(&legacy, 2, true) {
+                    Ok(old) => fingerprint(&snap, 2, false)? != old,
+                    Err(_) => true,
+                };
             (snap, differs.then_some(legacy))
         }
     };

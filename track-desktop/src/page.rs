@@ -615,6 +615,8 @@ pub struct Page {
 /// Informations de la source affichées dans les pages.
 pub struct SourceInfo<'a> {
     pub name: &'a str,
+    /// La copie locale est chiffrée (trousseau du système disponible).
+    pub encrypted: bool,
 }
 
 // ── Construction ──────────────────────────────────────────────────────────────────────────────
@@ -1631,7 +1633,12 @@ impl Builder<'_> {
             ),
             (
                 "Confidentialité et sauvegarde".to_owned(),
-                "Les analyses s’exécutent sur ce PC. Une copie locale chiffrée est conservée pour la réouverture hors ligne ; sa clé et les jetons Google sont protégés par le trousseau du système (Gestionnaire d’identification sous Windows) lorsqu’il est disponible. Le cloud est lu via les droits de ton compte ; aucune donnée d’entraînement n’est écrite dans Firebase.".to_owned(),
+                if self.source.encrypted {
+                    "Les analyses s’exécutent sur ce PC. Une copie locale chiffrée est conservée pour la réouverture hors ligne ; sa clé et les jetons Google sont protégés par le trousseau du système (Gestionnaire d’identification sous Windows). Le cloud est lu via les droits de ton compte ; aucune donnée d’entraînement n’est écrite dans Firebase."
+                } else {
+                    "Les analyses s’exécutent sur ce PC. Le trousseau du système est indisponible : la copie locale conservée pour la réouverture hors ligne n’est pas chiffrée (seule une somme de contrôle la protège) et la connexion Google n’est pas mémorisée. Le cloud est lu via les droits de ton compte ; aucune donnée d’entraînement n’est écrite dans Firebase."
+                }
+                .to_owned(),
             ),
         ];
         let exported = match data.exported_at.as_deref() {

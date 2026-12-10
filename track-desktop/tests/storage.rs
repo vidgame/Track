@@ -197,7 +197,7 @@ fn source_names() {
 fn csv_export() {
     let p = payload();
     let a = analyze(&p.data, &Options::default());
-    let csv = export::csv(&p.data, &a);
+    let csv = export::csv_with(&p.data, &a, '.');
     let lines: Vec<&str> = csv.split("\r\n").collect();
     assert_eq!(
         lines[0],
@@ -209,8 +209,12 @@ fn csv_export() {
         lines[1],
         format!("\"10\";\"{first}\";\"Développé couché\";\"Pectoraux\";\"80\";\"5\";\"\";\"80\";\"93.33333333333334\";\"dit \"\"facile\"\"\"")
     );
-    // Protection contre les formules (nom d'exercice et charge négative).
-    assert!(lines[2].contains("\"'=CMD()\";\"Autres\";\"'-10\";\"8\";\"72.5\";\"62.5\";\"79.16666666666666\";\"\""));
+    // Protection contre les formules sur le texte saisi ; une charge négative (assistance) reste
+    // un nombre lisible par le tableur.
+    assert!(lines[2].contains("\"'=CMD()\";\"Autres\";\"-10\";\"8\";\"72.5\";\"62.5\";\"79.16666666666666\";\"\""));
+    // Décimales de la locale (Excel en français attend la virgule).
+    let fr = export::csv_with(&p.data, &a, ',');
+    assert!(fr.split("\r\n").nth(2).unwrap().contains("\"-10\";\"8\";\"72,5\";\"62,5\";\"79,16666666666666\""));
     let bytes = export::file_bytes(Kind::Csv, csv);
     assert_eq!(&bytes[..3], b"\xef\xbb\xbf");
 }
