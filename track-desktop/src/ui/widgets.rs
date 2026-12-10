@@ -297,6 +297,211 @@ pub fn search(ui: &mut Ui, id: &str, text: &mut String, hint: &str, width: f32, 
     resp.changed()
 }
 
+/// Texte comparable pour la recherche : minuscules, sans accents.
+pub fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ä' | 'ã' => 'a',
+            'ç' => 'c',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ñ' => 'n',
+            'ò' | 'ó' | 'ô' | 'ö' | 'õ' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ÿ' => 'y',
+            '’' => '\'',
+            c => c,
+        })
+        .collect()
+}
+
+/// Recherche avec suggestions : un seul champ pour chercher et choisir.
+/// Taper filtre la liste ; ↑ ↓ pour parcourir, Entrée ou clic pour choisir, Échap pour fermer.
+/// Sans saisie, le champ affiche l'élément choisi.
+pub fn search_select<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    id: &str,
+    query: &mut String,
+    options: &[(T, String)],
+    selected: T,
+    selected_name: &str,
+    focus: bool,
+) -> Option<T> {
+    let width = ui.available_width().min(560.0);
+    let base = egui::Id::unique(("search-select", id));
+    let hi_id = base.with("hi");
+    let rect_id = base.with("popup");
+    let q = fold(query.trim());
+    let matches: Vec<&(T, String)> = options.iter().filter(|(_, l)| q.is_empty() || fold(l).contains(&q)).collect();
+
+    let (frame, _) = ui.allocate_exact_size(Vec2::new(width, 40.0), Sense::hover());
+    let field = frame.shrink2(Vec2::new(0.0, 2.0));
+    let mut hi: usize = ui.data(|d| d.get_temp(hi_id)).unwrap_or(0);
+    let edit = egui::TextEdit::singleline(query)
+        .id_salt(id)
+        .frame(egui::Frame::NONE)
+        .hint_text(RichText::new(selected_name).color(INPUT_TEXT))
+        .font(regular(12.5))
+        .text_color(TEXT)
+        .desired_width(field.width() - 64.0)
+        .margin(egui::Margin::ZERO);
+    let p = ui.painter().clone();
+    let bg = p.add(egui::Shape::Noop);
+    // Zone de texte de la hauteur d'une ligne, centrée verticalement.
+    let text_rect =
+        Rect::from_min_max(egui::pos2(field.left() + 38.0, field.center().y - 9.0), egui::pos2(field.right() - 76.0, field.center().y + 9.0));
+    let resp = ui.put(text_rect, edit);
+    if focus {
+        resp.request_focus();
+    }
+    let popup_rect: Option<Rect> = ui.data(|d| d.get_temp(rect_id));
+    let over_popup = popup_rect.is_some_and(|r| ui.input(|i| i.pointer.hover_pos().is_some_and(|p| r.contains(p))));
+    // Le clic sur une suggestion retire le focus au champ : la liste reste ouverte le temps du clic.
+    let mut open = resp.has_focus() || (over_popup && ui.input(|i| i.pointer.any_down() || i.pointer.any_released()));
+    if resp.changed() {
+        hi = 0;
+    }
+    let mut chosen = None;
+    if resp.has_focus() {
+        ui.input_mut(|i| {
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+                hi = (hi + 1).min(matches.len().saturating_sub(1));
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+                hi = hi.saturating_sub(1);
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                open = false;
+            }
+        });
+    }
+    if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        chosen = matches.get(hi).map(|m| m.0);
+    }
+    if !open && resp.has_focus() {
+        query.clear();
+        resp.surrender_focus();
+    }
+    // Champ.
+    let active = resp.has_focus();
+    p.set(
+        bg,
+        egui::Shape::Rect(egui::epaint::RectShape::new(
+            field,
+            CornerRadius::same(10),
+            INPUT_BG,
+            Stroke::new(1.0, if active { fade(LIME, 0.7) } else { BORDER }),
+            StrokeKind::Inside,
+        )),
+    );
+    icons::glyph(
+        &p,
+        Rect::from_center_size(egui::pos2(field.left() + 20.0, field.center().y), Vec2::splat(16.0)),
+        Glyph::Search,
+        if active { LIME } else { MUTED },
+    );
+    let chev = egui::pos2(field.right() - 16.0, field.center().y);
+    p.add(egui::Shape::convex_polygon(
+        vec![chev + Vec2::new(-4.5, -2.0), chev + Vec2::new(4.5, -2.0), chev + Vec2::new(0.0, 3.0)],
+        MUTED,
+        Stroke::NONE,
+    ));
+    if !active {
+        // Raccourci, discret.
+        p.text(egui::pos2(field.right() - 32.0, field.center().y), Align2::RIGHT_CENTER, "Ctrl+F", regular(11.0), NOTE);
+    }
+    // Un clic n'importe où sur le champ y place le curseur.
+    let click = ui.interact(field, base.with("click"), Sense::click());
+    if click.clicked() {
+        resp.request_focus();
+    }
+    describe(&resp, Role::ComboBox, true, &format!("Rechercher un exercice. Choisi : {selected_name}"));
+
+    // Liste des suggestions.
+    if open {
+        let row_h = 34.0;
+        let shown = matches.len().min(9);
+        let area =
+            egui::Area::new(base.with("area")).order(egui::Order::Foreground).fade_in(false).fixed_pos(field.left_bottom() + Vec2::new(0.0, 6.0));
+        let inner = area.show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(DIALOG)
+                .stroke(Stroke::new(1.0, hex(0x2a3240)))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(6))
+                .shadow(egui::Shadow { offset: [0, 12], blur: 40, spread: 0, color: Color32::from_black_alpha(120) })
+                .show(ui, |ui| {
+                    ui.set_width(field.width() - 12.0);
+                    if matches.is_empty() {
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::hover());
+                        ui.painter().text(r.left_center() + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, "Aucun exercice trouvé", regular(12.5), MUTED);
+                        return;
+                    }
+                    let mut scroll = egui::ScrollArea::vertical().max_height(row_h * shown as f32).auto_shrink([false, true]);
+                    if resp.has_focus() {
+                        scroll = scroll.id_salt(base.with("scroll"));
+                    }
+                    scroll.show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for (k, (v, label)) in matches.iter().enumerate() {
+                            let (r, row) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
+                            if row.hovered() {
+                                hi = k;
+                            }
+                            let is_sel = *v == selected;
+                            if k == hi {
+                                ui.painter().rect_filled(r, CornerRadius::same(8), PANEL2);
+                                if resp.has_focus() {
+                                    ui.scroll_to_rect(r, None);
+                                }
+                            }
+                            ui.painter().text(
+                                r.left_center() + Vec2::new(10.0, 0.0),
+                                Align2::LEFT_CENTER,
+                                label,
+                                if is_sel { strong(12.5) } else { regular(12.5) },
+                                if is_sel { LIME } else { TEXT },
+                            );
+                            if is_sel {
+                                icons::glyph(
+                                    ui.painter(),
+                                    Rect::from_center_size(r.right_center() - Vec2::new(18.0, 0.0), Vec2::splat(14.0)),
+                                    Glyph::Check,
+                                    LIME,
+                                );
+                            }
+                            if row.clicked() {
+                                chosen = Some(*v);
+                            }
+                        }
+                    });
+                });
+        });
+        ui.data_mut(|d| d.insert_temp(rect_id, inner.response.rect));
+    } else {
+        ui.data_mut(|d| d.remove::<Rect>(rect_id));
+    }
+    if chosen.is_some() {
+        query.clear();
+        resp.surrender_focus();
+        ui.data_mut(|d| d.remove::<Rect>(rect_id));
+        hi = 0;
+    }
+    ui.data_mut(|d| d.insert_temp(hi_id, hi));
+    focus_ring(ui, field, &resp, 10);
+    chosen
+}
+
+/// Pastille « Alpha » à côté du nom de l'app ; renvoie sa largeur.
+pub fn alpha_badge(p: &egui::Painter, left_center: egui::Pos2) -> f32 {
+    let g = p.layout_job(eyebrow("Alpha", 9.0, ORANGE));
+    let r = Rect::from_min_size(egui::pos2(left_center.x, left_center.y - 9.0), Vec2::new(g.size().x + 12.0, 18.0));
+    p.rect(r, CornerRadius::same(9), fade(ORANGE, 0.12), Stroke::new(1.0, fade(ORANGE, 0.45)), StrokeKind::Inside);
+    p.galley(egui::pos2(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, ORANGE);
+    r.width()
+}
+
 /// Case à cocher compacte.
 pub fn checkbox(ui: &mut Ui, checked: bool, label: &str) -> bool {
     let font = regular(12.0);
@@ -440,4 +645,16 @@ pub fn label(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Response 
 /// Texte non coupé.
 pub fn label_nowrap(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Response {
     ui.add(egui::Label::new(RichText::new(text).font(font).color(color)).extend())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fold;
+
+    #[test]
+    fn recherche_sans_accents_ni_majuscules() {
+        assert_eq!(fold("Développé Couché"), "developpe couche");
+        assert!(fold("Élévations latérales").contains(&fold("elevation")));
+        assert!(fold("Hammer curl").contains(&fold("CURL")));
+    }
 }

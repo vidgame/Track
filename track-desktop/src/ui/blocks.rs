@@ -790,18 +790,11 @@ fn small_label(ui: &mut Ui, text: &str) {
 pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
     match c {
         Control::ExerciseToolbar { options, selected, selected_name } => {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                small_label(ui, "Rechercher");
-                let w = (ui.available_width() - 280.0).max(180.0);
-                if widgets::search(ui, "exercise-search", &mut cx.state.query, "Nom d’un exercice… (Ctrl+F)", w, cx.focus_search) {
-                    cx.dirty = true;
-                }
-                if let Some(v) = widgets::combo(ui, "exercise-select", selected_name, 250.0, options, *selected) {
-                    cx.state.exercise = Some(v);
-                    cx.dirty = true;
-                }
-            });
+            // Un seul champ : taper filtre, choisir affiche l'exercice.
+            if let Some(v) = widgets::search_select(ui, "exercise-search", &mut cx.state.query, options, *selected, selected_name, cx.focus_search) {
+                cx.state.exercise = Some(v);
+                cx.dirty = true;
+            }
         }
         Control::ExerciseMetric => {
             let opts: Vec<(ChartMetric, String)> = ChartMetric::ALL.iter().map(|m| (m.0, m.1.to_owned())).collect();

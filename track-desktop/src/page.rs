@@ -909,9 +909,9 @@ impl Builder<'_> {
 
     fn exercises(&mut self, state: &mut ViewState, a: &Analysis) -> Vec<Block> {
         let data = self.data;
-        let q = state.query.to_lowercase();
         let name = |e: &ExerciseStat| &*data.exercises[e.ex as usize].name;
-        let available: Vec<&ExerciseStat> = a.exercises.iter().filter(|e| name(e).to_lowercase().contains(&q)).collect();
+        // La recherche se fait dans le champ lui-même (liste de suggestions) : toute la liste est fournie.
+        let available: Vec<&ExerciseStat> = a.exercises.iter().collect();
         let selected = state
             .exercise
             .and_then(|id| a.exercises.iter().find(|e| data.exercises[e.ex as usize].id == id))

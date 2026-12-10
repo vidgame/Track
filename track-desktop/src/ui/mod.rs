@@ -441,7 +441,15 @@ impl App {
                 egui::TextFormat { font_id: regular(17.0), color: MUTED, extra_letter_spacing: -0.4, ..Default::default() },
             );
             let g = ui.painter().layout_job(job);
+            let gw = g.size().x;
             ui.painter().galley(pos2(icon.right() + 12.0, icon.center().y - g.size().y / 2.0), g, TEXT);
+            // Pastille « Alpha » : à côté du nom si la place le permet, sinon sous le logo.
+            let badge_x = icon.right() + 12.0 + gw + 8.0;
+            if !narrow {
+                widgets::alpha_badge(ui.painter(), pos2(badge_x, icon.center().y));
+            } else {
+                widgets::alpha_badge(ui.painter(), pos2(icon.right() + 12.0, icon.bottom() + 12.0));
+            }
             ui.add_space(34.0);
             for (i, page) in PageId::NAV.into_iter().enumerate() {
                 if i == 8 {
@@ -1105,7 +1113,9 @@ fn showcase(ui: &mut Ui, area: Rect) {
     job.append("Track", 0.0, egui::TextFormat { font_id: strong(16.0), color: TEXT, ..Default::default() });
     job.append(" Analytics", 0.0, egui::TextFormat { font_id: regular(16.0), color: MUTED, ..Default::default() });
     let g = p.layout_job(job);
+    let gw = g.size().x;
     p.galley(pos2(logo.right() + 12.0, logo.center().y - g.size().y / 2.0), g, TEXT);
+    widgets::alpha_badge(&p, pos2(logo.right() + 12.0 + gw + 10.0, logo.center().y));
     // Accroche.
     let x = area.left() + pad;
     let text_w = (area.width() - 2.0 * pad).min(520.0);
