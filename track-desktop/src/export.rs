@@ -61,17 +61,34 @@ pub struct Context<'a> {
     pub gap_minutes: i64,
 }
 
-/// Cellule CSV : guillemets doublés et protection contre l'injection de formules.
-fn csv_cell(out: &mut String, s: &str) {
+/// Cellule CSV.
+enum CsvCell<'a> {
+    /// Texte saisi par l'utilisateur : protégé contre l'injection de formules.
+    Text(&'a str),
+    /// Nombre produit par l'application (jamais une formule) : écrit tel quel, avec le séparateur
+    /// décimal de la locale pour qu'Excel le reconnaisse.
+    Number(Option<f64>),
+    /// Identifiant entier (exact au-delà de 2^53).
+    Integer(i64),
+}
+
+fn csv_cell(out: &mut String, cell: &CsvCell, decimal: char) {
     out.push('"');
-    if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        out.push('\'');
-    }
-    for c in s.chars() {
-        if c == '"' {
-            out.push('"');
+    match cell {
+        CsvCell::Text(s) => {
+            if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+                out.push('\'');
+            }
+            for c in s.chars() {
+                if c == '"' {
+                    out.push('"');
+                }
+                out.push(c);
+            }
         }
-        out.push(c);
+        CsvCell::Number(Some(x)) => out.extend(js_number(*x).chars().map(|c| if c == '.' { decimal } else { c })),
+        CsvCell::Number(None) => {}
+        CsvCell::Integer(n) => out.push_str(&n.to_string()),
     }
     out.push('"');
 }
@@ -79,36 +96,41 @@ fn csv_cell(out: &mut String, s: &str) {
 const CSV_HEADER: [&str; 10] =
     ["id", "date_iso", "exercice", "groupe", "charge_kg", "repetitions", "poids_corps_kg", "charge_effective_kg", "1rm_estime_kg", "note"];
 
-/// Séries de la sélection (séparateur `;`, fins de ligne CRLF). Le BOM est ajouté à l'écriture.
+/// Séries de la sélection (séparateur `;`, fins de ligne CRLF, décimales de la locale du système).
+/// Le BOM est ajouté à l'écriture.
 pub fn csv(data: &Dataset, a: &Analysis) -> String {
+    csv_with(data, a, format::locale().decimal)
+}
+
+/// [`csv`] avec un séparateur décimal donné.
+pub fn csv_with(data: &Dataset, a: &Analysis, decimal: char) -> String {
     let mut out = String::with_capacity(64 + a.records.len() * 120);
-    let row = |out: &mut String, cells: &[&str]| {
+    let row = |out: &mut String, cells: &[CsvCell]| {
         for (i, c) in cells.iter().enumerate() {
             if i > 0 {
                 out.push(';');
             }
-            csv_cell(out, c);
+            csv_cell(out, c, decimal);
         }
     };
-    row(&mut out, &CSV_HEADER);
+    row(&mut out, &CSV_HEADER.map(CsvCell::Text));
     for &i in &a.records {
         let r = &data.records[i as usize];
         let e = data.exercise(r);
-        let opt = |x: Option<f64>| x.map(js_number).unwrap_or_default();
         out.push_str("\r\n");
         row(
             &mut out,
             &[
-                &r.id.to_string(),
-                &time::iso_utc(r.date),
-                &e.name,
-                &e.category,
-                &js_number(r.weight),
-                &r.reps.to_string(),
-                &if r.bodyweight_kg != 0.0 { js_number(r.bodyweight_kg) } else { String::new() },
-                &opt(load_for(e, r)),
-                &opt(e1rm(e, r)),
-                data.note(r),
+                CsvCell::Integer(r.id),
+                CsvCell::Text(&time::iso_utc(r.date)),
+                CsvCell::Text(&e.name),
+                CsvCell::Text(&e.category),
+                CsvCell::Number(Some(r.weight)),
+                CsvCell::Integer(i64::from(r.reps)),
+                CsvCell::Number((r.bodyweight_kg != 0.0).then_some(r.bodyweight_kg)),
+                CsvCell::Number(load_for(e, r)),
+                CsvCell::Number(e1rm(e, r)),
+                CsvCell::Text(data.note(r)),
             ],
         );
     }

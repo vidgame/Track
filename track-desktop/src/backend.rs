@@ -150,7 +150,8 @@ impl Backend {
             CloudRead::Unchanged => previous.ok_or_else(|| "Sauvegarde cloud illisible.".to_owned()),
             CloudRead::Fresh(snapshot) => {
                 let data = data::normalize(&snapshot.data)?;
-                let alternative = snapshot.alternative.as_ref().map(data::normalize).transpose()?;
+                // L'historique distinct est facultatif : s'il est invalide, la sauvegarde active reste lue.
+                let alternative = snapshot.alternative.as_ref().and_then(|alt| data::normalize(alt).ok());
                 drop(snapshot.data);
                 self.save(Payload {
                     source: Source::Cloud,

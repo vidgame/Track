@@ -110,6 +110,9 @@ pub struct App {
     scroll_top: bool,
     /// Ctrl+F : donner le focus au champ de recherche de la page.
     focus_search: bool,
+    /// Jour civil courant dans le fuseau affiché : les périodes glissantes suivent le passage de
+    /// minuit même si la fenêtre reste ouverte.
+    today: i32,
     smoke: Option<smoke::Smoke>,
 }
 
@@ -140,9 +143,11 @@ impl App {
             rx,
             scroll_top: false,
             focus_search: false,
+            today: 0,
             smoke,
         };
         app.state.set_dates(None, time::now_ms());
+        app.today = app.current_day();
         app.task(&cc.egui_ctx, |b, tx| {
             let _ = tx.send(Msg::Restored(b.restore()));
             Ok(())
@@ -157,6 +162,8 @@ impl App {
     /// Action longue sur le fil de travail (une seule à la fois, comme `task` en Electron).
     fn task(&mut self, ctx: &egui::Context, f: impl FnOnce(&Backend, &Sender<Msg>) -> Result<(), String> + Send + 'static) {
         if self.busy {
+            // Action refusée : le dire plutôt que d'ignorer le clic.
+            self.show_toast("Une action est déjà en cours. Réessaie quand elle sera terminée.".into(), true);
             return;
         }
         self.busy = true;
@@ -186,9 +193,41 @@ impl App {
         self.state.exercise = None;
         self.state.record_page = 0;
         self.switch_data();
+        self.refresh_dates();
+    }
+
+    /// Bornes de la période et périodes de comparaison recalculées pour le jeu affiché.
+    fn refresh_dates(&mut self) {
         let payload = self.payload.clone();
         let data = payload.as_deref().map(|p| dataset(p, self.alternative));
         self.state.set_dates(data, time::now_ms());
+        self.state.compare_a = None;
+        self.state.compare_b = None;
+        self.today = self.current_day();
+        self.dirty = true;
+    }
+
+    /// Jour civil actuel dans le fuseau des données affichées (sinon celui du système).
+    pub(crate) fn current_day(&self) -> i32 {
+        let now = time::now_ms();
+        self.data().map_or_else(|| crate::format::system_zone().day(now), |d| d.zone().day(now))
+    }
+
+    /// Passage de minuit : les périodes prédéfinies avancent d'un jour.
+    fn roll_day(&mut self, ctx: &egui::Context) {
+        let today = self.current_day();
+        if today != self.today {
+            self.today = today;
+            if self.state.period != Period::Custom {
+                let payload = self.payload.clone();
+                let data = payload.as_deref().map(|p| dataset(p, self.alternative));
+                self.state.set_dates(data, time::now_ms());
+                self.dirty = true;
+            }
+        }
+        if self.payload.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(60));
+        }
     }
 
     fn switch_data(&mut self) {
@@ -216,7 +255,11 @@ impl App {
                 Msg::Restored(r) => {
                     self.account = r.account;
                     self.can_remember = r.can_remember;
-                    if let Some(p) = r.payload {
+                    self.dirty = true;
+                    // Une source choisie pendant la restauration (démonstration) n'est pas remplacée.
+                    if let Some(p) = r.payload
+                        && self.payload.is_none()
+                    {
                         self.accept(p);
                     }
                 }
@@ -255,7 +298,8 @@ impl App {
         };
         let data = dataset(&payload, self.alternative);
         let name = payload.source_name();
-        let mut builder = Builder { data, data_id: self.data_id, source: SourceInfo { name: &name }, cache: &mut self.cache };
+        let mut builder =
+            Builder { data, data_id: self.data_id, source: SourceInfo { name: &name, encrypted: self.can_remember }, cache: &mut self.cache };
         self.page = Some(builder.build(&mut self.state));
         self.notices = notices(&payload, data);
     }
@@ -465,7 +509,15 @@ impl App {
                 egui::TextFormat { font_id: regular(17.0), color: MUTED, extra_letter_spacing: -0.4, ..Default::default() },
             );
             let g = ui.painter().layout_job(job);
+            let gw = g.size().x;
             ui.painter().galley(pos2(icon.right() + 12.0, icon.center().y - g.size().y / 2.0), g, TEXT);
+            // Pastille « Alpha » : à côté du nom si la place le permet, sinon sous le logo.
+            let badge_x = icon.right() + 12.0 + gw + 8.0;
+            if !narrow {
+                widgets::alpha_badge(ui.painter(), pos2(badge_x, icon.center().y));
+            } else {
+                widgets::alpha_badge(ui.painter(), pos2(icon.right() + 12.0, icon.bottom() + 12.0));
+            }
             ui.add_space(34.0);
             for (i, page) in PageId::NAV.into_iter().enumerate() {
                 if i == 8 {
@@ -603,11 +655,11 @@ impl App {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if let Some(d) = widgets::date_field(ui, "filter-to", "Fin de la période", self.state.to, 124.0) {
+                if let Some(d) = widgets::date_field(ui, "filter-to", "Fin de la période", self.state.to, 124.0, self.today) {
                     self.set_date(&ctx, false, d);
                 }
                 widgets::label_nowrap(ui, "→", regular(13.0), NOTE);
-                if let Some(d) = widgets::date_field(ui, "filter-from", "Début de la période", self.state.from, 124.0) {
+                if let Some(d) = widgets::date_field(ui, "filter-from", "Début de la période", self.state.from, 124.0, self.today) {
                     self.set_date(&ctx, true, d);
                 }
                 glyph_label(ui, icons::Glyph::Calendar, "Période");
@@ -649,44 +701,95 @@ impl App {
         let alt = self.payload.as_ref().is_some_and(|p| p.alternative.is_some());
         let mut toggle = false;
         let amber = hex(0xe9cf8f);
+        // Une seule ligne : premier avertissement, nombre des autres, actions. « Détails » déplie la liste.
+        let open_id = Id::unique("notices-open");
+        let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
+        let split = |line: &str| -> (Option<String>, String) {
+            match line.split_once(" · ") {
+                Some((t, rest)) if t.chars().all(|c| c.is_uppercase() || !c.is_alphabetic()) => (Some(t.to_owned()), rest.to_owned()),
+                _ => (None, line.to_owned()),
+            }
+        };
+        let count = self.notices.len();
         egui::Frame::new()
             .fill(hex(0x15140e))
             .stroke(Stroke::new(1.0, hex(0x37321f)))
-            .corner_radius(CornerRadius::same(14))
-            .inner_margin(Margin::symmetric(16, 9))
+            .corner_radius(CornerRadius::same(12))
+            .inner_margin(Margin::symmetric(14, 0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 6.0;
-                for line in &self.notices {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        // « DÉMONSTRATION · texte » : l'étiquette devient une pastille.
-                        let (tag, text) = match line.split_once(" · ") {
-                            Some((t, rest)) if t.chars().all(|c| c.is_uppercase() || !c.is_alphabetic()) => (Some(t), rest),
-                            _ => (None, line.as_str()),
-                        };
-                        match tag {
-                            Some(t) => blocks::chip(ui, t, ORANGE),
-                            None => {
-                                let (r, _) = ui.allocate_exact_size(Vec2::new(18.0, 20.0), Sense::hover());
-                                icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), icons::Glyph::Alert, ORANGE);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::hover());
+                ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(Layout::left_to_right(Align::Center)), |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    let first = self.notices.first().map(|l| split(l));
+                    match first.as_ref().and_then(|f| f.0.as_deref()) {
+                        Some(t) => blocks::chip(ui, t, ORANGE),
+                        None => {
+                            let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, 20.0), Sense::hover());
+                            icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(15.0)), icons::Glyph::Alert, ORANGE);
+                        }
+                    }
+                    // Actions à droite, texte tronqué dans la place restante.
+                    let actions_w = if count > 1 { 96.0 } else { 0.0 } + if alt { 190.0 } else { 0.0 } + if count > 1 { 40.0 } else { 0.0 };
+                    let text_w = (ui.available_width() - actions_w).max(80.0);
+                    if let Some((_, text)) = &first {
+                        let shown = if open { String::new() } else { text.clone() };
+                        let g = ui.painter().layout_job(ellipsis(&shown, regular(12.5), amber, text_w));
+                        let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x.min(text_w), 20.0), Sense::hover());
+                        ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, amber);
+                        if !open {
+                            resp.on_hover_text(text.as_str());
+                        }
+                    }
+                    if open {
+                        widgets::label_nowrap(ui, &format!("{count} avertissements"), strong(12.5), amber);
+                    } else if count > 1 {
+                        blocks::chip(ui, &format!("+{}", count - 1), ORANGE);
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 14.0;
+                        if count > 1 {
+                            let label = if open { "Masquer" } else { "Détails" };
+                            if widgets::text_button(ui, label, amber, true).clicked() {
+                                open = !open;
                             }
                         }
-                        widgets::label(ui, text, regular(12.5), amber);
-                        if alt && line.starts_with("Deux historiques cloud") {
+                        if alt {
                             let label = if self.alternative { "Voir la sauvegarde active" } else { "Voir l’autre historique" };
-                            if widgets::button(ui, label, Kind::Subtle, true).clicked() {
+                            if widgets::text_button(ui, label, LIME, true).clicked() {
                                 toggle = true;
                             }
                         }
                     });
+                });
+                if open {
+                    // Liste dépliée : une ligne par avertissement.
+                    ui.add_space(2.0);
+                    for line in &self.notices {
+                        let (tag, text) = split(line);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.add_space(4.0);
+                            let (r, _) = ui.allocate_exact_size(Vec2::new(8.0, 18.0), Sense::hover());
+                            ui.painter().circle_filled(r.center(), 2.5, ORANGE);
+                            if let Some(t) = tag {
+                                widgets::label_nowrap(ui, &t, strong(12.0), amber);
+                            }
+                            widgets::label(ui, &text, regular(12.0), amber);
+                        });
+                        ui.add_space(2.0);
+                    }
+                    ui.add_space(10.0);
                 }
             });
+        ui.data_mut(|d| d.insert_temp(open_id, open));
         ui.add_space(18.0);
         if toggle {
             self.alternative = !self.alternative;
             self.state.exercise = None;
             self.switch_data();
+            self.refresh_dates();
         }
     }
 
@@ -1138,7 +1241,9 @@ fn showcase(ui: &mut Ui, area: Rect) {
     job.append("Track", 0.0, egui::TextFormat { font_id: strong(16.0), color: TEXT, ..Default::default() });
     job.append(" Analytics", 0.0, egui::TextFormat { font_id: regular(16.0), color: MUTED, ..Default::default() });
     let g = p.layout_job(job);
+    let gw = g.size().x;
     p.galley(pos2(logo.right() + 12.0, logo.center().y - g.size().y / 2.0), g, TEXT);
+    widgets::alpha_badge(&p, pos2(logo.right() + 12.0 + gw + 10.0, logo.center().y));
     // Accroche.
     let x = area.left() + pad;
     let text_w = (area.width() - 2.0 * pad).min(520.0);
@@ -1272,6 +1377,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll(&ctx);
+        self.roll_day(&ctx);
         if let Some(mut smoke) = self.smoke.take() {
             smoke.step(self, &ctx, frame);
             self.smoke = Some(smoke);

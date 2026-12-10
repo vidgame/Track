@@ -790,17 +790,27 @@ fn small_label(ui: &mut Ui, text: &str) {
 pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
     match c {
         Control::ExerciseToolbar { options, selected, selected_name } => {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                small_label(ui, "Rechercher");
-                let w = (ui.available_width() - 280.0).max(180.0);
-                if widgets::search(ui, "exercise-search", &mut cx.state.query, "Nom d’un exercice… (Ctrl+F)", w, cx.focus_search) {
+            // Un seul champ : taper filtre, choisir affiche l'exercice.
+            if let Some(v) = widgets::search_select(ui, "exercise-search", &mut cx.state.query, options, *selected, selected_name, cx.focus_search) {
+                cx.state.exercise = Some(v);
+                cx.dirty = true;
+            }
+        }
+        Control::TrendWindow => {
+            // Réglage posé sur le tableau qu'il modifie : les N derniers jours comparés aux N précédents.
+            let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), Sense::hover());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let opts: Vec<(i32, String)> = crate::analysis::TREND_WINDOWS.iter().map(|d| (*d, format!("{d} j"))).collect();
+                let opts: Vec<(i32, &str)> = opts.iter().map(|(d, l)| (*d, l.as_str())).collect();
+                if let Some(v) = widgets::segmented(ui, &opts, Some(cx.state.trend_days)) {
+                    cx.state.trend_days = v;
                     cx.dirty = true;
                 }
-                if let Some(v) = widgets::combo(ui, "exercise-select", selected_name, 250.0, options, *selected) {
-                    cx.state.exercise = Some(v);
-                    cx.dirty = true;
-                }
+                let w = cx.state.trend_days;
+                widgets::label_nowrap(ui, &format!("Évolution : {w} derniers jours comparés aux {w} précédents"), regular(12.0), MUTED);
+                let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, 20.0), Sense::hover());
+                icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(15.0)), Glyph::TrendUp, MUTED);
             });
         }
         Control::ExerciseMetric => {
@@ -826,13 +836,27 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 small_label(ui, "A commence le");
-                if let Some(d) = widgets::date_field(ui, "compare-a", "Début de la période A", cx.state.compare_a.unwrap_or(cx.state.to), 120.0) {
+                if let Some(d) = widgets::date_field(
+                    ui,
+                    "compare-a",
+                    "Début de la période A",
+                    cx.state.compare_a.unwrap_or(cx.state.to),
+                    120.0,
+                    cx.data.zone().day(crate::time::now_ms()),
+                ) {
                     cx.state.compare_a = Some(d);
                     cx.dirty = true;
                 }
                 ui.add_space(12.0);
                 small_label(ui, "B commence le");
-                if let Some(d) = widgets::date_field(ui, "compare-b", "Début de la période B", cx.state.compare_b.unwrap_or(cx.state.to), 120.0) {
+                if let Some(d) = widgets::date_field(
+                    ui,
+                    "compare-b",
+                    "Début de la période B",
+                    cx.state.compare_b.unwrap_or(cx.state.to),
+                    120.0,
+                    cx.data.zone().day(crate::time::now_ms()),
+                ) {
                     cx.state.compare_b = Some(d);
                     cx.dirty = true;
                 }

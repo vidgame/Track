@@ -5,7 +5,7 @@ use track_desktop::page::*;
 use track_desktop::time;
 
 fn build(data: &track_desktop::data::Dataset, cache: &mut AnalysisCache, state: &mut ViewState) -> Page {
-    Builder { data, data_id: 1, source: SourceInfo { name: "Démonstration · données fictives" }, cache }.build(state)
+    Builder { data, data_id: 1, source: SourceInfo { name: "Démonstration · données fictives", encrypted: true }, cache }.build(state)
 }
 
 #[test]
