@@ -657,39 +657,89 @@ impl App {
         let alt = self.payload.as_ref().is_some_and(|p| p.alternative.is_some());
         let mut toggle = false;
         let amber = hex(0xe9cf8f);
+        // Une seule ligne : premier avertissement, nombre des autres, actions. « Détails » déplie la liste.
+        let open_id = Id::unique("notices-open");
+        let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
+        let split = |line: &str| -> (Option<String>, String) {
+            match line.split_once(" · ") {
+                Some((t, rest)) if t.chars().all(|c| c.is_uppercase() || !c.is_alphabetic()) => (Some(t.to_owned()), rest.to_owned()),
+                _ => (None, line.to_owned()),
+            }
+        };
+        let count = self.notices.len();
         egui::Frame::new()
             .fill(hex(0x15140e))
             .stroke(Stroke::new(1.0, hex(0x37321f)))
-            .corner_radius(CornerRadius::same(14))
-            .inner_margin(Margin::symmetric(16, 9))
+            .corner_radius(CornerRadius::same(12))
+            .inner_margin(Margin::symmetric(14, 0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 6.0;
-                for line in &self.notices {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        // « DÉMONSTRATION · texte » : l'étiquette devient une pastille.
-                        let (tag, text) = match line.split_once(" · ") {
-                            Some((t, rest)) if t.chars().all(|c| c.is_uppercase() || !c.is_alphabetic()) => (Some(t), rest),
-                            _ => (None, line.as_str()),
-                        };
-                        match tag {
-                            Some(t) => blocks::chip(ui, t, ORANGE),
-                            None => {
-                                let (r, _) = ui.allocate_exact_size(Vec2::new(18.0, 20.0), Sense::hover());
-                                icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), icons::Glyph::Alert, ORANGE);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::hover());
+                ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(Layout::left_to_right(Align::Center)), |ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    let first = self.notices.first().map(|l| split(l));
+                    match first.as_ref().and_then(|f| f.0.as_deref()) {
+                        Some(t) => blocks::chip(ui, t, ORANGE),
+                        None => {
+                            let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, 20.0), Sense::hover());
+                            icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(15.0)), icons::Glyph::Alert, ORANGE);
+                        }
+                    }
+                    // Actions à droite, texte tronqué dans la place restante.
+                    let actions_w = if count > 1 { 96.0 } else { 0.0 } + if alt { 190.0 } else { 0.0 } + if count > 1 { 40.0 } else { 0.0 };
+                    let text_w = (ui.available_width() - actions_w).max(80.0);
+                    if let Some((_, text)) = &first {
+                        let shown = if open { String::new() } else { text.clone() };
+                        let g = ui.painter().layout_job(ellipsis(&shown, regular(12.5), amber, text_w));
+                        let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x.min(text_w), 20.0), Sense::hover());
+                        ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, amber);
+                        if !open {
+                            resp.on_hover_text(text.as_str());
+                        }
+                    }
+                    if open {
+                        widgets::label_nowrap(ui, &format!("{count} avertissements"), strong(12.5), amber);
+                    } else if count > 1 {
+                        blocks::chip(ui, &format!("+{}", count - 1), ORANGE);
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 14.0;
+                        if count > 1 {
+                            let label = if open { "Masquer" } else { "Détails" };
+                            if widgets::text_button(ui, label, amber, true).clicked() {
+                                open = !open;
                             }
                         }
-                        widgets::label(ui, text, regular(12.5), amber);
-                        if alt && line.starts_with("Deux historiques cloud") {
+                        if alt {
                             let label = if self.alternative { "Voir la sauvegarde active" } else { "Voir l’autre historique" };
-                            if widgets::button(ui, label, Kind::Subtle, true).clicked() {
+                            if widgets::text_button(ui, label, LIME, true).clicked() {
                                 toggle = true;
                             }
                         }
                     });
+                });
+                if open {
+                    // Liste dépliée : une ligne par avertissement.
+                    ui.add_space(2.0);
+                    for line in &self.notices {
+                        let (tag, text) = split(line);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.add_space(4.0);
+                            let (r, _) = ui.allocate_exact_size(Vec2::new(8.0, 18.0), Sense::hover());
+                            ui.painter().circle_filled(r.center(), 2.5, ORANGE);
+                            if let Some(t) = tag {
+                                widgets::label_nowrap(ui, &t, strong(12.0), amber);
+                            }
+                            widgets::label(ui, &text, regular(12.0), amber);
+                        });
+                        ui.add_space(2.0);
+                    }
+                    ui.add_space(10.0);
                 }
             });
+        ui.data_mut(|d| d.insert_temp(open_id, open));
         ui.add_space(18.0);
         if toggle {
             self.alternative = !self.alternative;
