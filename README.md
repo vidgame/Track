@@ -1,6 +1,6 @@
 # Track
 
-Application Android de suivi d'entraînement (séances, records, objectifs, podomètre, sauvegarde cloud Firebase) et son compagnon PC `track-desktop` (Electron).
+Application Android de suivi d'entraînement (séances, records, objectifs, podomètre, sauvegarde cloud Firebase) et son compagnon PC `track-desktop` (application native Rust).
 
 ## Configuration locale (non versionnée)
 
@@ -13,7 +13,7 @@ Aucune donnée propre à un déploiement n'est dans ce dépôt. Avant de compile
    GOOGLE_WEB_CLIENT_ID=xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com
    ```
    Optionnel : `UPDATE_GITHUB_REPO=owner/repo` pour changer le dépôt des mises à jour (par défaut `vidgame/Track`).
-3. **PC** : copier `track-desktop/electron/firebase-config.example.json` en `firebase-config.json` et le remplir.
+3. **PC** : copier `track-desktop/firebase-config.example.json` en `track-desktop/firebase-config.json` et le remplir.
 4. **Script `security-tests/inspect-deployed-rules.cjs`** (lecture seule des règles publiées) : définir la variable d'environnement `FIREBASE_PROJECT_ID`.
 
 ## Build de release
@@ -60,7 +60,7 @@ Supprimer une release fait revenir à la précédente : les utilisateurs déjà 
 ## Tests
 
 - Android : `./gradlew testDebugUnitTest lintDebug`
-- PC : `cd track-desktop && npm ci && npm test && npm run check`
+- PC : `cd track-desktop && cargo test && cargo clippy --all-targets`
 - Règles Firestore, sur l'émulateur local (Java 21 et `firebase-tools` requis) : `cd security-tests && npm test`
 
 La CI GitHub Actions (`.github/workflows/ci.yml`) lance ces trois suites sur chaque pull request et sur `main`.

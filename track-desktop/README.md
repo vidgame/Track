@@ -1,35 +1,46 @@
-# Track Analytics — application Windows
+# Track Analytics — application PC
 
-Application Electron en français pour explorer les données de Track sur PC. Les calculs et l’historique importé restent locaux. L’application lit Firebase avec le compte Google du propriétaire ; elle n’écrit aucune donnée d’entraînement dans le cloud.
+Application native en français, écrite en Rust, pour explorer les données de Track sur PC (Windows, Linux, macOS). Les calculs et l’historique importé restent locaux. L’application lit Firebase avec le compte Google du propriétaire ; elle n’écrit aucune donnée d’entraînement dans le cloud.
 
-## Ouvrir l’application
+Elle remplace la version Electron, avec les mêmes pages, analyses, exports et règles de lecture du cloud.
 
-Après compilation : `release/Track-Analytics-1.0.0.exe` (application portable Windows, sans installation). Le dossier `release/win-unpacked/` contient également la version directement exécutable. L’exécutable n’est pas signé.
+## Compiler et lancer
 
-Pour développer, depuis ce dossier :
+Prérequis : [Rust](https://rustup.rs) stable (1.95 ou plus récent). Depuis ce dossier :
 
 ```powershell
-npm install
-npm start
+cargo run --release
 ```
 
-Pour produire l’exécutable : `npm run dist`. Pour vérifier les calculs : `npm test`. Pour vérifier le JavaScript : `npm run check`.
+L’exécutable produit est `target/release/track-analytics.exe` (Windows) ou `target/release/track-analytics` : un seul fichier, sans installation ni runtime à fournir. Il n’est pas signé. La CI publie aussi l’exécutable Windows en artefact (`track-analytics-windows`).
+
+Vérifications :
+
+```powershell
+cargo test                          # moteur, cloud, stockage, pages, PDF
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+Test de fumée de l’interface (builds de développement uniquement, comme `--smoke-test` en Electron) : `cargo run -- --smoke-test --smoke-dir=<dossier>`. Il parcourt les dix pages, importe un fichier, vérifie la persistance, produit les quatre exports, efface la copie locale, puis enregistre une capture PNG de chaque page, `report.pdf` et `result.json`. Le code de sortie vaut 1 en cas d’erreur. Sous Linux sans écran : `xvfb-run -a cargo run -- --smoke-test --smoke-dir=…`.
+
+Sous Linux, l’exécution demande `libxkbcommon-x11` et un pilote OpenGL (Mesa) ; la compilation ne demande aucune bibliothèque système.
 
 ## Lire ses données
 
 ### Import de fichier — disponible sans configuration cloud
 
-Dans Track sur le téléphone, **Profil → Exporter les données**, puis transférer le fichier JSON sur le PC. Dans l’application PC, cliquer **Importer Track**. Les exports texte JSON de **Analyser avec ChatGPT** sont également acceptés. Un nouvel import remplace la copie locale, sans fusion ni modification du téléphone.
+Dans Track sur le téléphone, **Profil → Exporter les données**, puis transférer le fichier JSON sur le PC. Dans l’application PC, cliquer **Importer Track**. Les exports texte JSON de **Analyser avec ChatGPT** sont également acceptés (100 Mo au maximum). Un nouvel import remplace la copie locale, sans fusion ni modification du téléphone.
 
 ### Compte Google — dernière sauvegarde synchronisée
 
 Cliquer **Connecter mon compte Google**. La connexion s’ouvre dans le navigateur du PC et utilise Firebase Authentication. Choisir le même compte que sur le téléphone, puis revenir à l’application. Le bouton ↻ relit la sauvegarde cloud. Aucune actualisation automatique en arrière-plan n’est activée.
 
-La configuration Firebase se met dans `electron/firebase-config.json` (non versionné), à créer à partir de `electron/firebase-config.example.json`. La clé API utilisée est la configuration cliente publique de l’application Android, pas une clé d’administration. Aucun compte de service n’est utilisé.
+La configuration Firebase se met dans `firebase-config.json` (non versionné), à créer à partir de `firebase-config.example.json`. Placé dans ce dossier au moment de la compilation, il est intégré à l’exécutable ; un `firebase-config.json` posé dans le dossier de profil (`%APPDATA%\Track Analytics` sous Windows) le remplace sans recompiler. Un fichier posé à côté de l’exécutable n’est pas lu. La clé API utilisée est la configuration cliente publique de l’application Android, pas une clé d’administration. Aucun compte de service n’est utilisé.
 
-La connexion utilise `localhost`, déjà présent dans les domaines autorisés du projet Firebase (vérifié en lecture seule le 25 octobre 2026). Le fournisseur Google doit être activé. Si cette configuration change ou si la clé API devient restreinte aux applications Android, une configuration cliente Web Firebase avec les droits appropriés sera nécessaire. La connexion utilise un port loopback aléatoire lié à 127.0.0.1, un nonce unique, un contrôle d’origine et une vérification du jeton auprès de Firebase. Aucune règle Firestore n’est modifiée par cette application.
+La connexion utilise `localhost`, déjà présent dans les domaines autorisés du projet Firebase (vérifié en lecture seule le 25 octobre 2026). Le fournisseur Google doit être activé. Si cette configuration change ou si la clé API devient restreinte aux applications Android, une configuration cliente Web Firebase avec les droits appropriés sera nécessaire. La connexion utilise un serveur éphémère sur un port aléatoire lié à 127.0.0.1, une adresse contenant un nonce unique, un contrôle des en-têtes `Host` et `Origin`, un corps de requête limité, une expiration après 3 minutes et une vérification du jeton auprès de Firebase. Le SDK Firebase de la page de connexion est intégré à l’exécutable (voir `auth/vendor/README.md`). Aucune règle Firestore n’est modifiée par cette application.
 
-Le lecteur prend en charge les collections historiques et `active_backup`. Il vérifie la présence des métadonnées, les comptes publiés lorsqu’ils existent et la stabilité du pointeur avant/après lecture. Il recalcule l’empreinte de la sauvegarde (`snapshot-integrity.cjs`) et refuse une copie qui ne correspond pas aux métadonnées. Si les collections historiques diffèrent de la sauvegarde active, l’interface permet d’examiner les deux sans les fusionner. Le fuseau utilisé est celui publié par le téléphone (champ `timezone` du document racine, écrit par les versions récentes de l’app). À défaut, c’est le fuseau de ce PC, signalé dans l’interface. Un export local utilise le fuseau du téléphone. Les nombres et dates suivent la locale du système.
+Le lecteur prend en charge les collections historiques et `active_backup`. Il vérifie la présence des métadonnées, les comptes publiés lorsqu’ils existent et la stabilité du pointeur avant/après lecture. Il recalcule l’empreinte de la sauvegarde (`src/integrity.rs`, identique à celle du téléphone) et refuse une copie qui ne correspond pas aux métadonnées. Si les collections historiques diffèrent de la sauvegarde active, l’interface permet d’examiner les deux sans les fusionner. Le fuseau utilisé est celui publié par le téléphone (champ `timezone` du document racine, écrit par les versions récentes de l’app). À défaut, c’est le fuseau de ce PC, signalé dans l’interface. Un export local utilise le fuseau du téléphone. Les nombres et dates suivent la locale du système.
 
 Les pas, calories, favoris et le poids actuel ne figurent pas dans la sauvegarde cloud de l’application Android ; ils nécessitent un export local. Le poids historique renseigné dans les séries reste disponible dans les deux modes.
 
@@ -52,12 +63,35 @@ Périodes de 4 semaines, 12 semaines, 6 mois, historique complet ou dates person
 
 Epley : charge × (1 + reps/30), uniquement de 1 à 12 reps ; une répétition garde sa charge réelle. Poids du corps : masse historique + charge ajoutée, assistance négative autorisée, minimum zéro. Sans masse historique, les calculs de charge sont exclus, sans remplacer par le poids actuel. Le tonnage ne mesure pas la croissance musculaire. RPE, RIR, muscles secondaires, durée réelle, douleur, sommeil et nutrition ne sont pas disponibles ; aucune conclusion médicale ou prédiction de blessure n’est produite.
 
-Les séances sont des estimations à partir des séries filtrées. La première performance historique d’un exercice est une référence, pas un nouveau PR. Les records tiennent compte des performances antérieures à la période sélectionnée ; le filtre ne remet pas le compteur de référence à zéro. Les notes sont affichées comme texte et ne sont jamais exécutées. Les données de démonstration sont synthétiques et signalées par un bandeau permanent.
+Les séances sont des estimations à partir des séries filtrées. La première performance historique d’un exercice est une référence, pas un nouveau PR. Les records tiennent compte des performances antérieures à la période sélectionnée ; le filtre ne remet pas le compteur de référence à zéro. Les notes sont affichées comme texte brut et ne sont jamais interprétées. Les données de démonstration sont synthétiques et signalées par un bandeau permanent.
 
 ## Stockage et sécurité
 
-Le profil Electron contient `snapshot.json` (copie locale en clair) et `account.bin` (jetons chiffrés par Electron safeStorage / Windows). Si le chiffrement n’est pas disponible, la connexion reste en mémoire uniquement. **Effacer la copie locale** supprime l’historique du PC ; **Déconnecter** efface les jetons et la copie cloud locale. Aucun effacement cloud n’est effectué. La déconnexion n’est pas une révocation des sessions sur les autres appareils.
+Le profil se trouve dans le dossier de configuration de l’utilisateur, sous `Track Analytics` (le même dossier que la version Electron : `%APPDATA%\Track Analytics` sous Windows). Il contient `snapshot.dat` (copie locale de l’historique) et `account.dat` (jetons du compte). Les deux sont chiffrés (ChaCha20-Poly1305) avec une clé aléatoire conservée dans le trousseau du système (Gestionnaire d’identification Windows, Trousseau macOS, Secret Service sous Linux). Sans trousseau, la copie de l’historique reste lisible sur le disque avec une somme de contrôle, et la connexion n’est gardée qu’en mémoire. Les écritures sont atomiques (fichier temporaire puis renommage).
 
-Le moteur d’analyse est pur et partagé entre validation et interface. Le renderer Electron est isolé et sandboxé, sans accès Node ni réseau. Les seules capacités natives passent par des IPC limités et vérifiés. Le contenu est servi depuis un protocole local dédié. La connexion Google utilise un navigateur externe, et les requêtes Firestore REST n’exécutent aucune écriture.
+Au premier lancement, une copie locale Electron en clair (`snapshot.json`) est reprise automatiquement. Les fichiers chiffrés par Electron (`snapshot.bin`, `account.bin`) ne sont pas lisibles hors d’Electron : il suffit alors de réimporter le fichier ou de se reconnecter.
 
-Référence de sécurité utilisée : [documentation Electron](https://www.electronjs.org/docs/latest/tutorial/security).
+**Effacer la copie locale** supprime l’historique du PC ; **Déconnecter** efface les jetons et la copie cloud locale. Aucun effacement cloud n’est effectué. La déconnexion n’est pas une révocation des sessions sur les autres appareils.
+
+Une seule fenêtre est ouverte à la fois : un second lancement remet la première au premier plan (verrou de fichier et signal local authentifié par un jeton aléatoire). Il n’y a ni moteur web ni JavaScript dans l’application : les textes des données sont dessinés comme texte brut. Le moteur d’analyse est pur, indépendant de l’interface et testé seul. Les requêtes Firestore REST passent par TLS (rustls, certificats du système) et n’exécutent aucune écriture.
+
+## Performances et mémoire
+
+- Exécutable unique d’environ 17 Mo (build release Linux), interface native dessinée par le GPU (egui, OpenGL), sans Chromium ni Node : un seul processus, environ 41 Mo de mémoire privée une fois la fenêtre ouverte (mesuré sous Linux avec le rendu OpenGL logiciel de Mesa), et un démarrage quasi immédiat.
+- La copie locale est relue au format binaire compact (`postcard`) déjà validé, sans analyse JSON ni normalisation complète.
+- Les séries sont stockées en structures compactes (jour et heure locaux précalculés, notes et noms partagés) ; les analyses sont calculées une fois par sélection et gardées dans un petit cache (6 entrées), réutilisé par les exports.
+- Les pages sont construites uniquement quand la sélection change ; l’affichage ne redessine que lors d’une interaction. Import, cloud, connexion et exports s’exécutent sur un fil de travail : l’interface ne se fige jamais.
+- Le rapport PDF est produit directement (A4 paysage, thème clair, texte sélectionnable), avec un sous-ensemble des polices du système : un rapport pèse quelques dizaines de Ko.
+- Polices : Inter si elle est installée, sinon la police du système (Segoe UI sous Windows) ; aucune police n’est ajoutée à l’exécutable.
+
+## Organisation du code
+
+| Fichier | Rôle |
+| --- | --- |
+| `src/raw.rs`, `src/data.rs` | Lecture tolérante des exports et normalisation (mêmes règles que le téléphone) |
+| `src/analysis.rs`, `src/format.rs`, `src/time.rs` | Moteur d’analyse, formats français, fuseaux horaires |
+| `src/cloud.rs`, `src/integrity.rs`, `src/login.rs` | Lecture Firestore, empreinte des sauvegardes, connexion Google |
+| `src/storage.rs`, `src/instance.rs`, `src/backend.rs` | Profil chiffré, instance unique, actions longues |
+| `src/page.rs` | Modèle des dix pages (partagé par l’écran et le PDF) |
+| `src/export.rs`, `src/pdf.rs` | Exports CSV, Markdown, JSON et rapport PDF |
+| `src/ui/` | Interface egui, graphiques, dialogues, test de fumée |

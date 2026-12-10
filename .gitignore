@@ -42,7 +42,10 @@ ui-debug.log
 
 # Configuration Firebase propre à chaque déploiement (voir les fichiers *.example.json)
 app/google-services.json
-track-desktop/electron/firebase-config.json
+track-desktop/firebase-config.json
+
+# Compilation Rust de l'application PC
+track-desktop/target/
 node_modules/
 
 # APK et fichiers préparés par tools/TrackPublisher.ps1

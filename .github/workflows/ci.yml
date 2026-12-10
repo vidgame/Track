@@ -53,26 +53,52 @@ jobs:
           if-no-files-found: ignore
 
   desktop:
-    name: PC (track-desktop)
+    name: PC (track-desktop, Rust)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: track-desktop
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: track-desktop/package-lock.json
-      - run: npm ci
+          workspaces: track-desktop
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      # Test de fumée de l'interface (pages, import, exports, PDF, captures) sous X virtuel.
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libxkbcommon-x11-0 libgl1-mesa-dri libegl1
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked -- --smoke-test --smoke-dir="$RUNNER_TEMP/track-smoke"
         env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm test
-      - run: npm run check
+          LIBGL_ALWAYS_SOFTWARE: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: track-desktop-smoke
+          path: ${{ runner.temp }}/track-smoke/
+          if-no-files-found: ignore
+
+  desktop-windows:
+    name: PC (exécutable Windows)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: track-desktop
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: track-desktop
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: track-analytics-windows
+          path: track-desktop/target/release/track-analytics.exe
 
   functions:
     name: Cloud Functions (logique de nettoyage)

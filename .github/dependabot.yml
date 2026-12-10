@@ -7,7 +7,7 @@ updates:
     groups:
       android:
         patterns: ["*"]
-  - package-ecosystem: npm
+  - package-ecosystem: cargo
     directory: /track-desktop
     schedule:
       interval: weekly

@@ -6,7 +6,7 @@ Le 1RM estimé compare des séries de charges et de répétitions différentes. 
 - **1 à 12 répétitions seulement.** Au-delà, l'estimation devient trop imprécise : la série n'a pas de 1RM estimé.
 - **Exercices au poids du corps** : charge = poids du corps enregistré dans la série + lest (ou − assistance), minimum 0. Une série sans poids du corps enregistré n'a pas de 1RM estimé : le poids actuel du profil n'est jamais utilisé à la place.
 
-Implémentations : `estimatedOneRepMax` (`app/src/main/java/com/example/gymtracker/ProgressionScore.kt`) et `e1rm` (`track-desktop/src/analysis.mjs`). Les deux sont testées sur les mêmes cas : [`e1rm-cases.json`](e1rm-cases.json).
+Implémentations : `estimatedOneRepMax` (`app/src/main/java/com/example/gymtracker/ProgressionScore.kt`) et `e1rm` (`track-desktop/src/analysis.rs`). Les deux sont testées sur les mêmes cas : [`e1rm-cases.json`](e1rm-cases.json).
 
 ## Records de l'application
 
