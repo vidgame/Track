@@ -24,6 +24,10 @@ use widgets::Kind;
 pub trait FileDialogs {
     fn open(&self, frame: &eframe::Frame) -> Option<PathBuf>;
     fn save(&self, frame: &eframe::Frame, kind: ExportKind, default_name: &str) -> Option<PathBuf>;
+    /// Configuration Firebase (`google-services.json` de l'app Android ou `firebase-config.json`).
+    fn open_config(&self, _frame: &eframe::Frame) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// Boîtes de dialogue natives du système.
@@ -36,6 +40,14 @@ impl FileDialogs for NativeDialogs {
 
     fn save(&self, frame: &eframe::Frame, kind: ExportKind, default_name: &str) -> Option<PathBuf> {
         rfd::FileDialog::new().set_file_name(default_name).add_filter(kind.filter_name(), &[kind.extension()]).set_parent(frame).save_file()
+    }
+
+    fn open_config(&self, frame: &eframe::Frame) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title("Configuration Firebase de Track (google-services.json)")
+            .add_filter("Configuration Firebase", &["json"])
+            .set_parent(frame)
+            .pick_file()
     }
 }
 
@@ -270,11 +282,23 @@ impl App {
         });
     }
 
-    fn login(&mut self, ctx: &egui::Context) {
+    fn login(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         if self.busy {
             return;
         }
-        self.task(ctx, |b, tx| {
+        // Sans configuration Firebase intégrée : on demande le google-services.json de l'app Android.
+        let config = if self.backend.has_config() {
+            None
+        } else {
+            match self.dialogs.open_config(frame) {
+                Some(path) => Some(path),
+                None => return,
+            }
+        };
+        self.task(ctx, move |b, tx| {
+            if let Some(path) = config {
+                b.configure(&path)?;
+            }
             let email = b.login()?;
             let _ = tx.send(Msg::Account(email));
             let p = b.sync()?;
@@ -786,7 +810,16 @@ impl App {
         } else {
             let label = if self.busy { "Ouverture…" } else { "Continuer avec Google" };
             if widgets::google_button(ui, label, !self.busy).clicked() {
-                self.login(ctx);
+                self.login(ctx, frame);
+            }
+            if !self.backend.has_config() {
+                ui.add_space(8.0);
+                widgets::label(
+                    ui,
+                    "Première connexion : choisis le fichier google-services.json de l’app Android Track (configuration Firebase publique).",
+                    regular(11.5),
+                    NOTE,
+                );
             }
         }
         divider(ui, "ou");
