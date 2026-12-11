@@ -1,5 +1,20 @@
 # Track
 
+<!-- Statut affiché automatiquement (badges shields.io, recalculés par GitHub à chaque affichage) -->
+<div align="center">
+
+| | Dernière version | Mise à jour | |
+| --- | :---: | :---: | --- |
+| 📱 **Téléphone** (Android) | ![Version Android](https://img.shields.io/github/v/release/vidgame/Track?label=&color=2ea44f) | ![Date de la release](https://img.shields.io/github/release-date/vidgame/Track?label=) | [Télécharger l'APK](https://github.com/vidgame/Track/releases/latest) |
+| 💻 **PC** (Windows) | ![Version PC](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvidgame%2FTrack%2Fmain%2Ftrack-desktop%2FCargo.toml&query=%24.package.version&prefix=v&label=&color=1f6feb) | ![Dernier changement PC](https://img.shields.io/github/last-commit/vidgame/Track/main?path=track-desktop&label=) | [Exécutable (artefact CI)](https://github.com/vidgame/Track/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) |
+
+[![Dernière mise à jour](https://img.shields.io/github/last-commit/vidgame/Track/main?label=derni%C3%A8re%20mise%20%C3%A0%20jour)](https://github.com/vidgame/Track/commits/main)
+[![CI](https://img.shields.io/github/actions/workflow/status/vidgame/Track/ci.yml?branch=main&label=CI)](https://github.com/vidgame/Track/actions/workflows/ci.yml)
+[![Téléchargements](https://img.shields.io/github/downloads/vidgame/Track/total?label=t%C3%A9l%C3%A9chargements)](https://github.com/vidgame/Track/releases)
+[![Licence](https://img.shields.io/github/license/vidgame/Track?label=licence)](LICENSE)
+
+</div>
+
 Application Android de suivi d'entraînement (séances, records, objectifs, podomètre, sauvegarde cloud Firebase) et son compagnon PC `track-desktop` (application native Rust).
 
 ## Configuration locale (non versionnée)
