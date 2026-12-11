@@ -321,6 +321,11 @@ function Get-PublishedVersion {
     $result = Invoke-Tool 'gh' @('api', "repos/$Repo/releases/latest")
     if ($result.Code -eq 0) {
         $release = ($result.Output -join "`n") | ConvertFrom-Json
+        # Les releases de l'app PC (tag pc-…) partagent le dépôt : on prend alors la dernière release Android.
+        if ([string]$release.tag_name -like 'pc-*') {
+            $release = @(Invoke-GhApi @("repos/$Repo/releases?per_page=100") 'La lecture des releases' | ForEach-Object { $_ } |
+                Where-Object { !$_.draft -and !$_.prerelease -and [string]$_.tag_name -notlike 'pc-*' }) | Select-Object -First 1
+        }
         $tag = [string]$release.tag_name -replace '^[vV]', ''
         if ($tag -match '^\d+(\.\d+)*$') {
             $published.Name = $tag
@@ -593,7 +598,8 @@ function Publish-FirestoreAnnouncement($Update, $Published) {
 
 function Remove-OldReleases($Keep) {
     $all = @(Invoke-GhApi @("repos/$Repo/releases?per_page=100") 'La lecture des releases' | ForEach-Object { $_ })
-    $old = @($all | Where-Object { $_.id -ne $Keep.id })
+    # Les releases de l'app PC (tag pc-…) ne sont jamais supprimées ici.
+    $old = @($all | Where-Object { $_.id -ne $Keep.id -and [string]$_.tag_name -notlike 'pc-*' })
     $index = 0
     foreach ($release in $old) {
         $index++

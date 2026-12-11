@@ -1,0 +1,47 @@
+name: Statut README
+
+# Recalcule les badges du README (dernière version, date et téléchargements, séparément pour Android et PC)
+# et les publie sur la branche « statut », que shields.io lit. Voir tools/readme-status.py.
+on:
+  release:
+    types: [published, edited, deleted, unpublished]
+  push:
+    branches: [main]
+    paths: ['tools/readme-status.py', '.github/workflows/statut.yml']
+  schedule:
+    - cron: '17 5 * * *' # compteurs de téléchargements
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: statut-readme
+
+jobs:
+  badges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Badges
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/readme-status.py "$RUNNER_TEMP/statut"
+      - name: Publication sur la branche statut
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}/statut
+        run: |
+          git init -q -b statut
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Statut des releases"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth=1 "$remote" statut 2>/dev/null && git diff --quiet FETCH_HEAD HEAD; then
+            echo "Badges inchangés."
+          else
+            git push -q -f "$remote" HEAD:statut
+          fi

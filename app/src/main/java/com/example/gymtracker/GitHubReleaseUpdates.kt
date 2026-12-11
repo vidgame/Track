@@ -44,6 +44,11 @@ internal data class ReleaseUpdateSettings(
 
 internal data class GitHubReleaseApk(val id: Long, val name: String, val downloadUrl: String)
 
+/** Préfixe des tags des releases de l'application PC (`pc-v2.0.0`), ignorées par l'app Android. */
+internal const val DESKTOP_RELEASE_TAG_PREFIX = "pc-"
+
+internal fun isDesktopReleaseTag(tag: String): Boolean = tag.trim().startsWith(DESKTOP_RELEASE_TAG_PREFIX, ignoreCase = true)
+
 internal data class GitHubRelease(
     val id: Long,
     val tag: String,
@@ -151,9 +156,18 @@ internal class GitHubReleasesClient(
 
     private val repoUrl get() = "$apiBase/repos/${enc(owner)}/${enc(name)}"
 
-    /** Dernière release publiée, ou null si le dépôt n'en a aucune. */
-    fun latestRelease(): GitHubRelease? =
-        request("GET", "$repoUrl/releases/latest", allowNotFound = true)?.let { parseGitHubRelease(JSONObject(it)) }
+    /**
+     * Dernière release Android publiée, ou null si le dépôt n'en a aucune. Les releases de l'application PC
+     * (tag `pc-…`) partagent le dépôt : si l'une d'elles est marquée « latest » par erreur, la release Android
+     * la plus récente est cherchée dans la liste.
+     */
+    fun latestRelease(): GitHubRelease? {
+        val latest = request("GET", "$repoUrl/releases/latest", allowNotFound = true)?.let { parseGitHubRelease(JSONObject(it)) }
+        if (latest == null || !isDesktopReleaseTag(latest.tag)) return latest
+        return releases()
+            .filter { !it.draft && !it.prerelease && !isDesktopReleaseTag(it.tag) && isSupportedAppVersion(it.tag) }
+            .maxWithOrNull { a, b -> compareAppVersionLabels(a.tag, b.tag) }
+    }
 
     /** Releases récentes, brouillons compris quand le jeton y a accès. */
     fun releases(): List<GitHubRelease> {
