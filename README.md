@@ -1,5 +1,20 @@
 # Track
 
+<!-- Statut affiché automatiquement : badges shields.io. Ceux du tableau sont recalculés par le workflow
+     « Statut README » (.github/workflows/statut.yml) à chaque release, séparément pour Android et PC. -->
+<div align="center">
+
+| | Dernière version | Publiée le | Téléchargements | |
+| --- | :---: | :---: | :---: | --- |
+| 📱 **Téléphone** (Android) | ![Version Android](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvidgame%2FTrack%2Fstatut%2Fandroid-version.json) | ![Date Android](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvidgame%2FTrack%2Fstatut%2Fandroid-date.json) | ![Téléchargements Android](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvidgame%2FTrack%2Fstatut%2Fandroid-downloads.json) | [Télécharger l'APK](https://github.com/vidgame/Track/releases/latest) |
+| 💻 **PC** (Windows) | ![Version PC](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvidgame%2FTrack%2Fstatut%2Fpc-version.json) | ![Date PC](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvidgame%2FTrack%2Fstatut%2Fpc-date.json) | ![Téléchargements PC](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvidgame%2FTrack%2Fstatut%2Fpc-downloads.json) | [Télécharger pour PC](https://github.com/vidgame/Track/releases?q=pc-v&expanded=true) |
+
+[![Dernière mise à jour](https://img.shields.io/github/last-commit/vidgame/Track/main?label=derni%C3%A8re%20mise%20%C3%A0%20jour)](https://github.com/vidgame/Track/commits/main)
+[![CI](https://img.shields.io/github/actions/workflow/status/vidgame/Track/ci.yml?branch=main&label=CI)](https://github.com/vidgame/Track/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/github/license/vidgame/Track?label=licence)](LICENSE)
+
+</div>
+
 Application Android de suivi d'entraînement (séances, records, objectifs, podomètre, sauvegarde cloud Firebase) et son compagnon PC `track-desktop` (application native Rust).
 
 ## Configuration locale (non versionnée)
@@ -56,6 +71,16 @@ L'APK téléchargé n'est installé que s'il porte le même nom de paquet, la ve
 - **Depuis GitHub** : *Releases → Draft a new release*, tag `v1.3`, joindre l'APK signé, puis *Publish release*. En ligne de commande : `gh release create v1.3 app-release.apk --title "Track 1.3" --notes "- Nouveautés"`.
 
 Supprimer une release fait revenir à la précédente : les utilisateurs déjà à jour ne voient plus rien.
+
+**Releases de l'application PC.** Elles partagent le dépôt avec celles d'Android et se distinguent par leur tag, `pc-vX.Y.Z` (par exemple `pc-v2.0.0`). Publie-les **sans les marquer comme « Latest »** : `releases/latest` doit rester la release Android, que les téléphones et le lien « Télécharger l'APK » lisent.
+
+```sh
+gh release create pc-v2.0.0 track-analytics.exe --title "Track PC 2.0.0" --notes "- Nouveautés" --latest=false
+```
+
+Par sécurité, l'app Android et `TrackPublisher.ps1` ignorent quand même les tags `pc-…` : l'app cherche la dernière release Android si une release PC est marquée « Latest » par erreur.
+
+**Badges du README.** Le workflow « Statut README » (`.github/workflows/statut.yml`) recalcule à chaque release, et chaque nuit pour les téléchargements, la version, la date et le nombre de téléchargements de chaque plateforme (`tools/readme-status.py`). Il les écrit sur la branche `statut`, lue par shields.io. Tant qu'aucune release `pc-…` n'existe, la ligne PC affiche « pas encore publiée ».
 
 ## Tests
 
