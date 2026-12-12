@@ -970,6 +970,8 @@ class MainActivity : ComponentActivity() {
         // visible. A system permission window must not precede our first frame.
         scheduleDailyStepNotification(this, prefs.getBoolean(STEP_NOTIFICATION_ENABLED, false))
         val db = openWorkoutDatabase(applicationContext)
+        // Migration vers app.track.android déjà déclenchée : l'écran s'affiche dès le lancement, même hors ligne.
+        GymtrackerMigration.load(prefs)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = DarkBg, surface = CardBg, primary = NeonBlue, onBackground = TextWhite)) {
                 val viewModel: GymViewModel = viewModel(factory = object : ViewModelProvider.Factory {

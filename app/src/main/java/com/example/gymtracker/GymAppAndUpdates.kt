@@ -482,6 +482,15 @@ private object InAppUpdateInstaller {
     }
 
     private fun validateUpdateApk(context: Context, apkFile: File, targetVersion: String) {
+        // Filet de sécurité : si la release téléchargée est déjà celle de la nouvelle application, elle ne peut pas
+        // remplacer celle-ci. On déclenche la migration au lieu d'afficher une erreur de signature.
+        @Suppress("DEPRECATION")
+        val incomingPackage = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
+        if (incomingPackage == NEW_APP_PACKAGE) {
+            apkFile.delete()
+            GymtrackerMigration.activate(context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE), null)
+            error("Cette version de Track est une nouvelle application : elle ne remplace pas celle-ci. Suis les étapes affichées pour l'installer.")
+        }
         validateUpdateSignature(context, apkFile.absolutePath)
         @Suppress("DEPRECATION")
         val archive = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
@@ -716,9 +725,38 @@ class GymViewModel(
         maybeAutoSync()
     }
 
+    private var lastMigrationCheckAt = 0L
+
+    /** Lit l'interrupteur de migration en ligne ; null si la réponse n'est pas exploitable. */
+    private suspend fun refreshMigrationFlagNow(): MigrationFlag? {
+        lastMigrationCheckAt = System.currentTimeMillis()
+        val flag = try {
+            withTimeoutOrNull(10_000L) { withContext(Dispatchers.IO) { fetchMigrationFlag() } }
+        } catch (_: Exception) {
+            null
+        }
+        flag?.let { GymtrackerMigration.apply(sharedPrefs, it) }
+        if (GymtrackerMigration.required.value) _updateGateState.value = AppUpdateGateState.None
+        return flag
+    }
+
+    /** Relit l'interrupteur au retour au premier plan, au plus toutes les 30 minutes. */
+    fun refreshMigrationFlag() {
+        if (System.currentTimeMillis() - lastMigrationCheckAt < 30 * 60_000L) return
+        viewModelScope.launch { refreshMigrationFlagNow() }
+    }
+
     fun checkForAppUpdate() = viewModelScope.launch {
         _isCheckingUpdate.value = true
         try {
+            // Fin de service : une fois la migration déclenchée (interrupteur en ligne), plus aucune mise à jour
+            // n'est recherchée, car les releases du dépôt deviennent celles de app.track.android. Sans réponse de
+            // l'interrupteur, on ne cherche pas non plus : une release de Track ne doit jamais être proposée ici.
+            val flag = refreshMigrationFlagNow()
+            if (flag == null || GymtrackerMigration.required.value) {
+                _updateGateState.value = AppUpdateGateState.None
+                return@launch
+            }
             val currentVersion = normalizeAppVersionLabel(installedVersion)
             // Dernière release publiée du dépôt GitHub de l'app (lecture anonyme, dépôt public).
             val release = withTimeoutOrNull(10_000L) {
@@ -734,6 +772,8 @@ class GymViewModel(
             maybeQueueInstalledWhatsNew(currentVersion, info)
             val needsUpdate = compareAppVersionLabels(currentVersion, info.targetVersion) < 0
             _updateGateState.value = when {
+                // La migration a pu être déclenchée pendant la lecture de la release.
+                GymtrackerMigration.required.value -> AppUpdateGateState.None
                 // Never lock users out with a release that cannot be installed.
                 needsUpdate && isMandatory && isUsableUpdateUrl(info.downloadUrl) -> AppUpdateGateState.Mandatory(info)
                 needsUpdate && isMandatory -> AppUpdateGateState.Recommended(info)
@@ -1710,6 +1750,23 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     // Local data is shown as soon as the session is open. The update check and the cloud
     // sync continue in the background; only startup prompts wait for them.
     val startupChecksDone = startupChecksComplete(ready, checkingUpdate, vm.isCheckingLoginSync)
+    // Fin de service : l'interrupteur en ligne est relu au retour au premier plan. Une fois la migration
+    // déclenchée, son écran passe avant tout le reste à chaque lancement ; « Continuer » laisse accéder aux
+    // données pour les sauvegarder.
+    val migrationLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(migrationLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.refreshMigrationFlag()
+        }
+        migrationLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { migrationLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val migrationRequired by GymtrackerMigration.required
+    var showMigrationScreen by rememberSaveable { mutableStateOf(true) }
+    if (migrationRequired && showMigrationScreen) {
+        AppDeprecationScreen(onContinue = { showMigrationScreen = false })
+        return
+    }
     if (!ready) {
         DriveMediaBackupBinding(null, showRecoveryPrompt = false)
         Box(Modifier.fillMaxSize().background(DarkBg), contentAlignment = Alignment.Center) {
@@ -1856,6 +1913,12 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                 // Les bandeaux poussent l'écran vers le bas au lieu de le recouvrir : le bouton
                 // Profil (export, suppression du compte) doit rester accessible après un refus.
                 Column(Modifier.fillMaxSize()) {
+                    if (migrationRequired) {
+                        AppDeprecationBanner(
+                            onShowDetails = { showMigrationScreen = true },
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        )
+                    }
                     if (requiredLegal != null && legalRefused) {
                         LegalRefusedBanner(
                             isRealAccount = vm.isRealAccount,

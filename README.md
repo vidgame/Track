@@ -1,5 +1,39 @@
 # Track
 
+> [!WARNING]
+> **Branche `gymtracker-depreciated` — ne pas merger.** Elle part du tag `v1.2` (code de la release 1.2) et
+> contient uniquement la dernière mise à jour (v1.3) de l'ancienne application `com.example.gymtracker`.
+> Aucune nouveauté de `main` n'y entre.
+>
+> Track est désormais publiée sous l'identifiant `app.track.android` (PR #86). Android la voit comme une autre
+> application : la mise à jour intégrée ne peut pas remplacer l'ancienne.
+>
+> **Fonctionnement.** La v1.3 marche comme la 1.2. Elle lit à chaque lancement (et au retour au premier plan,
+> au plus toutes les 30 min) l'interrupteur en ligne `config/gymtracker-migration.json` sur la branche `main` :
+>
+> ```json
+> { "migrationRequired": true, "downloadUrl": "https://github.com/vidgame/Track/releases/latest" }
+> ```
+>
+> - fichier absent (404) : rien ne change, les mises à jour restent recherchées ;
+> - `migrationRequired: true` : écran de migration à chaque lancement, bandeau permanent, et plus aucune
+>   recherche de mise à jour. L'état est retenu sur le téléphone (hors ligne compris). `downloadUrl` (https,
+>   facultatif) remplace la page de téléchargement par défaut (`releases/latest`) ;
+> - `migrationRequired: false` : annule un déclenchement par erreur ;
+> - interrupteur illisible (pas de réseau, erreur serveur) : aucune recherche de mise à jour ce coup-ci ;
+> - filet de sécurité : si une release `app.track.android` est quand même téléchargée, la migration se déclenche
+>   au lieu d'une erreur de signature.
+>
+> **Ordre de publication.**
+> 1. Publier la v1.3 depuis cette branche, signée avec l'ancienne clé :
+>    `$env:TRACK_RELEASE_PROPERTIES = "$env:USERPROFILE\.track\gymtracker-release.properties"` avant `tools/TrackPublisher.ps1`.
+> 2. Laisser quelques jours aux téléphones pour passer en 1.3.
+> 3. Quand la release de Track est prête, poser l'interrupteur sur `main` (`migrationRequired: true`), attendre
+>    quelques minutes (cache de raw.githubusercontent.com).
+> 4. Publier Track (`app.track.android`, v1.4 au moins) sur GitHub.
+>
+> Code concerné : `app/src/main/java/com/example/gymtracker/AppDeprecation.kt`.
+
 Application Android de suivi d'entraînement (séances, records, objectifs, podomètre, sauvegarde cloud Firebase) et son compagnon PC `track-desktop` (Electron).
 
 ## Configuration locale (non versionnée)

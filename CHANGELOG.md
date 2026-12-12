@@ -39,3 +39,9 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Le minuteur sonne une seule fois, à l'heure, avec un compte à rebours dans la notification.
 - Les mises à jour de Track arrivent désormais depuis GitHub.
 - Synchronisation plus rapide et plus fiable, notamment pour les favoris et les objectifs.
+
+## Version 1.3
+
+**Nouveautés de la version 1.3**
+
+- Track se prépare à passer dans une nouvelle application. Le moment venu, l'app te préviendra et t'expliquera comment y retrouver tes données.
