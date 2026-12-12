@@ -66,8 +66,15 @@ internal const val NEW_APP_PACKAGE = "app.track.android"
 /** Certificat SHA-256 de la clé de release de la nouvelle application (track-release.jks, alias « track »). */
 internal const val NEW_APP_CERT_SHA256 = "67bce6e930fb9beca32fb918e2c2c8c1753e3df962c334e3c9c44ed9947347cf"
 
-/** Interrupteur en ligne, lu sans jeton (dépôt public). Absent (404) : rien ne change. */
-internal const val MIGRATION_FLAG_URL =
+/**
+ * Interrupteur en ligne, lu sans jeton (dépôt public). Absent (404) : rien ne change. Lu d'abord par l'API GitHub,
+ * à jour en une minute au plus ; raw.githubusercontent.com garde le fichier en cache jusqu'à 5 minutes (sans tenir
+ * compte des paramètres d'URL) et ne sert qu'en secours, par exemple si la limite de l'API (60 requêtes/heure par
+ * adresse IP) est atteinte.
+ */
+internal const val MIGRATION_FLAG_API_URL =
+    "https://api.github.com/repos/" + BuildConfig.UPDATE_GITHUB_REPO + "/contents/config/gymtracker-migration.json?ref=main"
+internal const val MIGRATION_FLAG_RAW_URL =
     "https://raw.githubusercontent.com/" + BuildConfig.UPDATE_GITHUB_REPO + "/main/config/gymtracker-migration.json"
 
 /** Page de téléchargement par défaut de la nouvelle application (secours si l'installation intégrée échoue). */
@@ -99,13 +106,22 @@ internal fun parseMigrationFlag(json: String): MigrationFlag {
     return MigrationFlag.Required(downloadUrl = root.httpsUrl("downloadUrl"), apkUrl = root.httpsUrl("apkUrl"))
 }
 
-/** Lit l'interrupteur en ligne. Lève une exception si la réponse n'est pas exploitable (réseau, erreur serveur). */
-internal fun fetchMigrationFlag(url: String = MIGRATION_FLAG_URL): MigrationFlag {
+/** Lit l'interrupteur en ligne. Lève une exception si aucune réponse n'est exploitable (réseau, erreur serveur). */
+internal fun fetchMigrationFlag(): MigrationFlag =
+    try {
+        fetchMigrationFlagFrom(MIGRATION_FLAG_API_URL, "application/vnd.github.raw")
+    } catch (_: Exception) {
+        fetchMigrationFlagFrom(MIGRATION_FLAG_RAW_URL, null)
+    }
+
+private fun fetchMigrationFlagFrom(url: String, accept: String?): MigrationFlag {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 8_000
         readTimeout = 8_000
         useCaches = false
         setRequestProperty("Cache-Control", "no-cache")
+        setRequestProperty("User-Agent", "Track-Update")
+        accept?.let { setRequestProperty("Accept", it) }
     }
     try {
         return when (val code = connection.responseCode) {
@@ -176,28 +192,51 @@ internal object GymtrackerMigration {
     }
 }
 
-/**
- * Icône du lanceur : deux alias de MainActivity (AndroidManifest.xml), un seul actif. Une fois la migration
- * déclenchée, l'icône grise remplace la normale ; une annulation la rétablit. Ne fait rien si l'état est déjà bon.
- */
-internal fun Context.syncLauncherIcon(migrated: Boolean) {
-    val pm = packageManager
+/** Extra posé sur le relancement qui suit un changement d'icône : empêche toute boucle de relance. */
+internal const val EXTRA_LAUNCHER_SWITCHED = "com.example.gymtracker.LAUNCHER_SWITCHED"
+
+/** Entrées du lanceur (alias de MainActivity, AndroidManifest.xml) : celle à activer, celle à désactiver. */
+private fun Context.launcherEntries(migrated: Boolean): Pair<android.content.ComponentName, android.content.ComponentName> {
     val default = android.content.ComponentName(this, "$packageName.LauncherDefault")
     val grey = android.content.ComponentName(this, "$packageName.LauncherMigrated")
-    val (on, off) = if (migrated) grey to default else default to grey
-    fun isEnabled(component: android.content.ComponentName, enabledByDefault: Boolean): Boolean =
-        when (pm.getComponentEnabledSetting(component)) {
+    return if (migrated) grey to default else default to grey
+}
+
+/** Vrai si l'icône active du lanceur correspond déjà à l'état de migration. */
+internal fun Context.launcherIconMatches(migrated: Boolean): Boolean {
+    val (on, off) = launcherEntries(migrated)
+    fun enabled(component: android.content.ComponentName, byDefault: Boolean) =
+        when (packageManager.getComponentEnabledSetting(component)) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> enabledByDefault
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> byDefault
             else -> false
         }
-    val onEnabledByDefault = on == default
-    if (isEnabled(on, onEnabledByDefault) && !isEnabled(off, !onEnabledByDefault)) return
-    runCatching {
-        // Activer la nouvelle entrée avant de retirer l'ancienne : l'app garde toujours une icône.
-        pm.setComponentEnabledSetting(on, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-        pm.setComponentEnabledSetting(off, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
-    }
+    val onByDefault = !migrated // seul LauncherDefault est actif par défaut
+    return enabled(on, onByDefault) && !enabled(off, !onByDefault)
+}
+
+/**
+ * Icône grise dans le lanceur une fois la migration déclenchée (normale si elle est annulée). Android ferme la tâche
+ * lancée par une entrée qu'on désactive : l'app se relance donc d'abord par la nouvelle entrée, puis désactive
+ * l'ancienne. Renvoie vrai si un relancement est en cours (l'activité appelante va être fermée).
+ */
+internal fun android.app.Activity.switchLauncherIcon(migrated: Boolean): Boolean {
+    if (launcherIconMatches(migrated)) return false
+    val (on, off) = launcherEntries(migrated)
+    return runCatching {
+        packageManager.setComponentEnabledSetting(on, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        // L'ancienne tâche est d'abord retirée : sinon Android remet la demande à l'activité déjà affichée
+        // (singleTop) au lieu d'ouvrir une nouvelle tâche, ou réutilise une tâche dont le point d'entrée est
+        // l'ancienne entrée, fermée avec elle. La nouvelle tâche part de la nouvelle entrée.
+        val relaunch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(on)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        intent?.extras?.let { relaunch.putExtras(it) }
+        relaunch.putExtra(EXTRA_LAUNCHER_SWITCHED, true)
+        finishAndRemoveTask()
+        applicationContext.startActivity(relaunch)
+        packageManager.setComponentEnabledSetting(off, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        true
+    }.getOrDefault(false)
 }
 
 /** Filtre « sans couleur » appliqué au logo une fois la migration déclenchée. */

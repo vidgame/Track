@@ -609,6 +609,8 @@ class GymViewModel(
     val updateGateState: State<AppUpdateGateState> = _updateGateState
     private val _isCheckingUpdate = mutableStateOf(true)
     val isCheckingUpdate: State<Boolean> = _isCheckingUpdate
+    /** Dernière lecture de l'interrupteur de migration (déclarée avant init, qui la renseigne). */
+    private var lastMigrationCheckAt = 0L
     private val pendingLoginSyncs = mutableIntStateOf(0)
     internal val isCheckingLoginSync: Boolean get() = pendingLoginSyncs.intValue > 0
 
@@ -725,8 +727,6 @@ class GymViewModel(
         maybeAutoSync()
     }
 
-    private var lastMigrationCheckAt = 0L
-
     /** Lit l'interrupteur de migration en ligne ; null si la réponse n'est pas exploitable. */
     private suspend fun refreshMigrationFlagNow(): MigrationFlag? {
         lastMigrationCheckAt = System.currentTimeMillis()
@@ -740,9 +740,9 @@ class GymViewModel(
         return flag
     }
 
-    /** Relit l'interrupteur au retour au premier plan, au plus toutes les 30 minutes. */
+    /** Relit l'interrupteur au retour au premier plan, au plus toutes les 5 minutes. */
     fun refreshMigrationFlag() {
-        if (System.currentTimeMillis() - lastMigrationCheckAt < 30 * 60_000L) return
+        if (System.currentTimeMillis() - lastMigrationCheckAt < 5 * 60_000L) return
         viewModelScope.launch { refreshMigrationFlagNow() }
     }
 
@@ -1762,9 +1762,10 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         onDispose { migrationLifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val migrationRequired by GymtrackerMigration.required
-    val migrationContext = LocalContext.current
-    // Icône grise dans le lanceur tant que la migration est active (et normale si elle est annulée).
-    LaunchedEffect(migrationRequired) { migrationContext.applicationContext.syncLauncherIcon(migrationRequired) }
+    val migrationActivity = androidx.activity.compose.LocalActivity.current
+    // Icône grise dans le lanceur dès que la migration est déclenchée (normale si elle est annulée) ; l'app se
+    // relance par la nouvelle entrée du lanceur et rouvre directement l'écran de migration.
+    LaunchedEffect(migrationRequired) { migrationActivity?.switchLauncherIcon(migrationRequired) }
     var showMigrationScreen by rememberSaveable { mutableStateOf(true) }
     if (migrationRequired && showMigrationScreen) {
         AppDeprecationScreen(vm, onContinue = { showMigrationScreen = false })

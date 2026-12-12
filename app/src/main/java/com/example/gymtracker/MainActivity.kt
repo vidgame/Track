@@ -938,6 +938,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Migration vers app.track.android déjà déclenchée : l'écran s'affiche dès le lancement, même hors ligne, et
+        // l'icône du lanceur passe en gris (relancement unique par la bonne entrée, jamais deux fois de suite).
+        GymtrackerMigration.load(prefs)
+        if (!intent.getBooleanExtra(EXTRA_LAUNCHER_SWITCHED, false) && switchLauncherIcon(GymtrackerMigration.required.value)) {
+            finish() // fermée tout de suite : ni onStart ni onResume (lanceurs pas encore enregistrés)
+            return
+        }
         if (BuildConfig.DEBUG) {
             // Debug builds log disk access on the main thread (reads during composition, commits…).
             android.os.StrictMode.setThreadPolicy(
@@ -970,8 +977,6 @@ class MainActivity : ComponentActivity() {
         // visible. A system permission window must not precede our first frame.
         scheduleDailyStepNotification(this, prefs.getBoolean(STEP_NOTIFICATION_ENABLED, false))
         val db = openWorkoutDatabase(applicationContext)
-        // Migration vers app.track.android déjà déclenchée : l'écran s'affiche dès le lancement, même hors ligne.
-        GymtrackerMigration.load(prefs)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = DarkBg, surface = CardBg, primary = NeonBlue, onBackground = TextWhite)) {
                 val viewModel: GymViewModel = viewModel(factory = object : ViewModelProvider.Factory {

@@ -9,7 +9,8 @@
 > application : la mise à jour intégrée ne peut pas remplacer l'ancienne.
 >
 > **Fonctionnement.** La v1.3 marche comme la 1.2. Elle lit à chaque lancement (et au retour au premier plan,
-> au plus toutes les 30 min) l'interrupteur en ligne `config/gymtracker-migration.json` sur la branche `main` :
+> au plus toutes les 5 min) l'interrupteur en ligne `config/gymtracker-migration.json` sur la branche `main`, par
+> l'API GitHub (à jour en une minute au plus), ou par raw.githubusercontent.com en secours (cache de 5 min) :
 >
 > ```json
 > { "migrationRequired": true, "downloadUrl": "https://github.com/vidgame/Track/releases/latest" }
@@ -32,8 +33,8 @@
 > 1. Publier la v1.3 depuis cette branche, signée avec l'ancienne clé :
 >    `$env:TRACK_RELEASE_PROPERTIES = "$env:USERPROFILE\.track\gymtracker-release.properties"` avant `tools/TrackPublisher.ps1`.
 > 2. Laisser quelques jours aux téléphones pour passer en 1.3.
-> 3. Quand la release de Track est prête, poser l'interrupteur sur `main` (`migrationRequired: true`), attendre
->    quelques minutes (cache de raw.githubusercontent.com).
+> 3. Quand la release de Track est prête, poser l'interrupteur sur `main` (`migrationRequired: true`). Les
+>    téléphones le voient au lancement suivant, ou au retour dans l'app (5 min au plus).
 > 4. Publier Track (`app.track.android`, v1.4 au moins) sur GitHub.
 >
 > Code concerné : `app/src/main/java/com/example/gymtracker/AppDeprecation.kt`.
