@@ -40,8 +40,8 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Les mises à jour de Track arrivent désormais depuis GitHub.
 - Synchronisation plus rapide et plus fiable, notamment pour les favoris et les objectifs.
 
-## Version 1.3
+## Version 1.2.1
 
-**Nouveautés de la version 1.3**
+**Nouveautés de la version 1.2.1**
 
 - Track se prépare à passer dans une nouvelle application. Le moment venu, l'app te préviendra et t'expliquera comment y retrouver tes données.
