@@ -85,7 +85,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.gymtracker"
+        applicationId = "app.track.android"
         minSdk = 26
         // API 36 migration reviewed: system/IME insets adapted and Android 16 tests passed.
         //noinspection EditedTargetSdkVersion

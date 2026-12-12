@@ -40,7 +40,7 @@ $DefaultSigning = if ($env:TRACK_RELEASE_PROPERTIES) { $env:TRACK_RELEASE_PROPER
 # Certificat de la clé de release de Track (TrackApkKey.jks) : une APK signée par une autre clé ne s'installerait pas
 # par-dessus l'app des utilisateurs, elle n'est donc jamais publiée.
 $ExpectedCertificate = 'fc3d365e90f30a2fc8e76e0cdb6c536b2aa3b78672801a597ad6d0fdcfc4c591'
-$Package = 'com.example.gymtracker'
+$Package = 'app.track.android'
 $FirestoreDoc = 'https://firestore.googleapis.com/v1/projects/track-44dc4/databases/(default)/documents/app_config/update'
 $Root = Split-Path -Parent $PSScriptRoot
 $Dist = Join-Path $Root 'dist'
