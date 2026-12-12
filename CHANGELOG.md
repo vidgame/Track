@@ -42,8 +42,10 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 
 ## Version 1.3 — dernière version de cette application
 
-**Cette application est remplacée par Track (track.android).**
+**Track continue dans une nouvelle application (app.track.android).**
 
-- Au lancement, un écran explique comment passer à la nouvelle application Track et permet de la télécharger ou de l'ouvrir.
-- Cette application ne sera plus mise à jour : nous ne pouvons pas garantir qu'elle continuera à fonctionner correctement.
-- Sauvegarde tes données (Profil › Sauvegarder maintenant, ou Exporter mes données en mode invité), puis connecte-toi à Track avec le même compte Google.
+- Pourquoi : Track change d'identifiant Android. Android la considère comme une autre application, donc elle ne peut pas remplacer celle-ci par une mise à jour : il faut l'installer à côté.
+- Cette application ne sera plus mise à jour et nous ne pouvons pas garantir qu'elle continuera à fonctionner. Un écran au lancement et un bandeau l'expliquent.
+- Connecté avec Google : sauvegarde (Profil › Paramètres › Sauvegarder maintenant), installe Track et connecte-toi avec le même compte pour retrouver tes données.
+- Mode invité : les données restent sur ce téléphone et ne peuvent pas être transférées.
+- Un bouton ouvre la nouvelle application, ou sa page de téléchargement si elle n'est pas encore installée.

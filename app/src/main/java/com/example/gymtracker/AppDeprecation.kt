@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -26,16 +27,20 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /*
- * Fin de vie de l'application « com.example.gymtracker ».
+ * Fin de service de l'application « com.example.gymtracker ».
  *
- * Cette version est la dernière publiée sous cet identifiant : l'application est remplacée par
- * Track (identifiant « track.android »). Au démarrage, un écran explique comment passer à la
- * nouvelle application et prévient que celle-ci ne sera plus mise à jour ; un bandeau le rappelle
- * ensuite tant que l'ancienne application reste utilisée (pour sauvegarder ou exporter ses données).
+ * Cette version est la dernière publiée sous cet identifiant. Track est désormais publiée sous
+ * l'identifiant « app.track.android » : Android la considère comme une autre application, donc la
+ * mise à jour intégrée ne peut pas remplacer celle-ci (elle refuse une APK d'un autre paquet).
+ * Il faut installer Track à côté, puis récupérer ses données depuis le cloud.
+ *
+ * Au démarrage, un écran explique pourquoi, ce qui arrive à cette application, ce que deviennent
+ * les données et comment passer à Track ; un bandeau le rappelle ensuite tant que l'ancienne
+ * application reste utilisée (par exemple pour sauvegarder ses données).
  */
 
 /** Identifiant (applicationId) de la nouvelle application. */
-internal const val NEW_APP_PACKAGE = "track.android"
+internal const val NEW_APP_PACKAGE = "app.track.android"
 
 /** Page de téléchargement de la nouvelle application (dernière release du dépôt). */
 internal const val NEW_APP_DOWNLOAD_URL = "https://github.com/" + BuildConfig.UPDATE_GITHUB_REPO + "/releases/latest"
@@ -45,10 +50,10 @@ internal const val APP_DEPRECATED = true
 
 /** Étapes de migration, dans l'ordre (textes français, traduits par [tr]). */
 internal val MIGRATION_STEPS: List<String> = listOf(
-    trKey("Sauvegarde tes données : ouvre ton Profil, puis « Sauvegarder maintenant » si tu es connecté avec Google, ou « Exporter mes données » si tu utilises le mode invité."),
-    trKey("Installe la nouvelle application Track (track.android) avec le bouton ci-dessous."),
-    trKey("Ouvre Track et connecte-toi avec le même compte Google : tes séances, records et objectifs sauvegardés dans le cloud seront récupérés."),
-    trKey("Vérifie que tout est bien présent dans Track, puis désinstalle cette ancienne application.")
+    trKey("Si tu es connecté avec Google, sauvegarde une dernière fois : Profil › Paramètres › « Sauvegarder maintenant »."),
+    trKey("Installe Track avec le bouton ci-dessous. Android peut te demander d'autoriser l'installation depuis ton navigateur : c'est normal."),
+    trKey("Ouvre la nouvelle application Track et connecte-toi avec le même compte Google. Si tes séances n'apparaissent pas, va dans Profil › Paramètres › « Récupérer du cloud »."),
+    trKey("Vérifie que tout est bien présent dans la nouvelle application, puis désinstalle celle-ci.")
 )
 
 /** Intent qui ouvre la nouvelle application, ou null si elle n'est pas installée. */
@@ -82,7 +87,22 @@ internal fun rememberNewAppInstalled(): Boolean {
     return installed
 }
 
-/** Écran plein affiché à chaque lancement : nouvelle app, migration, fin des mises à jour. */
+/** Encadré titré de l'écran de fin de service. */
+@Composable
+private fun DeprecationSection(title: String, accent: Color, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .border(1.dp, accent, RoundedCornerShape(12.dp))
+            .background(CardBg, RoundedCornerShape(12.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(title, color = accent, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+        content()
+    }
+}
+
+/** Écran plein affiché à chaque lancement : pourquoi, ce qui change, les données, la migration. */
 @Composable
 internal fun AppDeprecationScreen(onContinue: () -> Unit) {
     val context = LocalContext.current
@@ -93,32 +113,50 @@ internal fun AppDeprecationScreen(onContinue: () -> Unit) {
     ) {
         Icon(Icons.Rounded.Warning, contentDescription = null, tint = NeonOrange, modifier = Modifier.size(48.dp))
         Text(
-            tr("Cette application est remplacée par Track"),
+            tr("Fin de service de cette version de Track"),
             color = TextWhite, fontSize = 24.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            tr("Une nouvelle application, Track, prend la relève. Elle reprend toutes les fonctions de celle-ci et continuera d'être améliorée."),
+            tr("Track continue, mais dans une nouvelle application. Celle-ci ne recevra plus de mise à jour : il faut installer la nouvelle à côté, puis y récupérer tes données."),
             color = TextGray
         )
 
-        // Avertissement : fin des mises à jour et aucune garantie de fonctionnement.
-        Column(
-            Modifier.fillMaxWidth()
-                .border(1.dp, NeonOrange, RoundedCornerShape(12.dp))
-                .background(CardBg, RoundedCornerShape(12.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(tr("Cette application ne sera plus mise à jour"), color = NeonOrange, fontWeight = FontWeight.Bold)
+        DeprecationSection(tr("Pourquoi une nouvelle application ?"), NeonBlue) {
             Text(
-                tr("Elle ne recevra plus aucune mise à jour, ni nouvelle fonction ni correctif. Nous ne pouvons pas garantir qu'elle continuera à fonctionner correctement : passe à Track dès que possible."),
+                tr("Pour être publiée correctement, Track change d'identifiant Android (app.track.android). Android la considère donc comme une autre application : elle ne peut pas remplacer celle-ci par une simple mise à jour."),
+                color = TextWhite
+            )
+            Text(
+                tr("Après l'installation, tu verras deux icônes Track sur ton téléphone. C'est normal jusqu'à ce que tu désinstalles l'ancienne."),
+                color = TextGray, fontSize = 14.sp
+            )
+        }
+
+        DeprecationSection(tr("Ce qui arrive à cette application"), NeonOrange) {
+            Text(
+                tr("Cette version est la dernière. Elle ne recevra plus aucune mise à jour : ni nouvelle fonction, ni correctif, ni recherche de mise à jour automatique."),
+                color = TextWhite
+            )
+            Text(
+                tr("Elle reste utilisable pour l'instant, mais nous ne pouvons pas garantir qu'elle continuera à fonctionner (connexion Google, sauvegarde cloud, nouvelles versions d'Android). Passe à la nouvelle application dès que possible."),
+                color = TextWhite
+            )
+        }
+
+        DeprecationSection(tr("Et tes données ?"), NeonGreen) {
+            Text(
+                tr("Connecté avec Google : tes séances, records et objectifs sont sauvegardés dans le cloud. Connecte-toi à la nouvelle application avec le même compte pour les retrouver."),
+                color = TextWhite
+            )
+            Text(
+                tr("Mode invité : tes données sont seulement sur ce téléphone et ne peuvent pas être transférées. Garde cette application tant que tu veux les consulter."),
                 color = TextWhite
             )
         }
 
         Text(
-            tr("Comment passer à Track"),
+            tr("Comment passer à la nouvelle application"),
             color = TextWhite, fontSize = 18.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() }
         )
@@ -138,7 +176,7 @@ internal fun AppDeprecationScreen(onContinue: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = DarkBg)
         ) {
-            Text(if (newAppInstalled) tr("Ouvrir Track") else tr("Télécharger Track"), fontWeight = FontWeight.Bold)
+            Text(if (newAppInstalled) tr("Ouvrir la nouvelle application") else tr("Télécharger la nouvelle application"), fontWeight = FontWeight.Bold)
         }
         OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
             Text(tr("Continuer avec l'ancienne application"), color = TextGray)
@@ -157,12 +195,12 @@ internal fun AppDeprecationBanner(onShowDetails: () -> Unit, modifier: Modifier 
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(tr("Application plus mise à jour"), color = NeonOrange, fontWeight = FontWeight.Bold)
-            Text(tr("Son bon fonctionnement n'est plus garanti. Passe à la nouvelle application Track."), color = TextWhite, fontSize = 14.sp)
+            Text(tr("Ancienne version, plus mise à jour"), color = NeonOrange, fontWeight = FontWeight.Bold)
+            Text(tr("Son bon fonctionnement n'est plus garanti. Installe la nouvelle application Track et connecte-toi avec le même compte Google."), color = TextWhite, fontSize = 14.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onShowDetails) { Text(tr("Comment migrer"), color = TextGray) }
+                TextButton(onClick = onShowDetails) { Text(tr("Pourquoi et comment"), color = TextGray) }
                 TextButton(onClick = { context.openOrDownloadNewApp() }) {
-                    Text(if (newAppInstalled) tr("Ouvrir Track") else tr("Télécharger Track"), color = NeonBlue)
+                    Text(if (newAppInstalled) tr("Ouvrir") else tr("Télécharger"), color = NeonBlue)
                 }
             }
         }

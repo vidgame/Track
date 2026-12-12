@@ -3,19 +3,28 @@
 > [!WARNING]
 > **Branche `gymtracker-depreciated` — ne pas merger.**
 > Cette branche n'a **pas** pour but d'être fusionnée dans `main`. Elle contient uniquement la
-> dernière mise à jour (v1.3) de l'ancienne application `com.example.gymtracker`, qui :
+> dernière mise à jour (v1.3) de l'ancienne application `com.example.gymtracker`.
 >
-> - présente à l'utilisateur la nouvelle application **Track** (`track.android`) et lui permet de la
->   télécharger ou de l'ouvrir si elle est déjà installée ;
-> - explique comment passer à la nouvelle app (sauvegarder ses données, installer Track, se
->   connecter avec le même compte Google, désinstaller l'ancienne app) ;
+> Track est désormais publiée sous l'identifiant `app.track.android` (PR #86). Android la voit comme
+> une autre application : la mise à jour intégrée ne peut pas remplacer l'ancienne. Cette v1.3 :
+>
+> - explique à chaque lancement **pourquoi** il faut installer une nouvelle application (nouvel
+>   identifiant, deux icônes Track le temps de la migration) ;
 > - prévient que l'application **ne sera plus mise à jour** et que l'on **ne peut pas garantir
->   qu'elle continuera à fonctionner correctement** (écran à chaque lancement + bandeau permanent) ;
+>   qu'elle continuera à fonctionner** (écran au lancement + bandeau permanent) ;
+> - dit ce que deviennent les données : compte Google → récupérées depuis le cloud dans Track ;
+>   mode invité → restent sur le téléphone, non transférables ;
+> - guide la migration (sauvegarder, installer Track, se connecter avec le même compte, vérifier,
+>   désinstaller) et ouvre Track si elle est installée, sinon sa page de téléchargement ;
 > - coupe la recherche de mises à jour automatiques (les releases du dépôt sont désormais celles
 >   de Track).
 >
+> **Ordre de publication :** publier cette v1.3 *avant* la première release de Track
+> (`app.track.android`). Sinon les téléphones en v1.2 trouveraient la release de Track et leur
+> mise à jour intégrée échouerait (APK d'un autre paquet).
+>
 > Code concerné : `app/src/main/java/com/example/gymtracker/AppDeprecation.kt`. La récupération
-> des données suppose que Track (`track.android`) utilise le même projet Firebase que l'ancienne app.
+> des données repose sur le même projet Firebase (`track-44dc4`), où `app.track.android` est enregistrée.
 
 <!-- Statut affiché automatiquement : badges shields.io. Ceux du tableau sont recalculés par le workflow
      « Statut README » (.github/workflows/statut.yml) à chaque release, séparément pour Android et PC. -->
