@@ -488,7 +488,7 @@ private object InAppUpdateInstaller {
         val incomingPackage = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
         if (incomingPackage == NEW_APP_PACKAGE) {
             apkFile.delete()
-            GymtrackerMigration.activate(context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE), null)
+            GymtrackerMigration.activate(context.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE))
             error("Cette version de Track est une nouvelle application : elle ne remplace pas celle-ci. Suis les étapes affichées pour l'installer.")
         }
         validateUpdateSignature(context, apkFile.absolutePath)
@@ -1764,7 +1764,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     val migrationRequired by GymtrackerMigration.required
     var showMigrationScreen by rememberSaveable { mutableStateOf(true) }
     if (migrationRequired && showMigrationScreen) {
-        AppDeprecationScreen(onContinue = { showMigrationScreen = false })
+        AppDeprecationScreen(vm, onContinue = { showMigrationScreen = false })
         return
     }
     if (!ready) {

@@ -1,9 +1,12 @@
 package com.example.gymtracker
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -14,23 +17,35 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /*
  * Fin de service de l'application « com.example.gymtracker » (branche gymtracker-depreciated, basée sur la v1.2).
@@ -39,7 +54,8 @@ import java.net.URL
  * application, donc la mise à jour intégrée ne peut pas remplacer celle-ci. Cette version fonctionne normalement
  * jusqu'à ce que l'interrupteur en ligne soit activé (fichier config/gymtracker-migration.json de la branche main
  * du dépôt, {"migrationRequired": true}). Dès qu'elle le lit :
- *  - un écran explique la migration à chaque lancement, puis un bandeau la rappelle ;
+ *  - un écran propose de sauvegarder / exporter les données et installe la nouvelle application, puis un bandeau
+ *    le rappelle ; le logo de l'app passe en gris ;
  *  - la recherche de mises à jour s'arrête pour de bon (les releases du dépôt deviennent celles de app.track.android).
  * L'état est retenu sur le téléphone : le message reste affiché hors ligne.
  */
@@ -47,31 +63,40 @@ import java.net.URL
 /** Identifiant (applicationId) de la nouvelle application. */
 internal const val NEW_APP_PACKAGE = "app.track.android"
 
+/** Certificat SHA-256 de la clé de release de la nouvelle application (track-release.jks, alias « track »). */
+internal const val NEW_APP_CERT_SHA256 = "67bce6e930fb9beca32fb918e2c2c8c1753e3df962c334e3c9c44ed9947347cf"
+
 /** Interrupteur en ligne, lu sans jeton (dépôt public). Absent (404) : rien ne change. */
 internal const val MIGRATION_FLAG_URL =
     "https://raw.githubusercontent.com/" + BuildConfig.UPDATE_GITHUB_REPO + "/main/config/gymtracker-migration.json"
 
-/** Page de téléchargement par défaut de la nouvelle application. */
+/** Page de téléchargement par défaut de la nouvelle application (secours si l'installation intégrée échoue). */
 internal const val NEW_APP_DEFAULT_DOWNLOAD_URL = "https://github.com/" + BuildConfig.UPDATE_GITHUB_REPO + "/releases/latest"
 
 private const val PREF_MIGRATION_REQUIRED = "gymtracker_migration_required"
 private const val PREF_MIGRATION_DOWNLOAD_URL = "gymtracker_migration_download_url"
+private const val PREF_MIGRATION_APK_URL = "gymtracker_migration_apk_url"
 
 /** Contenu de l'interrupteur en ligne. */
 internal sealed interface MigrationFlag {
-    /** Migration demandée ; [downloadUrl] remplace la page de téléchargement par défaut s'il est donné. */
-    data class Required(val downloadUrl: String?) : MigrationFlag
+    /**
+     * Migration demandée. [downloadUrl] remplace la page de téléchargement de secours, [apkUrl] l'APK installé
+     * depuis l'app (sinon : APK de la dernière release Android du dépôt).
+     */
+    data class Required(val downloadUrl: String? = null, val apkUrl: String? = null) : MigrationFlag
     /** Fichier présent avec « migrationRequired » à false : annule une migration déclenchée par erreur. */
     data object NotRequired : MigrationFlag
     /** Pas de fichier : l'interrupteur n'a jamais été posé. */
     data object Absent : MigrationFlag
 }
 
+private fun JSONObject.httpsUrl(key: String): String? =
+    optString(key, "").trim().takeIf { it.startsWith("https://") && it.length <= 500 }
+
 internal fun parseMigrationFlag(json: String): MigrationFlag {
     val root = JSONObject(json)
     if (!root.optBoolean("migrationRequired", false)) return MigrationFlag.NotRequired
-    val url = root.optString("downloadUrl", "").trim().takeIf { it.startsWith("https://") && it.length <= 500 }
-    return MigrationFlag.Required(url)
+    return MigrationFlag.Required(downloadUrl = root.httpsUrl("downloadUrl"), apkUrl = root.httpsUrl("apkUrl"))
 }
 
 /** Lit l'interrupteur en ligne. Lève une exception si la réponse n'est pas exploitable (réseau, erreur serveur). */
@@ -114,56 +139,55 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
 internal object GymtrackerMigration {
     private val _required = mutableStateOf(false)
     val required: State<Boolean> = _required
-    private val _downloadUrl = mutableStateOf<String?>(null)
-    val downloadUrl: State<String?> = _downloadUrl
+    var downloadUrl: String? = null
+        private set
+    var apkUrl: String? = null
+        private set
 
     fun load(prefs: SharedPreferences) {
         _required.value = prefs.getBoolean(PREF_MIGRATION_REQUIRED, false)
-        _downloadUrl.value = prefs.getString(PREF_MIGRATION_DOWNLOAD_URL, null)
+        downloadUrl = prefs.getString(PREF_MIGRATION_DOWNLOAD_URL, null)
+        apkUrl = prefs.getString(PREF_MIGRATION_APK_URL, null)
     }
 
     /** Applique la réponse de l'interrupteur. Absent : on garde l'état retenu. */
     fun apply(prefs: SharedPreferences, flag: MigrationFlag) {
         when (flag) {
-            is MigrationFlag.Required -> activate(prefs, flag.downloadUrl)
+            is MigrationFlag.Required -> activate(prefs, flag)
             MigrationFlag.NotRequired -> {
-                prefs.edit { remove(PREF_MIGRATION_REQUIRED); remove(PREF_MIGRATION_DOWNLOAD_URL) }
+                prefs.edit { remove(PREF_MIGRATION_REQUIRED); remove(PREF_MIGRATION_DOWNLOAD_URL); remove(PREF_MIGRATION_APK_URL) }
+                downloadUrl = null
+                apkUrl = null
                 _required.value = false
-                _downloadUrl.value = null
             }
             MigrationFlag.Absent -> Unit
         }
     }
 
-    fun activate(prefs: SharedPreferences, downloadUrl: String?) {
+    fun activate(prefs: SharedPreferences, flag: MigrationFlag.Required = MigrationFlag.Required()) {
         prefs.edit {
             putBoolean(PREF_MIGRATION_REQUIRED, true)
-            if (downloadUrl != null) putString(PREF_MIGRATION_DOWNLOAD_URL, downloadUrl)
+            flag.downloadUrl?.let { putString(PREF_MIGRATION_DOWNLOAD_URL, it) }
+            flag.apkUrl?.let { putString(PREF_MIGRATION_APK_URL, it) }
         }
+        flag.downloadUrl?.let { downloadUrl = it }
+        flag.apkUrl?.let { apkUrl = it }
         _required.value = true
-        if (downloadUrl != null) _downloadUrl.value = downloadUrl
     }
 }
 
-/** Étapes de migration, dans l'ordre. */
-internal val MIGRATION_STEPS: List<String> = listOf(
-    "Si tu es connecté avec Google, sauvegarde une dernière fois : Profil › Paramètres › « Sauvegarder maintenant ».",
-    "Installe la nouvelle application Track avec le bouton ci-dessous. Android peut te demander d'autoriser l'installation depuis ton navigateur : c'est normal.",
-    "Ouvre la nouvelle application et connecte-toi avec le même compte Google. Si tes séances n'apparaissent pas, va dans Profil › Paramètres › « Récupérer du cloud ».",
-    "Vérifie que tout est bien présent dans la nouvelle application, puis désinstalle celle-ci."
-)
+/** Filtre « sans couleur » appliqué au logo une fois la migration déclenchée. */
+internal val MigratedLogoFilter: ColorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 /** Intent qui ouvre la nouvelle application, ou null si elle n'est pas installée. */
 internal fun Context.newAppLaunchIntent(): Intent? =
     runCatching { packageManager.getLaunchIntentForPackage(NEW_APP_PACKAGE) }.getOrNull()
         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-/** Ouvre la nouvelle application si elle est installée, sinon sa page de téléchargement. */
-internal fun Context.openOrDownloadNewApp() {
-    val url = GymtrackerMigration.downloadUrl.value ?: NEW_APP_DEFAULT_DOWNLOAD_URL
-    runCatching {
-        startActivity(newAppLaunchIntent() ?: Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+/** Page de téléchargement dans le navigateur (secours). */
+internal fun Context.openNewAppDownloadPage() {
+    val url = GymtrackerMigration.downloadUrl ?: NEW_APP_DEFAULT_DOWNLOAD_URL
+    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** Vrai si la nouvelle application est installée ; relu à chaque retour au premier plan. */
@@ -182,26 +206,230 @@ internal fun rememberNewAppInstalled(): Boolean {
     return installed
 }
 
-/** Encadré titré de l'écran de fin de service. */
+// --- Installation de la nouvelle application depuis celle-ci ----------------------------------------------------
+
+internal sealed interface NewAppInstallState {
+    data object Idle : NewAppInstallState
+    data class Downloading(val progress: Float?) : NewAppInstallState
+    /** L'installateur Android est ouvert ; l'utilisateur confirme l'installation. */
+    data object Installing : NewAppInstallState
+    data class Failed(val message: String) : NewAppInstallState
+}
+
+/** Empreintes SHA-256 (hexadécimal) des certificats qui signent l'APK, vide s'il est illisible. */
+private fun apkSignerSha256(context: Context, apkPath: String): List<String> {
+    @Suppress("DEPRECATION")
+    val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+    @Suppress("DEPRECATION")
+    val info = context.packageManager.getPackageArchiveInfo(apkPath, flags) ?: return emptyList()
+    @Suppress("DEPRECATION")
+    val signers = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+    return signers.orEmpty().map { signature ->
+        MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+}
+
+/**
+ * Télécharge l'APK de la nouvelle application et ouvre l'installateur Android. L'APK n'est installé que s'il
+ * s'agit bien de app.track.android signée par la clé de release de Track.
+ */
+internal object NewAppInstaller {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    var state by mutableStateOf<NewAppInstallState>(NewAppInstallState.Idle)
+        private set
+
+    fun start(context: Context) {
+        if (state is NewAppInstallState.Downloading) return
+        val appContext = context.applicationContext
+        state = NewAppInstallState.Downloading(null)
+        scope.launch {
+            val result = runCatching {
+                val file = download(appContext, resolveApkUrl(appContext))
+                try {
+                    validate(appContext, file)
+                } catch (e: Exception) {
+                    file.delete()
+                    throw e
+                }
+                file
+            }
+            withContext(Dispatchers.Main) {
+                result.onSuccess { file ->
+                    state = runCatching { openInstaller(appContext, file) }
+                        .fold({ NewAppInstallState.Installing }, { NewAppInstallState.Failed(it.localizedMessage ?: "Impossible d'ouvrir l'installation.") })
+                }.onFailure {
+                    state = NewAppInstallState.Failed(it.localizedMessage ?: "Échec du téléchargement.")
+                }
+            }
+        }
+    }
+
+    /** APK donné par l'interrupteur, sinon celui de la release Android la plus récente du dépôt. */
+    private fun resolveApkUrl(context: Context): String {
+        GymtrackerMigration.apkUrl?.let { return it }
+        val installed = context.installedAppVersionCompat()
+        val release = GitHubReleasesClient(BuildConfig.UPDATE_GITHUB_REPO).releases().firstOrNull { release ->
+            !release.draft && !release.prerelease && release.apks.isNotEmpty() &&
+                !release.tag.startsWith("pc", ignoreCase = true) &&
+                isSupportedAppVersion(release.tag) && compareAppVersionLabels(release.tag, installed) > 0
+        } ?: throw IllegalStateException("La nouvelle application n'est pas encore disponible. Réessaie plus tard.")
+        return release.apks.first().downloadUrl
+    }
+
+    private suspend fun download(context: Context, url: String): File {
+        validateUpdateDownloadUrl(url)
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val target = File(dir, "track_nouvelle_application.apk")
+        val temp = File(dir, "${target.name}.part")
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("Accept", "application/octet-stream")
+            setRequestProperty("User-Agent", "Track-Update")
+        }
+        try {
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("Téléchargement impossible (${connection.responseCode}).")
+            }
+            val total = connection.contentLengthLong
+            validateUpdateDownloadSize(total)
+            var done = 0L
+            var lastProgressAt = 0L
+            connection.inputStream.use { input ->
+                FileOutputStream(temp).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        validateUpdateDownloadSize(done + read)
+                        output.write(buffer, 0, read)
+                        done += read
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastProgressAt >= 150L) {
+                            lastProgressAt = now
+                            val progress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+                            withContext(Dispatchers.Main) { state = NewAppInstallState.Downloading(progress) }
+                        }
+                    }
+                }
+            }
+            check(total < 0 || done == total) { "Téléchargement incomplet. Réessaie." }
+        } catch (e: Exception) {
+            temp.delete()
+            throw e
+        } finally {
+            connection.disconnect()
+        }
+        if (target.exists()) target.delete()
+        check(temp.renameTo(target)) { "Impossible de finaliser le fichier téléchargé." }
+        return target
+    }
+
+    private fun validate(context: Context, apk: File) {
+        @Suppress("DEPRECATION")
+        val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+            ?: error("Le fichier téléchargé n'est pas un APK valide.")
+        check(archive.packageName == NEW_APP_PACKAGE) { "La nouvelle application n'est pas encore disponible. Réessaie plus tard." }
+        check(apkSignerSha256(context, apk.absolutePath).singleOrNull() == NEW_APP_CERT_SHA256) {
+            "Le fichier téléchargé n'est pas signé par Track. Installation bloquée."
+        }
+    }
+
+    private fun openInstaller(context: Context, apk: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            throw IllegalStateException("Aucun installateur Android n'a été trouvé.", e)
+        }
+    }
+}
+
+// --- Écran et bandeau ---------------------------------------------------------------------------------------------
+
+/** Bloc numéroté de l'écran de fin de service. */
 @Composable
-private fun DeprecationSection(title: String, accent: Color, content: @Composable ColumnScope.() -> Unit) {
+private fun MigrationStep(number: Int, title: String, accent: Color, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .border(1.dp, accent, RoundedCornerShape(12.dp))
             .background(CardBg, RoundedCornerShape(12.dp))
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(title, color = accent, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(28.dp).background(accent, RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) { Text("$number", color = DarkBg, fontWeight = FontWeight.Bold) }
+            Text(title, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.semantics { heading() })
+        }
         content()
+    }
+}
+
+/** Bouton d'installation (ou d'ouverture) de la nouvelle application, avec la progression du téléchargement. */
+@Composable
+private fun NewAppInstallButton() {
+    val context = LocalContext.current
+    val installed = rememberNewAppInstalled()
+    val state = NewAppInstaller.state
+    if (installed) {
+        Button(
+            onClick = { context.newAppLaunchIntent()?.let { runCatching { context.startActivity(it) } } },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = DarkBg)
+        ) { Text("Ouvrir la nouvelle application", fontWeight = FontWeight.Bold) }
+        return
+    }
+    when (state) {
+        is NewAppInstallState.Downloading -> {
+            Text("Téléchargement de la nouvelle application…", color = TextGray, fontSize = 14.sp)
+            val progress = state.progress
+            if (progress != null) {
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = NeonBlue)
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = NeonBlue)
+            }
+        }
+        else -> {
+            Button(
+                onClick = { NewAppInstaller.start(context) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = DarkBg)
+            ) { Text("Installer la nouvelle application", fontWeight = FontWeight.Bold) }
+            when (state) {
+                NewAppInstallState.Installing -> Text(
+                    "Confirme l'installation dans la fenêtre d'Android. S'il te demande d'autoriser cette source, accepte puis reviens ici.",
+                    color = TextGray, fontSize = 14.sp
+                )
+                is NewAppInstallState.Failed -> {
+                    Text(state.message, color = NeonOrange, fontSize = 14.sp)
+                    TextButton(onClick = { context.openNewAppDownloadPage() }) {
+                        Text("Télécharger depuis le navigateur", color = NeonBlue)
+                    }
+                }
+                else -> Unit
+            }
+        }
     }
 }
 
 /** Écran plein affiché à chaque lancement une fois la migration déclenchée. */
 @Composable
-internal fun AppDeprecationScreen(onContinue: () -> Unit) {
-    val context = LocalContext.current
-    val newAppInstalled = rememberNewAppInstalled()
+internal fun AppDeprecationScreen(vm: GymViewModel, onContinue: () -> Unit) {
+    val sessionReady by vm.sessionReady
+    val syncState by vm.syncState
+    val export = rememberDataExportAction(vm)
+    var backupRequested by rememberSaveable { mutableStateOf(false) }
+    DataExportFeedback(export)
     Column(
         Modifier.fillMaxSize().background(DarkBg).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -213,66 +441,35 @@ internal fun AppDeprecationScreen(onContinue: () -> Unit) {
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            "Track continue, mais dans une nouvelle application. Celle-ci ne recevra plus de mise à jour : installe la nouvelle à côté, puis récupères-y tes données.",
+            "Track change d'identifiant Android : la nouvelle version ne peut pas remplacer celle-ci par une mise à jour, elle s'installe à côté. Cette application ne recevra plus de mise à jour et son bon fonctionnement n'est plus garanti.",
             color = TextGray
         )
 
-        DeprecationSection("Pourquoi une nouvelle application ?", NeonBlue) {
-            Text(
-                "Pour être publiée correctement, Track change d'identifiant Android (app.track.android). Android la considère donc comme une autre application : elle ne peut pas remplacer celle-ci par une simple mise à jour.",
-                color = TextWhite
-            )
-            Text(
-                "Après l'installation, tu verras deux icônes Track sur ton téléphone. C'est normal jusqu'à ce que tu désinstalles l'ancienne.",
-                color = TextGray, fontSize = 14.sp
-            )
-        }
-
-        DeprecationSection("Ce qui arrive à cette application", NeonOrange) {
-            Text(
-                "Cette version est la dernière. Elle ne recevra plus aucune mise à jour : ni nouvelle fonction, ni correctif.",
-                color = TextWhite
-            )
-            Text(
-                "Elle reste utilisable pour l'instant, mais nous ne pouvons pas garantir qu'elle continuera à fonctionner (connexion Google, sauvegarde cloud, nouvelles versions d'Android). Passe à la nouvelle application dès que possible.",
-                color = TextWhite
-            )
-        }
-
-        DeprecationSection("Et tes données ?", NeonGreen) {
-            Text(
-                "Connecté avec Google : tes séances, records et objectifs sont sauvegardés dans le cloud. Connecte-toi à la nouvelle application avec le même compte pour les retrouver.",
-                color = TextWhite
-            )
-            Text(
-                "Mode invité : tes données sont seulement sur ce téléphone et ne peuvent pas être transférées. Garde cette application tant que tu veux les consulter.",
-                color = TextWhite
-            )
-        }
-
-        Text(
-            "Comment passer à la nouvelle application",
-            color = TextWhite, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.semantics { heading() }
-        )
-        MIGRATION_STEPS.forEachIndexed { index, step ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(28.dp).background(NeonBlue, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) { Text("${index + 1}", color = DarkBg, fontWeight = FontWeight.Bold) }
-                Text(step, color = TextWhite, modifier = Modifier.weight(1f))
+        MigrationStep(1, "Mets tes données à l'abri", NeonGreen) {
+            if (vm.isRealAccount) {
+                Text("Envoie une dernière sauvegarde dans le cloud : tu la retrouveras en te connectant à la nouvelle application avec le même compte Google.", color = TextWhite)
+                Button(
+                    onClick = { backupRequested = true; vm.triggerSync() },
+                    enabled = sessionReady,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = DarkBg)
+                ) { Text("Sauvegarder mes données", fontWeight = FontWeight.Bold) }
+                if (backupRequested) Text("Sauvegarde : $syncState", color = TextGray, fontSize = 14.sp)
+            } else {
+                Text("Mode invité : tes données sont seulement sur ce téléphone et ne passent pas toutes seules dans la nouvelle application. Exporte-les pour en garder une copie, et garde cette application tant que tu veux les consulter.", color = TextWhite)
             }
+            OutlinedButton(
+                onClick = export.launch,
+                enabled = sessionReady && !export.busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (export.busy) "Export en cours…" else "Exporter mes données (fichier)", color = TextWhite) }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { context.openOrDownloadNewApp() },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = DarkBg)
-        ) {
-            Text(if (newAppInstalled) "Ouvrir la nouvelle application" else "Télécharger la nouvelle application", fontWeight = FontWeight.Bold)
+        MigrationStep(2, "Installe la nouvelle application", NeonBlue) {
+            Text("Connecte-toi ensuite avec le même compte Google. Quand tout est là, tu peux désinstaller celle-ci.", color = TextWhite)
+            NewAppInstallButton()
         }
+
         OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
             Text("Continuer avec l'ancienne application", color = TextGray)
         }
@@ -282,8 +479,6 @@ internal fun AppDeprecationScreen(onContinue: () -> Unit) {
 /** Bandeau rappelant la migration, une fois l'écran de démarrage passé. */
 @Composable
 internal fun AppDeprecationBanner(onShowDetails: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val newAppInstalled = rememberNewAppInstalled()
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = CardBg),
@@ -292,14 +487,11 @@ internal fun AppDeprecationBanner(onShowDetails: () -> Unit, modifier: Modifier 
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Ancienne version, plus mise à jour", color = NeonOrange, fontWeight = FontWeight.Bold)
             Text(
-                "Son bon fonctionnement n'est plus garanti. Installe la nouvelle application Track et connecte-toi avec le même compte Google.",
+                "Son bon fonctionnement n'est plus garanti. Passe à la nouvelle application Track.",
                 color = TextWhite, fontSize = 14.sp
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onShowDetails) { Text("Pourquoi et comment", color = TextGray) }
-                TextButton(onClick = { context.openOrDownloadNewApp() }) {
-                    Text(if (newAppInstalled) "Ouvrir" else "Télécharger", color = NeonBlue)
-                }
+                TextButton(onClick = onShowDetails) { Text("Sauvegarder et installer", color = NeonBlue) }
             }
         }
     }

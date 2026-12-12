@@ -11,6 +11,13 @@ class MigrationFlagTest {
         )
     }
 
+    @Test fun requiredWithApkUrl() {
+        assertEquals(
+            MigrationFlag.Required(apkUrl = "https://github.com/vidgame/Track/releases/download/v1.4/Track-v1.4.apk"),
+            parseMigrationFlag("""{"migrationRequired": true, "apkUrl": "https://github.com/vidgame/Track/releases/download/v1.4/Track-v1.4.apk"}""")
+        )
+    }
+
     @Test fun requiredWithoutUsableUrlFallsBackToDefault() {
         assertEquals(MigrationFlag.Required(null), parseMigrationFlag("""{"migrationRequired": true}"""))
         assertEquals(MigrationFlag.Required(null), parseMigrationFlag("""{"migrationRequired": true, "downloadUrl": "http://exemple.fr"}"""))

@@ -16,9 +16,13 @@
 > ```
 >
 > - fichier absent (404) : rien ne change, les mises à jour restent recherchées ;
-> - `migrationRequired: true` : écran de migration à chaque lancement, bandeau permanent, et plus aucune
->   recherche de mise à jour. L'état est retenu sur le téléphone (hors ligne compris). `downloadUrl` (https,
->   facultatif) remplace la page de téléchargement par défaut (`releases/latest`) ;
+> - `migrationRequired: true` : écran de migration à chaque lancement (sauvegarder, exporter, installer la
+>   nouvelle application), bandeau permanent, logo grisé, et plus aucune recherche de mise à jour. L'état est
+>   retenu sur le téléphone (hors ligne compris) ;
+> - l'installation se fait depuis l'app : elle télécharge l'APK de la release Android la plus récente du dépôt
+>   (plus récente que la 1.3), ou `apkUrl` s'il est donné, et ne l'installe que si c'est `app.track.android`
+>   signée par `track-release.jks`. En cas d'échec, un lien ouvre `downloadUrl` (ou `releases/latest`) dans le
+>   navigateur. `apkUrl` et `downloadUrl` sont facultatifs (https) ;
 > - `migrationRequired: false` : annule un déclenchement par erreur ;
 > - interrupteur illisible (pas de réseau, erreur serveur) : aucune recherche de mise à jour ce coup-ci ;
 > - filet de sécurité : si une release `app.track.android` est quand même téléchargée, la migration se déclenche

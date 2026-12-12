@@ -230,9 +230,13 @@ fun TopBarWithProfile(onProfileClick: () -> Unit, avatarBitmap: Bitmap? = null, 
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         if (logoBitmap != null) {
+            // Migration vers la nouvelle application déclenchée : logo sans couleur, l'app n'est plus active.
+            val migrated by GymtrackerMigration.required
             Image(bitmap = logoBitmap, contentDescription = "Logo",
                 modifier = Modifier.width(160.dp).aspectRatio(3f), contentScale = ContentScale.Fit,
-                alignment = Alignment.CenterStart)
+                alignment = Alignment.CenterStart,
+                alpha = if (migrated) 0.55f else 1f,
+                colorFilter = if (migrated) MigratedLogoFilter else null)
         } else Spacer(Modifier.width(160.dp).aspectRatio(3f))
         Box(
             modifier = Modifier
