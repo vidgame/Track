@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,24 +30,27 @@ class SetMediaJsonTest {
 
     @Test fun invalidIdentifiersTypesAndChecksumsAreRejected() {
         val valid = SetMedia(id, "image/png", exercise, record).json()
-        fun rejects(change: JSONObject.() -> Unit) {
+        // Type d'erreur précis : une validation refusée (IllegalArgumentException) ne doit pas être
+        // confondue avec un champ absent (JSONException), ni l'inverse.
+        fun <T : Throwable> rejects(expected: Class<T>, change: JSONObject.() -> Unit) {
             val json = JSONObject(valid.toString()).apply(change)
-            assertThrows(Exception::class.java) { SetMedia.fromJson(json) }
+            assertThrows(expected) { SetMedia.fromJson(json) }
         }
-        rejects { put("id", "../../etc/passwd") }
-        rejects { put("id", id.uppercase()) }
-        rejects { put("mime", "application/x-sh") }
-        rejects { put("mime", "text/html") }
-        rejects { put("sha256", "A".repeat(64)) }
-        rejects { put("sha256", "abc") }
-        rejects { remove("set") }
-        rejects { remove("addedAt") }
+        val invalid = IllegalArgumentException::class.java
+        rejects(invalid) { put("id", "../../etc/passwd") }
+        rejects(invalid) { put("id", id.uppercase()) }
+        rejects(invalid) { put("mime", "application/x-sh") }
+        rejects(invalid) { put("mime", "text/html") }
+        rejects(invalid) { put("sha256", "A".repeat(64)) }
+        rejects(invalid) { put("sha256", "abc") }
+        rejects(JSONException::class.java) { remove("set") }
+        rejects(JSONException::class.java) { remove("addedAt") }
     }
 
     @Test fun mediaCannotPointToAnotherExercise() {
         val other = WorkoutSnapshot(listOf(exercise), listOf(record.copy(exerciseId = 4))).toJson()
         val json = SetMedia(id, "image/png", exercise, record).json().put("set", other)
-        assertThrows(Exception::class.java) { SetMedia.fromJson(json) }
+        assertThrows(IllegalArgumentException::class.java) { SetMedia.fromJson(json) }
     }
 
     @Test fun fingerprintChangesWithTheFavoriteStateAndChecksum() {
