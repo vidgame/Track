@@ -123,6 +123,20 @@ jobs:
       - run: npm test
       - run: node -e "require('./index.js')"
 
+  tools:
+    name: Outils (badges README, scripts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Tests du calcul des badges
+        run: python3 -m unittest discover -s tools/tests -v
+      - name: Syntaxe des scripts Node
+        run: node --check tools/track-announce.mjs && node --check security-tests/inspect-deployed-rules.cjs
+
   firestore-rules:
     name: Règles Firestore (émulateur)
     runs-on: ubuntu-latest
