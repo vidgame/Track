@@ -28,6 +28,9 @@
 > - interrupteur illisible (pas de réseau, erreur serveur) : aucune recherche de mise à jour ce coup-ci ;
 > - filet de sécurité : si une release `app.track.android` est quand même téléchargée, la migration se déclenche
 >   au lieu d'une erreur de signature.
+> - **échéance intégrée** : à partir du **1er janvier 2027** (date du téléphone), la migration est active pour de
+>   bon, même sans interrupteur (fichier retiré, pas de réseau) ; `migrationRequired: false` ne l'annule plus.
+>   Le fichier peut donc être supprimé de `main` après cette date sans bloquer les anciens téléphones.
 >
 > **Ordre de publication.**
 > 1. Publier la v1.3 depuis cette branche, signée avec l'ancienne clé :

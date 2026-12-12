@@ -736,6 +736,8 @@ class GymViewModel(
             null
         }
         flag?.let { GymtrackerMigration.apply(sharedPrefs, it) }
+        // Échéance du 1er janvier 2027 : appliquée même sans réponse de l'interrupteur (hors ligne, fichier retiré).
+        GymtrackerMigration.enforceDeadline(sharedPrefs)
         if (GymtrackerMigration.required.value) _updateGateState.value = AppUpdateGateState.None
         return flag
     }

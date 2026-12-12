@@ -151,6 +151,16 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     return out.toByteArray()
 }
 
+/**
+ * Échéance intégrée : à partir de ce jour (heure du téléphone), la migration est active pour de bon, même sans
+ * interrupteur en ligne (fichier retiré, dépôt déplacé, pas de réseau) et sans pouvoir être annulée par
+ * « migrationRequired: false ». Les téléphones restés sur cette version ne dépendent donc plus de GitHub.
+ */
+internal val MIGRATION_DEADLINE: java.time.LocalDate = java.time.LocalDate.of(2027, 1, 1)
+
+internal fun migrationDeadlineReached(today: java.time.LocalDate = java.time.LocalDate.now()): Boolean =
+    !today.isBefore(MIGRATION_DEADLINE)
+
 /** État de la migration, retenu dans les préférences pour rester affiché hors ligne. */
 internal object GymtrackerMigration {
     private val _required = mutableStateOf(false)
@@ -164,13 +174,22 @@ internal object GymtrackerMigration {
         _required.value = prefs.getBoolean(PREF_MIGRATION_REQUIRED, false)
         downloadUrl = prefs.getString(PREF_MIGRATION_DOWNLOAD_URL, null)
         apkUrl = prefs.getString(PREF_MIGRATION_APK_URL, null)
+        enforceDeadline(prefs)
     }
 
-    /** Applique la réponse de l'interrupteur. Absent : on garde l'état retenu. */
-    fun apply(prefs: SharedPreferences, flag: MigrationFlag) {
+    /** Passé l'échéance ([MIGRATION_DEADLINE]), active la migration si elle ne l'est pas déjà. */
+    fun enforceDeadline(prefs: SharedPreferences, today: java.time.LocalDate = java.time.LocalDate.now()) {
+        if (!_required.value && migrationDeadlineReached(today)) activate(prefs)
+    }
+
+    /**
+     * Applique la réponse de l'interrupteur. Absent : on garde l'état retenu. Passé l'échéance, la migration reste
+     * active quelle que soit la réponse.
+     */
+    fun apply(prefs: SharedPreferences, flag: MigrationFlag, today: java.time.LocalDate = java.time.LocalDate.now()) {
         when (flag) {
             is MigrationFlag.Required -> activate(prefs, flag)
-            MigrationFlag.NotRequired -> {
+            MigrationFlag.NotRequired -> if (!migrationDeadlineReached(today)) {
                 prefs.edit { remove(PREF_MIGRATION_REQUIRED); remove(PREF_MIGRATION_DOWNLOAD_URL); remove(PREF_MIGRATION_APK_URL) }
                 downloadUrl = null
                 apkUrl = null
@@ -178,6 +197,7 @@ internal object GymtrackerMigration {
             }
             MigrationFlag.Absent -> Unit
         }
+        enforceDeadline(prefs, today)
     }
 
     fun activate(prefs: SharedPreferences, flag: MigrationFlag.Required = MigrationFlag.Required()) {
