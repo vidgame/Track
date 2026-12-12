@@ -69,7 +69,7 @@ object AdminUpdateManager {
         val empty = AdminUpdateConfig(defaultDraft(currentVersion), false, "", currentVersion, tr("Aucune"))
         if (!config.isComplete()) return@withContext empty
         val release = config.client().releases()
-            .filter { !it.prerelease && isSupportedAppVersion(it.tag) }
+            .filter { !it.prerelease && !isDesktopReleaseTag(it.tag) && isSupportedAppVersion(it.tag) }
             .maxWithOrNull { a, b -> compareAppVersionLabels(a.tag, b.tag) }
             ?: return@withContext empty
         val targetVersion = normalizeAppVersionLabel(release.tag)
@@ -134,7 +134,7 @@ object AdminUpdateManager {
     suspend fun listCloudFiles(config: GitHubConfig): List<AdminCloudFile> = withContext(Dispatchers.IO) {
         if (!config.isComplete()) return@withContext emptyList()
         config.client().releases()
-            .filter { !it.draft }
+            .filter { !it.draft && !isDesktopReleaseTag(it.tag) }
             .flatMap { release -> release.apks.map { AdminCloudFile(it.name, "${release.tag}/${it.name}", it.downloadUrl) } }
     }
 
