@@ -63,13 +63,17 @@ fun versionCodeFromLabel(raw: String): Int {
     return (major * 10_000) + (minor * 100) + patch
 }
 
-// Signature release : keystore.properties (ignoré par git) ou variables d'environnement
-// TRACK_KEYSTORE_FILE / TRACK_KEYSTORE_PASSWORD / TRACK_KEY_ALIAS / TRACK_KEY_PASSWORD (CI).
+// Signature release avec la clé de Track (track-release.jks, alias « track »), gardée hors du dépôt.
+// Ordre : variables TRACK_KEYSTORE_FILE / TRACK_KEYSTORE_PASSWORD / TRACK_KEY_ALIAS / TRACK_KEY_PASSWORD
+// (CI, tools/TrackPublisher.ps1), puis keystore.properties à la racine (ignoré par git), sinon
+// %USERPROFILE%\.track\release.properties (ou le chemin de TRACK_RELEASE_PROPERTIES).
 val keystoreProperties = Properties().apply {
-    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    val file = rootProject.file("keystore.properties").takeIf { it.isFile }
+        ?: File(System.getenv("TRACK_RELEASE_PROPERTIES") ?: File(System.getProperty("user.home"), ".track/release.properties").path)
+    if (file.isFile) file.inputStream().use { load(it) }
 }
 fun signingValue(property: String, env: String): String? =
-    keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
 val releaseStoreFile = signingValue("storeFile", "TRACK_KEYSTORE_FILE")
 
 android {
@@ -105,6 +109,9 @@ android {
                 storePassword = signingValue("storePassword", "TRACK_KEYSTORE_PASSWORD")
                 keyAlias = signingValue("keyAlias", "TRACK_KEY_ALIAS")
                 keyPassword = signingValue("keyPassword", "TRACK_KEY_PASSWORD")
+                // v3 permettra une rotation de clé sans casser les mises à jour (comme LETEC+).
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
