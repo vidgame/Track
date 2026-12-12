@@ -67,7 +67,7 @@ L'APK téléchargé n'est installé que s'il porte le même nom de paquet, la ve
 **Publier une version :**
 
 - **Depuis l'app** (compte admin, Profil → « Configurer la prochaine maj ») : renseigner un jeton GitHub *fine-grained* limité au dépôt, avec la permission *Contents : Read and write*. « Envoyer » crée la release en brouillon et y joint l'APK ; « Publier » la rend visible. Le mode bloquant, le rappel et le message sont enregistrés dans un commentaire invisible de la description.
-- **Depuis le PC** : double-clic sur `Publier-Track.cmd` (ou `tools\TrackPublisher.ps1 -Build -Notes "…" -Publish`). L'outil prend la version d'`app_version.json`, refuse une version déjà publiée, lance les tests unitaires, compile la release avec la clé de Track (`keystore.properties`, sinon `%USERPROFILE%\.track\release.properties` ; mots de passe demandés s'ils n'y figurent pas) et vérifie que le certificat est bien celui de Track. Il crée ensuite la release `vX.Y` avec l'APK, la rend publique, contrôle ce que voient les apps, remplace l'annonce Firestore `app_config/update` (lue par les téléphones encore en 1.1, via le compte `firebase login` du PC) et supprime les anciennes releases. Prérequis : `gh auth login`, Android SDK, `firebase login` pour l'annonce Firestore. L'option « Test » prépare tout dans `dist\` sans rien publier.
+- **Depuis le PC** : double-clic sur `Publier-Track.cmd` (ou `tools\TrackPublisher.ps1 -Build -Notes "…" -Publish`). L'outil prend la version d'`app_version.json`, refuse une version déjà publiée, lance les tests unitaires, compile la release avec la clé de Track (`keystore.properties`, sinon `%USERPROFILE%\.track\release.properties` ; mots de passe demandés s'ils n'y figurent pas) et vérifie que le certificat est bien celui de Track. Il crée ensuite la release `vX.Y` avec l'APK, la rend publique, contrôle ce que voient les apps, remplace l'annonce Firestore `app_config/update` (lue par les téléphones encore en 1.1, via le compte `firebase login` du PC). Les anciennes releases restent sur GitHub. Prérequis : `gh auth login`, Android SDK, `firebase login` pour l'annonce Firestore. L'option « Test » prépare tout dans `dist\` sans rien publier.
 - **Depuis GitHub** : *Releases → Draft a new release*, tag `v1.3`, joindre l'APK signé, puis *Publish release*. En ligne de commande : `gh release create v1.3 app-release.apk --title "Track 1.3" --notes "- Nouveautés"`.
 
 Supprimer une release fait revenir à la précédente : les utilisateurs déjà à jour ne voient plus rien.
@@ -78,7 +78,7 @@ Supprimer une release fait revenir à la précédente : les utilisateurs déjà 
 gh release create pc-v2.0.0 track-analytics.exe --title "Track PC 2.0.0" --notes "- Nouveautés" --latest=false
 ```
 
-Par sécurité, l'app Android et `TrackPublisher.ps1` ignorent quand même les tags `pc-…` (l'app cherche la dernière release Android si une release PC est marquée « Latest » par erreur), et l'outil ne les supprime jamais avec les anciennes releases.
+Par sécurité, l'app Android et `TrackPublisher.ps1` ignorent quand même les tags `pc-…` : l'app cherche la dernière release Android si une release PC est marquée « Latest » par erreur.
 
 **Badges du README.** Le workflow « Statut README » (`.github/workflows/statut.yml`) recalcule à chaque release, et chaque nuit pour les téléchargements, la version, la date et le nombre de téléchargements de chaque plateforme (`tools/readme-status.py`). Il les écrit sur la branche `statut`, lue par shields.io. Tant qu'aucune release `pc-…` n'existe, la ligne PC affiche « pas encore publiée ».
 

@@ -10,14 +10,14 @@
 # (release GitHub et annonce Firestore), refuse une version inférieure ou égale, compile avec la clé habituelle de
 # Track (Documents\TrackApkKey.jks, alias key0) et vérifie le certificat, crée la release en brouillon, y joint l'APK,
 # la rend publique (format lu par GitHubReleaseUpdates.kt), vérifie ce que voient les apps, met à jour l'annonce
-# Firestore lue par les téléphones encore en 1.1, puis supprime les anciennes releases.
+# Firestore lue par les téléphones encore en 1.1. Les anciennes releases restent sur GitHub.
 param(
     [string]$Apk,
     [switch]$Build,
     [string]$Notes = '',
     [switch]$Mandatory,
     [switch]$Publish,
-    [switch]$KeepOld,
+    [switch]$KeepOld, # sans effet : les anciennes releases ne sont plus supprimées
     [switch]$NoFirestore,
     [switch]$SkipTests,
     [string]$Repo,
@@ -565,7 +565,7 @@ function Publish-Release($Signed, $Update, $Info, [string]$ReleaseNotes) {
         } catch { $seen = $null }
     }
     if (!$seen) {
-        Stop-Publish 'La release est publiée, mais GitHub ne la montre pas encore comme la dernière version.' 'Attends quelques minutes puis vérifie la page des releases ; l''annonce Firestore et les anciennes releases n''ont pas été modifiées.'
+        Stop-Publish 'La release est publiée, mais GitHub ne la montre pas encore comme la dernière version.' 'Attends quelques minutes puis vérifie la page des releases ; l''annonce Firestore n''a pas été modifiée.'
     }
     Write-Log "Publiée : https://github.com/$Repo/releases/tag/$tag"
     $release
@@ -596,24 +596,9 @@ function Publish-FirestoreAnnouncement($Update, $Published) {
     }
 }
 
-function Remove-OldReleases($Keep) {
-    $all = @(Invoke-GhApi @("repos/$Repo/releases?per_page=100") 'La lecture des releases' | ForEach-Object { $_ })
-    # Les releases de l'app PC (tag pc-…) ne sont jamais supprimées ici.
-    $old = @($all | Where-Object { $_.id -ne $Keep.id -and [string]$_.tag_name -notlike 'pc-*' })
-    $index = 0
-    foreach ($release in $old) {
-        $index++
-        Set-Progress 'Suppression des anciennes versions' (100 * $index / $old.Count) $release.tag_name
-        $result = Invoke-Tool 'gh' @('release', 'delete', $release.tag_name, '--repo', $Repo, '--yes', '--cleanup-tag')
-        if ($result.Code -ne 0) { Write-Log "Impossible de supprimer $($release.tag_name) : $(($result.Errors | Select-Object -First 1) -join ' ')" }
-        else { Write-Log "Ancienne version supprimée : $($release.tag_name)" }
-    }
-    if (!$old.Count) { Write-Log 'Aucune ancienne version à supprimer.' }
-}
-
 # ---------- Enchaînement ----------
 function Invoke-Pipeline([string]$ApkPath, [bool]$FromSource, [string]$ReleaseNotes, [bool]$IsMandatory,
-    [bool]$Send, [bool]$DeleteOld, [bool]$Announce, [bool]$RunTests) {
+    [bool]$Send, [bool]$Announce, [bool]$RunTests) {
     $script:LastConsolePercent = -1
     Set-Progress 'Vérifications préalables' -1
     $tools = Get-BuildTools
@@ -644,7 +629,6 @@ function Invoke-Pipeline([string]$ApkPath, [bool]$FromSource, [string]$ReleaseNo
     $release = Publish-Release $signed $update $info $notesText
     if ($Announce) { Publish-FirestoreAnnouncement $update $published }
     else { Write-Log 'Annonce Firestore non modifiée : seuls les téléphones en 1.2 ou plus verront cette version.' }
-    if ($DeleteOld) { Remove-OldReleases $release }
     Set-Progress "Track $($info.Name) est publiée" 100
     @{ Info = $info; Url = "https://github.com/$Repo/releases/tag/v$($info.Name)" }
 }
@@ -657,7 +641,7 @@ function Format-Error($ErrorRecord) {
 
 if (!$Gui) {
     try {
-        $result = Invoke-Pipeline $Apk $Build.IsPresent $Notes $Mandatory.IsPresent $Publish.IsPresent (-not $KeepOld.IsPresent) (-not $NoFirestore.IsPresent) (-not $SkipTests.IsPresent)
+        $result = Invoke-Pipeline $Apk $Build.IsPresent $Notes $Mandatory.IsPresent $Publish.IsPresent (-not $NoFirestore.IsPresent) (-not $SkipTests.IsPresent)
         if ($result.Url) { Write-Host "Publiée : $($result.Url)" }
     } catch {
         $failure = Format-Error $_
@@ -747,9 +731,8 @@ $notesCard = New-Card 'Nouveautés (affichées dans l''app après la mise à jou
 $notesBox = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; ScrollBars = 'Vertical'; Height = 90; Dock = 'Top'; Text = $Notes; Margin = '0,0,0,0' }
 $mandatoryBox = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Mise à jour obligatoire (bloque l''app tant qu''elle n''est pas installée)'; AutoSize = $true; Checked = $Mandatory.IsPresent; Margin = '0,8,0,0' }
 $announceBox = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Annoncer aussi dans Firestore (nécessaire pour les téléphones en Track 1.1)'; AutoSize = $true; Checked = $true; Margin = '0,2,0,0' }
-$deleteOld = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Supprimer les anciennes releases GitHub après la publication'; AutoSize = $true; Checked = $true; Margin = '0,2,0,0' }
 $testOnly = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Test : tout préparer (compilation, signature) sans publier'; AutoSize = $true; Margin = '0,2,0,0' }
-$notesCard.Controls.AddRange(@($notesBox, $mandatoryBox, $announceBox, $deleteOld, $testOnly))
+$notesCard.Controls.AddRange(@($notesBox, $mandatoryBox, $announceBox, $testOnly))
 
 $run = New-Card 'Publication'
 $go = New-Button 'Signer et publier' $true
@@ -778,7 +761,7 @@ $script:Project = $null
 function Show-Status([string]$Text, [System.Drawing.Color]$Color) { $status.Text = $Text; $status.ForeColor = $Color }
 
 function Set-Busy([bool]$Busy) {
-    foreach ($control in $choose, $buildButton, $go, $notesBox, $testOnly, $deleteOld, $announceBox, $mandatoryBox, $refresh, $repoBox, $repoSave, $keyBrowse, $runTests) { $control.Enabled = -not $Busy }
+    foreach ($control in $choose, $buildButton, $go, $notesBox, $testOnly, $announceBox, $mandatoryBox, $refresh, $repoBox, $repoSave, $keyBrowse, $runTests) { $control.Enabled = -not $Busy }
     if (-not $Busy) {
         $go.Enabled = [bool]($script:ChosenApk -or $script:FromSource)
         if ($bar.Style -eq 'Marquee') { $bar.Style = 'Continuous'; $bar.Value = 0 }
@@ -925,7 +908,6 @@ $go.Add_Click({
         $what = @(
             if ($mandatoryBox.Checked) { 'Elle sera OBLIGATOIRE : l''app sera bloquée tant qu''elle n''est pas installée.' }
             if ($announceBox.Checked) { 'L''annonce Firestore sera remplacée.' }
-            if ($deleteOld.Checked) { 'Les anciennes releases seront supprimées de GitHub.' }
         ) -join "`n"
         $answer = [System.Windows.Forms.MessageBox]::Show($form,
             "Publier cette version sur GitHub ? Elle sera proposée à toutes les apps installées.`n`n$what",
@@ -937,7 +919,7 @@ $go.Add_Click({
     $log.Clear()
     Set-Busy $true
     try {
-        $result = Invoke-Pipeline $script:ChosenApk $script:FromSource $notesBox.Text $mandatoryBox.Checked $send $deleteOld.Checked $announceBox.Checked $runTests.Checked
+        $result = Invoke-Pipeline $script:ChosenApk $script:FromSource $notesBox.Text $mandatoryBox.Checked $send $announceBox.Checked $runTests.Checked
         if ($result.Url) {
             $link.Text = $result.Url
             $link.Visible = $true
