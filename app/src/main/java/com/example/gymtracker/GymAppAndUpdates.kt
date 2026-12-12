@@ -1762,6 +1762,9 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         onDispose { migrationLifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val migrationRequired by GymtrackerMigration.required
+    val migrationContext = LocalContext.current
+    // Icône grise dans le lanceur tant que la migration est active (et normale si elle est annulée).
+    LaunchedEffect(migrationRequired) { migrationContext.applicationContext.syncLauncherIcon(migrationRequired) }
     var showMigrationScreen by rememberSaveable { mutableStateOf(true) }
     if (migrationRequired && showMigrationScreen) {
         AppDeprecationScreen(vm, onContinue = { showMigrationScreen = false })

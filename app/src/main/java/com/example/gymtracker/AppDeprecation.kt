@@ -176,6 +176,30 @@ internal object GymtrackerMigration {
     }
 }
 
+/**
+ * Icône du lanceur : deux alias de MainActivity (AndroidManifest.xml), un seul actif. Une fois la migration
+ * déclenchée, l'icône grise remplace la normale ; une annulation la rétablit. Ne fait rien si l'état est déjà bon.
+ */
+internal fun Context.syncLauncherIcon(migrated: Boolean) {
+    val pm = packageManager
+    val default = android.content.ComponentName(this, "$packageName.LauncherDefault")
+    val grey = android.content.ComponentName(this, "$packageName.LauncherMigrated")
+    val (on, off) = if (migrated) grey to default else default to grey
+    fun isEnabled(component: android.content.ComponentName, enabledByDefault: Boolean): Boolean =
+        when (pm.getComponentEnabledSetting(component)) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> enabledByDefault
+            else -> false
+        }
+    val onEnabledByDefault = on == default
+    if (isEnabled(on, onEnabledByDefault) && !isEnabled(off, !onEnabledByDefault)) return
+    runCatching {
+        // Activer la nouvelle entrée avant de retirer l'ancienne : l'app garde toujours une icône.
+        pm.setComponentEnabledSetting(on, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        pm.setComponentEnabledSetting(off, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+    }
+}
+
 /** Filtre « sans couleur » appliqué au logo une fois la migration déclenchée. */
 internal val MigratedLogoFilter: ColorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
