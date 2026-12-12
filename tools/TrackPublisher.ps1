@@ -8,7 +8,7 @@
 #
 # La version publiée est celle d'app\src\main\assets\app_version.json. Chaque publication : lit la dernière version
 # (release GitHub et annonce Firestore), refuse une version inférieure ou égale, compile avec la clé habituelle de
-# Track (Documents\TrackApkKey.jks, alias key0) et vérifie le certificat, crée la release en brouillon, y joint l'APK,
+# Track (%USERPROFILE%\.track\track-release.jks, alias track) et vérifie le certificat, crée la release en brouillon, y joint l'APK,
 # la rend publique (format lu par GitHubReleaseUpdates.kt), vérifie ce que voient les apps, met à jour l'annonce
 # Firestore lue par les téléphones encore en 1.1. Les anciennes releases restent sur GitHub.
 param(
@@ -37,10 +37,10 @@ if (!$env:JAVA_HOME) {
 $TrackHome = Join-Path $env:USERPROFILE '.track'
 $SettingsFile = Join-Path $TrackHome 'publisher.json'
 $DefaultSigning = if ($env:TRACK_RELEASE_PROPERTIES) { $env:TRACK_RELEASE_PROPERTIES } else { Join-Path $TrackHome 'release.properties' }
-# Certificat de la clé de release de Track (TrackApkKey.jks) : une APK signée par une autre clé ne s'installerait pas
+# Certificat de la clé de release de Track (%USERPROFILE%\.track\track-release.jks, créée le 2026-12-12) : une APK signée par une autre clé ne s'installerait pas
 # par-dessus l'app des utilisateurs, elle n'est donc jamais publiée.
-$ExpectedCertificate = 'fc3d365e90f30a2fc8e76e0cdb6c536b2aa3b78672801a597ad6d0fdcfc4c591'
-$Package = 'com.example.gymtracker'
+$ExpectedCertificate = '67bce6e930fb9beca32fb918e2c2c8c1753e3df962c334e3c9c44ed9947347cf'
+$Package = 'app.track.android'
 $FirestoreDoc = 'https://firestore.googleapis.com/v1/projects/track-44dc4/databases/(default)/documents/app_config/update'
 $Root = Split-Path -Parent $PSScriptRoot
 $Dist = Join-Path $Root 'dist'
@@ -118,7 +118,7 @@ function Save-Settings {
 # Premier lancement : crée release.properties avec la clé habituelle de Track (sans mot de passe).
 function Initialize-SigningProperties {
     if ($SigningProperties -ne $DefaultSigning -or (Test-Path -LiteralPath $SigningProperties)) { return }
-    $keystore = Join-Path $env:USERPROFILE 'Documents\TrackApkKey.jks'
+    $keystore = Join-Path $TrackHome 'track-release.jks'
     if (!(Test-Path -LiteralPath $keystore)) { return }
     New-Item -ItemType Directory -Force $TrackHome | Out-Null
     $text = @(
@@ -127,7 +127,7 @@ function Initialize-SigningProperties {
         '#   storePassword=…'
         '#   keyPassword=…'
         "storeFile=$($keystore -replace '\\', '/')"
-        'keyAlias=key0'
+        'keyAlias=track'
     ) -join "`r`n"
     [IO.File]::WriteAllText($SigningProperties, $text + "`r`n", (New-Object Text.UTF8Encoding $false))
 }
@@ -159,7 +159,7 @@ function Get-SigningConfig([switch]$NeedPasswords) {
     $path = $SigningProperties
     if (!(Test-Path -LiteralPath $path)) {
         Stop-Publish "Le réglage de la clé de signature de Track est introuvable ($path)." `
-            'Choisis un fichier release.properties dans « Clé de signature » (storeFile=…\TrackApkKey.jks, keyAlias=key0).'
+            'Choisis un fichier release.properties dans « Clé de signature » (storeFile=…/.track/track-release.jks, keyAlias=track).'
     }
     $config = @{}
     $raw = @{}
@@ -170,13 +170,13 @@ function Get-SigningConfig([switch]$NeedPasswords) {
         }
     }
     foreach ($key in 'storeFile', 'keyAlias') {
-        if (!$config[$key]) { Stop-Publish "release.properties est incomplet : « $key » manque." 'Ajoute storeFile=C:/Users/…/TrackApkKey.jks et keyAlias=key0.' }
+        if (!$config[$key]) { Stop-Publish "release.properties est incomplet : « $key » manque." 'Ajoute storeFile=C:/Users/…/.track/track-release.jks et keyAlias=track.' }
     }
     if (!(Test-Path -LiteralPath $config.storeFile)) {
         if ($raw.storeFile -and (Test-Path -LiteralPath $raw.storeFile)) {
             Stop-Publish "Chemin de clé illisible ($($raw.storeFile)) : dans release.properties, « \ » sert d'échappement." 'Utilise des « / » (C:/Users/…) ou double chaque « \ ».'
         }
-        Stop-Publish "Le fichier de clé est introuvable : $($config.storeFile)." 'Restaure TrackApkKey.jks depuis ta sauvegarde.'
+        Stop-Publish "Le fichier de clé est introuvable : $($config.storeFile)." 'Restaure le dossier %USERPROFILE%\.track (track-release.jks) depuis ta sauvegarde.'
     }
     if ($NeedPasswords -and !$config.storePassword) {
         $secret = Read-KeyPasswords $config
@@ -448,7 +448,7 @@ function Invoke-Sign([string]$Path, $Info, $Tools) {
         -Environment @{ TRACK_KS_PASS = $config.storePassword; TRACK_KEY_PASS = $config.keyPassword }
     Remove-Item $aligned -ErrorAction SilentlyContinue
     if ($sign.Code -ne 0) {
-        Stop-Publish "La signature a échoué : $(($sign.Errors | Select-Object -First 2) -join ' ')" 'Vérifie le mot de passe et l''alias (key0) de TrackApkKey.jks.'
+        Stop-Publish "La signature a échoué : $(($sign.Errors | Select-Object -First 2) -join ' ')" 'Vérifie le mot de passe et l''alias (track) de track-release.jks.'
     }
     Remove-Item "$signed.idsig" -ErrorAction SilentlyContinue
     $check = Get-ApkInfo $signed $Tools
@@ -456,7 +456,7 @@ function Invoke-Sign([string]$Path, $Info, $Tools) {
     if ($check.Signer -ne $ExpectedCertificate) {
         Remove-Item $signed -ErrorAction SilentlyContinue
         Stop-Publish "L'APK est signée par une autre clé que celle de Track (certificat $($check.Signer))." `
-            'Les téléphones refuseraient cette mise à jour. Choisis TrackApkKey.jks (alias key0) dans « Clé de signature ».'
+            'Les téléphones refuseraient cette mise à jour. Choisis track-release.jks (alias track) dans « Clé de signature ».'
     }
     Write-Log "Signée avec la clé de Track : certificat SHA-256 $($check.Signer)"
     @{ Path = $signed; Signer = $check.Signer }

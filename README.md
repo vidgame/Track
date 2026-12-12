@@ -35,16 +35,27 @@ Aucune donnée propre à un déploiement n'est dans ce dépôt. Avant de compile
 
 `assembleRelease` vérifie la configuration (tâche `verifyReleaseConfiguration`) et échoue si `TRACK_WEBSITE_URL`, `GOOGLE_WEB_CLIENT_ID` ou la clé de signature manquent. La release active R8 (minification et réduction des ressources).
 
-Clé de signature, conservée hors du dépôt (`*.jks`, `*.keystore` et `keystore.properties` sont ignorés par git) — soit un fichier `keystore.properties` à la racine :
+Clé de signature : la clé dédiée de Track, `%USERPROFILE%\.track\track-release.jks` (PKCS12, alias `track`), conservée hors du dépôt (`*.jks`, `*.keystore` et `keystore.properties` sont ignorés par git). Gradle lit `%USERPROFILE%\.track\release.properties` (ou le fichier indiqué par `TRACK_RELEASE_PROPERTIES`) :
 
 ```properties
-storeFile=/chemin/vers/track.jks
+storeFile=C:/Users/moi/.track/track-release.jks
 storePassword=…
-keyAlias=…
+keyAlias=track
 keyPassword=…
 ```
 
-soit les variables d'environnement `TRACK_KEYSTORE_FILE`, `TRACK_KEYSTORE_PASSWORD`, `TRACK_KEY_ALIAS` et `TRACK_KEY_PASSWORD` (CI). Pour un essai local sans configuration : `./gradlew assembleRelease -Ptrack.allowUnconfiguredRelease=true` (APK non signé, connexion Google inutilisable).
+Écris `storeFile` avec des `/`, même sous Windows (`\` sert d'échappement dans ce format). Un fichier `keystore.properties` à la racine du projet prend la place de ce réglage, et les variables d'environnement `TRACK_KEYSTORE_FILE`, `TRACK_KEYSTORE_PASSWORD`, `TRACK_KEY_ALIAS` et `TRACK_KEY_PASSWORD` (CI) passent avant les deux.
+
+Pour recréer une clé de ce type (le `keytool` d'Android Studio se trouve dans son dossier `jbr\bin`) :
+
+```sh
+keytool -genkeypair -keystore ~/.track/track-release.jks -storetype PKCS12 -alias track \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Track, O=Track"
+```
+
+**Ancienne app `com.example.gymtracker`** (installée jusqu'à la 1.2, signée avec l'ancienne clé `Documents\TrackApkKey.jks`, alias `key0`) : sa dernière mise à jour se compile à part avec `./gradlew :app:assembleRelease -Ptrack.gymtrackerLegacy=true`, qui garde cet identifiant et lit uniquement `%USERPROFILE%\.track\gymtracker-release.properties` (ou `TRACK_GYMTRACKER_RELEASE_PROPERTIES`). L'outil admin de l'app et `TrackPublisher.ps1` refusent tout APK qui n'est pas signé par la nouvelle clé.
+
+Son certificat (SHA-256 `67:BC:E6:E9:…:47:CF`) est vérifié par `tools/TrackPublisher.ps1` et par l'outil admin de l'app (`TRACK_RELEASE_CERT_SHA256`) ; ses empreintes SHA-1 et SHA-256 doivent figurer dans Firebase (app `app.track.android`) pour la connexion Google. **Sauvegarde le dossier `.track` et ses mots de passe** : sans la clé, plus aucune mise à jour ne pourra s'installer par-dessus l'app. Pour un essai local sans configuration : `./gradlew assembleRelease -Ptrack.allowUnconfiguredRelease=true` (APK non signé, connexion Google inutilisable).
 
 Le `versionCode` est dérivé du nom de version (`1.2.3` → 10203) : mineur et correctif doivent rester inférieurs à 100.
 
