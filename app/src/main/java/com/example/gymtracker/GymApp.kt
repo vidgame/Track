@@ -35,6 +35,13 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     // Local data is shown as soon as the session is open. The update check and the cloud
     // sync continue in the background; only startup prompts wait for them.
     val startupChecksDone = startupChecksComplete(ready, checkingUpdate, vm.isCheckingLoginSync)
+    // Application en fin de vie : l'écran de migration vers Track passe avant tout le reste,
+    // à chaque lancement. « Continuer » laisse accéder aux données pour les sauvegarder.
+    var showDeprecation by rememberSaveable { mutableStateOf(APP_DEPRECATED) }
+    if (showDeprecation) {
+        AppDeprecationScreen(onContinue = { showDeprecation = false })
+        return
+    }
     if (!ready) {
         DriveMediaBackupBinding(null, showRecoveryPrompt = false)
         Box(Modifier.fillMaxSize().background(DarkBg), contentAlignment = Alignment.Center) {
@@ -183,6 +190,12 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
                 // Les bandeaux poussent l'écran vers le bas au lieu de le recouvrir : le bouton
                 // Profil (export, suppression du compte) doit rester accessible après un refus.
                 Column(Modifier.fillMaxSize()) {
+                    if (APP_DEPRECATED) {
+                        AppDeprecationBanner(
+                            onShowDetails = { showDeprecation = true },
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        )
+                    }
                     if (requiredLegal != null && legalRefused) {
                         LegalRefusedBanner(
                             isRealAccount = vm.isRealAccount,

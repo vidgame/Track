@@ -1,5 +1,22 @@
 # Track
 
+> [!WARNING]
+> **Branche `gymtracker-depreciated` — ne pas merger.**
+> Cette branche n'a **pas** pour but d'être fusionnée dans `main`. Elle contient uniquement la
+> dernière mise à jour (v1.3) de l'ancienne application `com.example.gymtracker`, qui :
+>
+> - présente à l'utilisateur la nouvelle application **Track** (`track.android`) et lui permet de la
+>   télécharger ou de l'ouvrir si elle est déjà installée ;
+> - explique comment passer à la nouvelle app (sauvegarder ses données, installer Track, se
+>   connecter avec le même compte Google, désinstaller l'ancienne app) ;
+> - prévient que l'application **ne sera plus mise à jour** et que l'on **ne peut pas garantir
+>   qu'elle continuera à fonctionner correctement** (écran à chaque lancement + bandeau permanent) ;
+> - coupe la recherche de mises à jour automatiques (les releases du dépôt sont désormais celles
+>   de Track).
+>
+> Code concerné : `app/src/main/java/com/example/gymtracker/AppDeprecation.kt`. La récupération
+> des données suppose que Track (`track.android`) utilise le même projet Firebase que l'ancienne app.
+
 <!-- Statut affiché automatiquement : badges shields.io. Ceux du tableau sont recalculés par le workflow
      « Statut README » (.github/workflows/statut.yml) à chaque release, séparément pour Android et PC. -->
 <div align="center">

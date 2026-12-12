@@ -18,6 +18,8 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Nouvelle application Track : détecter si elle est installée pour l'ouvrir. -->
+        <package android:name="track.android" />
     </queries>
 
     <application

@@ -91,7 +91,13 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(background = DarkBg, surface = CardBg, primary = NeonBlue, onBackground = TextWhite)) {
                 val viewModel: GymViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
-                    override fun <T : ViewModel> create(modelClass: Class<T>): T = GymViewModel(db.workoutDao(), prefs, applicationContext.installedAppVersionCompat(), mediaContext = applicationContext) as T
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T = GymViewModel(
+                        db.workoutDao(), prefs, applicationContext.installedAppVersionCompat(),
+                        // Application en fin de vie : plus aucune mise à jour n'est recherchée
+                        // (les releases du dépôt sont désormais celles de Track, track.android).
+                        checkUpdatesOnStart = !APP_DEPRECATED,
+                        mediaContext = applicationContext
+                    ) as T
                 })
                 // Consume system/IME insets once; nested Scaffolds inherit the safe area.
                 Box(Modifier.fillMaxSize().background(DarkBg).safeDrawingPadding()) {

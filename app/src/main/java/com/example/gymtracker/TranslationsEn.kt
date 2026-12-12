@@ -9,6 +9,7 @@ internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
         putAll(enAdminTokenStore())
         putAll(enAdminUpdateConfigScreen())
         putAll(enAdminUpdateTools())
+        putAll(enAppDeprecation())
         putAll(enAppComponents())
         putAll(enAppState())
         putAll(enAppTheme())
@@ -1331,4 +1332,22 @@ private fun enWorkoutSnapshot(): Map<String, String> = mapOf(
     "Sauvegarde : entier hors limites ou fractionnaire pour « %s »." to "Backup: integer out of range or fractional for “%s”.",
     "Sauvegarde : nombre invalide pour « %s »." to "Backup: invalid number for “%s”.",
     "Champ absent : %s" to "Missing field: %s",
+)
+
+private fun enAppDeprecation(): Map<String, String> = mapOf(
+    "Sauvegarde tes données : ouvre ton Profil, puis « Sauvegarder maintenant » si tu es connecté avec Google, ou « Exporter mes données » si tu utilises le mode invité." to "Back up your data: open your Profile, then “Back up now” if you are signed in with Google, or “Export my data” if you use guest mode.",
+    "Installe la nouvelle application Track (track.android) avec le bouton ci-dessous." to "Install the new Track app (track.android) with the button below.",
+    "Ouvre Track et connecte-toi avec le même compte Google : tes séances, records et objectifs sauvegardés dans le cloud seront récupérés." to "Open Track and sign in with the same Google account: your workouts, records and goals backed up to the cloud will be restored.",
+    "Vérifie que tout est bien présent dans Track, puis désinstalle cette ancienne application." to "Check that everything is there in Track, then uninstall this old app.",
+    "Cette application est remplacée par Track" to "This app is replaced by Track",
+    "Une nouvelle application, Track, prend la relève. Elle reprend toutes les fonctions de celle-ci et continuera d'être améliorée." to "A new app, Track, takes over. It includes every feature of this one and will keep being improved.",
+    "Cette application ne sera plus mise à jour" to "This app will no longer be updated",
+    "Elle ne recevra plus aucune mise à jour, ni nouvelle fonction ni correctif. Nous ne pouvons pas garantir qu'elle continuera à fonctionner correctement : passe à Track dès que possible." to "It will receive no more updates, neither new features nor fixes. We cannot guarantee that it will keep working correctly: switch to Track as soon as possible.",
+    "Comment passer à Track" to "How to switch to Track",
+    "Ouvrir Track" to "Open Track",
+    "Télécharger Track" to "Download Track",
+    "Continuer avec l'ancienne application" to "Continue with the old app",
+    "Application plus mise à jour" to "App no longer updated",
+    "Son bon fonctionnement n'est plus garanti. Passe à la nouvelle application Track." to "It is no longer guaranteed to work correctly. Switch to the new Track app.",
+    "Comment migrer" to "How to migrate",
 )
