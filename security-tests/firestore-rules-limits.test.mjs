@@ -1,6 +1,6 @@
 // Bornes et types des règles Firestore : chaque limite est testée juste en dessous et juste au-dessus.
 // Utilisateurs dédiés (limits-ivy, limits-jack) pour ne pas interférer avec firestore-rules.test.mjs.
-import test, { before } from 'node:test';
+import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   OWNER, token, str, int, dbl, bool, nul, list, map, doc, read, write, remove, exercise, record, goal,
@@ -12,7 +12,9 @@ const ivyAnonymous = token('limits-ivy', { provider: 'anonymous' });
 const admin = token('limits-admin', { email: 'limits@example.invalid', claims: { admin: true } });
 const B = 'users/limits-ivy/backups/b1';
 
-before(async () => {
+// Les écritures (PATCH sans updateMask) remplacent le document entier : l'état de départ est
+// remis avant chaque test, pour qu'aucun test ne dépende de ce qu'un autre a laissé.
+beforeEach(async () => {
   assert.equal(await write('users/limits-ivy', OWNER, doc({ active_backup: str('b1') })), 200);
   assert.equal(await write(B, OWNER, doc({ fingerprint: str('x') })), 200);
 });

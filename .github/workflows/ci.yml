@@ -129,13 +129,18 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+      # Version de Python fixée : celle de l'image GitHub peut changer sans prévenir.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Tests du calcul des badges
         run: python3 -m unittest discover -s tools/tests -v
+      # Tous les scripts Node des outils et des tests de règles, sans liste à tenir à jour.
       - name: Syntaxe des scripts Node
-        run: node --check tools/track-announce.mjs && node --check security-tests/inspect-deployed-rules.cjs
+        run: find tools security-tests -path '*/node_modules' -prune -o \( -name '*.mjs' -o -name '*.cjs' -o -name '*.js' \) -print0 | xargs -0 -n1 -t node --check
 
   firestore-rules:
     name: Règles Firestore (émulateur)
