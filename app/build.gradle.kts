@@ -67,13 +67,24 @@ fun versionCodeFromLabel(raw: String): Int {
 // Ordre : variables TRACK_KEYSTORE_FILE / TRACK_KEYSTORE_PASSWORD / TRACK_KEY_ALIAS / TRACK_KEY_PASSWORD
 // (CI, tools/TrackPublisher.ps1), puis keystore.properties à la racine (ignoré par git), sinon
 // %USERPROFILE%\.track\release.properties (ou le chemin de TRACK_RELEASE_PROPERTIES).
+//
+// Dernière mise à jour de l'ancienne app com.example.gymtracker (installée par la 1.2) : -Ptrack.gymtrackerLegacy=true
+// garde cet identifiant et signe avec l'ancienne clé (TrackApkKey.jks, alias key0), lue uniquement dans
+// %USERPROFILE%\.track\gymtracker-release.properties (ou TRACK_GYMTRACKER_RELEASE_PROPERTIES). Ce mode ignore
+// la clé de Track et ses variables ; l'outil admin de l'app et tools/TrackPublisher.ps1 refusent cette clé.
+val gymtrackerLegacy = providers.gradleProperty("track.gymtrackerLegacy").map { it.toBoolean() }.getOrElse(false)
 val keystoreProperties = Properties().apply {
-    val file = rootProject.file("keystore.properties").takeIf { it.isFile }
-        ?: File(System.getenv("TRACK_RELEASE_PROPERTIES") ?: File(System.getProperty("user.home"), ".track/release.properties").path)
+    val home = System.getProperty("user.home")
+    val file = if (gymtrackerLegacy) {
+        File(System.getenv("TRACK_GYMTRACKER_RELEASE_PROPERTIES") ?: File(home, ".track/gymtracker-release.properties").path)
+    } else {
+        rootProject.file("keystore.properties").takeIf { it.isFile }
+            ?: File(System.getenv("TRACK_RELEASE_PROPERTIES") ?: File(home, ".track/release.properties").path)
+    }
     if (file.isFile) file.inputStream().use { load(it) }
 }
 fun signingValue(property: String, env: String): String? =
-    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+    System.getenv(env)?.takeIf { it.isNotBlank() && !gymtrackerLegacy } ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
 val releaseStoreFile = signingValue("storeFile", "TRACK_KEYSTORE_FILE")
 
 android {
@@ -89,7 +100,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.track.android"
+        applicationId = if (gymtrackerLegacy) "com.example.gymtracker" else "app.track.android"
         minSdk = 26
         // API 36 migration reviewed: system/IME insets adapted and Android 16 tests passed.
         //noinspection EditedTargetSdkVersion
@@ -168,12 +179,15 @@ val verifyReleaseConfiguration by tasks.registering {
     val websiteUrl = trackWebsiteUrl
     val webClientId = googleWebClientId
     val signed = releaseStoreFile != null
+    val hasPassword = signingValue("storePassword", "TRACK_KEYSTORE_PASSWORD") != null
+    val signingSource = if (gymtrackerLegacy) "gymtracker-release.properties (ancienne clé)" else "keystore.properties, release.properties ou TRACK_KEYSTORE_FILE"
     doLast {
         if (allowUnconfigured.get()) return@doLast
         val problems = buildList {
             if (websiteUrl == placeholderWebsiteUrl) add("TRACK_WEBSITE_URL n'est pas défini")
             if (webClientId == placeholderWebClientId) add("GOOGLE_WEB_CLIENT_ID n'est pas défini")
-            if (!signed) add("aucune clé de signature (keystore.properties ou TRACK_KEYSTORE_FILE)")
+            if (!signed) add("aucune clé de signature ($signingSource)")
+            else if (!hasPassword) add("mot de passe de la clé absent (storePassword dans $signingSource)")
         }
         check(problems.isEmpty()) {
             "Release non configurée : ${problems.joinToString("; ")}. Voir README.md (Configuration)."

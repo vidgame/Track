@@ -153,6 +153,9 @@ object AdminUpdateManager {
                 val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
                     ?: error(tr("Le fichier choisi n'est pas un APK valide."))
                 check(archive.packageName == context.packageName) { tr("Cet APK n'est pas une version de Track.") }
+                check(isTrackReleaseSigner(apkSignerSha256(context, apk.absolutePath))) {
+                    tr("Cet APK n'est pas signé avec la clé de release de Track (track-release.jks). Envoi bloqué.")
+                }
                 check(compareAppVersionLabels(archive.versionName.orEmpty(), tag) == 0) {
                     tr("L'APK contient la version %s alors que la version cible est %s.", archive.versionName, tag)
                 }

@@ -53,7 +53,9 @@ keytool -genkeypair -keystore ~/.track/track-release.jks -storetype PKCS12 -alia
   -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Track, O=Track"
 ```
 
-Son certificat (SHA-256 `67:BC:E6:E9:…:47:CF`) est vérifié par `tools/TrackPublisher.ps1` ; ses empreintes SHA-1 et SHA-256 doivent figurer dans Firebase (app `app.track.android`) pour la connexion Google. **Sauvegarde le dossier `.track` et ses mots de passe** : sans la clé, plus aucune mise à jour ne pourra s'installer par-dessus l'app. Pour un essai local sans configuration : `./gradlew assembleRelease -Ptrack.allowUnconfiguredRelease=true` (APK non signé, connexion Google inutilisable).
+**Ancienne app `com.example.gymtracker`** (installée jusqu'à la 1.2, signée avec l'ancienne clé `Documents\TrackApkKey.jks`, alias `key0`) : sa dernière mise à jour se compile à part avec `./gradlew :app:assembleRelease -Ptrack.gymtrackerLegacy=true`, qui garde cet identifiant et lit uniquement `%USERPROFILE%\.track\gymtracker-release.properties` (ou `TRACK_GYMTRACKER_RELEASE_PROPERTIES`). L'outil admin de l'app et `TrackPublisher.ps1` refusent tout APK qui n'est pas signé par la nouvelle clé.
+
+Son certificat (SHA-256 `67:BC:E6:E9:…:47:CF`) est vérifié par `tools/TrackPublisher.ps1` et par l'outil admin de l'app (`TRACK_RELEASE_CERT_SHA256`) ; ses empreintes SHA-1 et SHA-256 doivent figurer dans Firebase (app `app.track.android`) pour la connexion Google. **Sauvegarde le dossier `.track` et ses mots de passe** : sans la clé, plus aucune mise à jour ne pourra s'installer par-dessus l'app. Pour un essai local sans configuration : `./gradlew assembleRelease -Ptrack.allowUnconfiguredRelease=true` (APK non signé, connexion Google inutilisable).
 
 Le `versionCode` est dérivé du nom de version (`1.2.3` → 10203) : mineur et correctif doivent rester inférieurs à 100.
 
