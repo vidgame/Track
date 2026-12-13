@@ -163,6 +163,206 @@ service cloud.firestore {
       allow get, delete: if signedIn() && resource != null && trackOwner(resource.data.ownerUid);
     }
 
+    // --- Fonction Amis --------------------------------------------------------------
+    // Sans Cloud Functions : l'application écrit directement, et ces règles vérifient
+    // chaque écriture. Une amitié n'existe que si l'autre l'a demandée avec le code ami ;
+    // les records partagés ne sont lisibles que par les amis ; les textes sont bornés
+    // (24 ou 40 caractères, lettres, chiffres et ponctuation simple). La modération des
+    // mots (SocialModeration.kt) est appliquée par l'application à l'envoi et à l'affichage.
+
+    function realUser() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Compte exclu de la fonction Amis par un administrateur (écran de modération) :
+    // plus de demande, plus d'acceptation, plus de publication ni de lecture de records.
+    function notBanned() {
+      return notBannedUid(request.auth.uid);
+    }
+
+    function notBannedUid(uid) {
+      return !exists(/databases/$(database)/documents/social_bans/$(uid));
+    }
+
+    // Une relation existe déjà avec other : ami, ou demande dans un sens ou dans l'autre.
+    function related(other) {
+      return exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(other))
+        || exists(/databases/$(database)/documents/friend_requests/$(other + '_' + request.auth.uid))
+        || exists(/databases/$(database)/documents/friend_requests/$(request.auth.uid + '_' + other));
+    }
+
+    function validFriendCode(code) {
+      return code is string && code.matches('^[A-HJ-NP-Z2-9]{10}$');
+    }
+
+    // Même jeu de caractères que cleanName (SocialModeration.kt), plus « @ » (texte masqué) :
+    // lettres latines (ASCII, Latin-1, Latin étendu A et B, Latin étendu additionnel) et 0-9.
+    // Les autres alphabets sont refusés, dont les lettres cyrilliques ou grecques qui imitent
+    // les latines et passeraient sinon la liste de mots interdits.
+    function validSocialText(value, max) {
+      return value is string && value.size() <= max
+        && value.matches("^[A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ0-9 .,()/+&'@-]*$");
+    }
+
+    function validFriendEntry(data) {
+      return data.keys().hasOnly(['pseudo', 'since'])
+        && validSocialText(data.get('pseudo', ''), 24) && data.since == request.time;
+    }
+
+    // Profil social : code ami actif et pseudo. Lu et écrit par son seul propriétaire.
+    match /social/{userId} {
+      // Un administrateur lit le profil d'un compte signalé (pseudo réel, pas celui du signalement).
+      allow get: if trackOwner(userId) || isAdmin();
+      allow delete: if trackOwner(userId);
+      allow create, update: if trackOwner(userId)
+        && request.resource.data.keys().hasOnly(['code', 'pseudo'])
+        && validFriendCode(request.resource.data.get('code', ''))
+        && validSocialText(request.resource.data.get('pseudo', ''), 24);
+
+      // Amis. Une entrée se crée seulement en acceptant une demande :
+      //  - le propriétaire ajoute friendId qui lui a envoyé une demande ;
+      //  - friendId s'ajoute chez le propriétaire en acceptant la demande de celui-ci.
+      // Chacun des deux peut retirer l'entrée (retrait des deux côtés), et l'ami peut
+      // y mettre à jour son propre pseudo. Aucune amitié ne se crée avec un compte exclu, et
+      // un administrateur retire les amitiés d'un compte qu'il exclut.
+      match /friends/{friendId} {
+        allow get, list: if trackOwner(userId) || isAdmin();
+        allow create: if realUser() && notBannedUid(userId) && notBannedUid(friendId)
+          && friendId != userId && validFriendEntry(request.resource.data)
+          && ((request.auth.uid == userId && exists(/databases/$(database)/documents/friend_requests/$(friendId + '_' + userId)))
+            || (request.auth.uid == friendId && exists(/databases/$(database)/documents/friend_requests/$(userId + '_' + friendId))));
+        allow update: if realUser() && notBanned() && request.auth.uid == friendId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pseudo'])
+          && validSocialText(request.resource.data.get('pseudo', ''), 24);
+        allow delete: if isAdmin() || (realUser() && (request.auth.uid == userId || request.auth.uid == friendId));
+      }
+
+      // Comptes bloqués : ils ne peuvent plus envoyer de demande à userId. On ne bloque qu'un
+      // compte avec qui on a une relation (ami ou demande), lue avant le lot qui la rompt.
+      match /blocked/{blockedId} {
+        allow get, list, delete: if trackOwner(userId);
+        allow create: if trackOwner(userId) && blockedId != userId && related(blockedId)
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+      }
+    }
+
+    // Code ami → compte. Lecture d'un code précis seulement (pas de parcours) ; un code
+    // ne se crée que s'il est le code actif du profil écrit dans le même lot.
+    match /friend_codes/{code} {
+      allow get: if realUser();
+      allow list, update: if false;
+      allow create: if realUser() && validFriendCode(code)
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/social/$(request.auth.uid)).data.code == code;
+      allow delete: if realUser() && resource.data.uid == request.auth.uid;
+    }
+
+    // Demande d'ami {from}_{to} : on doit connaître le code ami du destinataire, ne pas
+    // être bloqué par lui ni déjà son ami, et aucun des deux ne doit être exclu. Lue et
+    // supprimée par les deux personnes, et par un administrateur (exclusion).
+    match /friend_requests/{requestId} {
+      allow get, list: if isAdmin() || (realUser()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid));
+      // Une demande déjà disparue (annulée ou refusée entre-temps par l'autre) peut être « supprimée » :
+      // c'est sans effet, et le lot qui la contient (retrait, blocage, départ) ne doit pas échouer pour ça.
+      allow delete: if isAdmin() || (realUser() && (resource == null
+        || resource.data.from == request.auth.uid || resource.data.to == request.auth.uid));
+      allow update: if false;
+      allow create: if realUser() && notBanned()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'code', 'pseudo', 'at'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && requestId == request.auth.uid + '_' + request.resource.data.to
+        && validFriendCode(request.resource.data.code)
+        && validSocialText(request.resource.data.get('pseudo', ''), 24)
+        && request.resource.data.at == request.time
+        && notBannedUid(request.resource.data.to)
+        && get(/databases/$(database)/documents/friend_codes/$(request.resource.data.code)).data.uid == request.resource.data.to
+        && !exists(/databases/$(database)/documents/social/$(request.resource.data.to)/blocked/$(request.auth.uid))
+        && !exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(request.resource.data.to));
+    }
+
+    // Records partagés, une seule chaîne vérifiée record par record (une liste ne peut pas
+    // l'être) : « nom|catégorie|poids du corps 0/1|charge|reps|date; », au plus 300 records.
+    // Le nom suit validSocialText (40 caractères) ; aucun autre texte ne passe.
+    function validRecords(records) {
+      return records is string && records.size() <= 300 * 95
+        && records.matches("^([A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ0-9 .,()/+&'@-]{1,40}[|][A-Za-zÀ-ÖØ-öø-ÿ]{0,20}[|][01][|]-?[0-9]{1,5}([.][0-9]{1,2})?[|][1-9][0-9]{0,3}[|][0-9]{1,13};)*$");
+    }
+
+    // Records partagés : écrits par le propriétaire (format vérifié), lus par lui et par ses amis.
+    match /pr_shares/{userId} {
+      // Un administrateur lit les records publiés d'un compte signalé (preuves réelles).
+      allow get: if trackOwner(userId) || isAdmin()
+        || (realUser() && notBanned() && exists(/databases/$(database)/documents/social/$(userId)/friends/$(request.auth.uid)));
+      allow list: if false;
+      // Un administrateur peut retirer des records publiés (modération).
+      allow delete: if trackOwner(userId) || isAdmin();
+      allow create, update: if trackOwner(userId) && notBanned()
+        && request.resource.data.keys().hasOnly(['pseudo', 'updatedAt', 'records'])
+        && validSocialText(request.resource.data.get('pseudo', ''), 24)
+        && request.resource.data.updatedAt == request.time
+        && validRecords(request.resource.data.records);
+    }
+
+    // Signalements {signaleur}_{signalé} : raison dans une liste fermée, seulement pour un
+    // profil connu (ami, demande reçue ou envoyée, ou déjà bloqué). Lus par les administrateurs.
+    // Le pseudo et les noms qu'ils contiennent viennent du signaleur : l'écran de modération
+    // les montre à part, à côté du profil et des records réellement publiés. Mêmes bornes que
+    // le reste : pseudo de 24 caractères, noms « nom;nom; » de 40 caractères chacun.
+    function validReport(data) {
+      return data.keys().hasOnly(['reporter', 'reported', 'reason', 'at', 'status', 'pseudo', 'names'])
+        && data.reporter == request.auth.uid && data.reported is string && data.reported != request.auth.uid
+        && data.reason in ['insult', 'threat', 'inappropriate_name', 'spam', 'other']
+        && data.at == request.time && data.status == 'open'
+        && validSocialText(data.pseudo, 24)
+        && data.names is string && data.names.size() <= 300 * 41
+        && data.names.matches("^([A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ0-9 .,()/+&'@-]{1,40};)*$");
+    }
+
+    // Avant le lot : signaler et bloquer dans le même lot reste possible (la relation existait),
+    // bloquer n'importe quel compte pour pouvoir le signaler ne l'est pas.
+    function knows(other) {
+      return related(other)
+        || exists(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other));
+    }
+
+    // Exclusions : écrites par les administrateurs ; le compte concerné peut lire la sienne
+    // (l'application lui explique pourquoi la fonction Amis est indisponible).
+    match /social_bans/{userId} {
+      allow get: if trackOwner(userId) || isAdmin();
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['at', 'reason', 'by'])
+        && request.resource.data.at == request.time
+        && request.resource.data.reason in ['insult', 'threat', 'inappropriate_name', 'spam', 'other']
+        && request.resource.data.by == request.auth.uid;
+    }
+
+    match /social_reports/{reportId} {
+      // Le signaleur lit et liste ses propres signalements : l'application sait ainsi s'il a déjà
+      // été traité, et les retrouve pour les effacer quand il supprime son compte.
+      allow list: if isAdmin() || (realUser() && resource.data.reporter == request.auth.uid);
+      allow get: if isAdmin() || (realUser() && resource.data.reporter == request.auth.uid);
+      allow create: if realUser() && notBanned() && validReport(request.resource.data)
+        && reportId == request.auth.uid + '_' + request.resource.data.reported
+        && knows(request.resource.data.reported);
+      // Le signaleur complète un signalement encore ouvert. Une fois traité par un administrateur,
+      // il peut le rouvrir avec un nouveau signalement (nouveaux faits), au plus tôt 24 heures
+      // après le précédent : sinon un profil déjà examiné ne pourrait plus jamais être signalé.
+      allow update: if realUser() && notBanned() && resource.data.reporter == request.auth.uid
+        && (resource.data.status == 'open' || request.time > resource.data.at + duration.value(1, 'd'))
+        && validReport(request.resource.data)
+        && reportId == request.auth.uid + '_' + request.resource.data.reported
+        && knows(request.resource.data.reported);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['open', 'reviewed', 'actioned'];
+      // Le signaleur efface ses signalements en supprimant son compte. Les signalements qui
+      // visent un compte restent, pour la modération (sinon il pourrait effacer les preuves).
+      allow delete: if realUser() && resource.data.reporter == request.auth.uid;
+    }
+
     // Configuration lue par les versions qui ne passent pas encore par les releases GitHub.
     match /app_config/update {
       allow read: if true;

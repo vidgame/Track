@@ -167,6 +167,8 @@ android {
     sourceSets {
         // Schémas Room exportés, utilisés par MigrationTestHelper dans les tests instrumentés.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
+        // Liste de modération de la fonction Amis (moderation/assets/blocklist.json).
+        getByName("main").assets.srcDir("$rootDir/moderation/assets")
     }
 }
 

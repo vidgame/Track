@@ -61,13 +61,13 @@ internal fun RecordsPageHeading(selected: Int, state: TopAppBarState, onSelect: 
         Spacer(Modifier.height(16.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            listOf(tr("Objectifs"), tr("Mes records")).forEachIndexed { index, label ->
+            listOf(tr("Objectifs"), tr("Mes records"), tr("Amis")).forEachIndexed { index, label ->
                 Column(Modifier.selectable(selected = selected == index, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(label, color = if (selected == index) TextWhite else TextGray, fontSize = 14.sp,
                         fontWeight = if (selected == index) FontWeight.SemiBold else FontWeight.Medium,
                         modifier = Modifier.padding(bottom = 14.dp))
-                    Box(Modifier.width(if (index == 0) 62.dp else 82.dp).height(3.dp)
+                    Box(Modifier.width(when (index) { 0 -> 62.dp; 1 -> 82.dp; else -> 38.dp }).height(3.dp)
                         .background(if (selected == index) NeonPurple else Color.Transparent, RoundedCornerShape(3.dp)))
                 }
             }

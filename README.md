@@ -55,9 +55,9 @@ keytool -genkeypair -keystore ~/.track/track-release.jks -storetype PKCS12 -alia
   -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Track, O=Track"
 ```
 
-**Former `com.example.gymtracker` app** (installed up to 1.2, signed with the old key `Documents\TrackApkKey.jks`, alias `key0`): its last update is built separately with `./gradlew :app:assembleRelease -Ptrack.gymtrackerLegacy=true`, which keeps that application ID and reads only `%USERPROFILE%\.track\gymtracker-release.properties` (or `TRACK_GYMTRACKER_RELEASE_PROPERTIES`). The app's admin tool and `TrackPublisher.ps1` reject any APK that is not signed with the new key.
+**Former `com.example.gymtracker` app** (installed up to 1.2, signed with the old key `Documents\TrackApkKey.jks`, alias `key0`): its last update is built separately with `./gradlew :app:assembleRelease -Ptrack.gymtrackerLegacy=true`, which keeps that application ID and reads only `%USERPROFILE%\.track\gymtracker-release.properties` (or `TRACK_GYMTRACKER_RELEASE_PROPERTIES`). `TrackPublisher.ps1` rejects any APK that is not signed with the new key.
 
-Its certificate (SHA-256 `67:BC:E6:E9:…:47:CF`) is checked by `tools/TrackPublisher.ps1` and by the app's admin tool (`TRACK_RELEASE_CERT_SHA256`); its SHA-1 and SHA-256 fingerprints must be registered in Firebase (app `app.track.android`) for Google sign-in. **Back up the `.track` folder and its passwords**: without the key, no update can ever be installed over the app again. For a local trial without configuration: `./gradlew assembleRelease -Ptrack.allowUnconfiguredRelease=true` (unsigned APK, Google sign-in unusable).
+Its certificate (SHA-256 `67:BC:E6:E9:…:47:CF`) is checked by `tools/TrackPublisher.ps1`; its SHA-1 and SHA-256 fingerprints must be registered in Firebase (app `app.track.android`) for Google sign-in. **Back up the `.track` folder and its passwords**: without the key, no update can ever be installed over the app again. For a local trial without configuration: `./gradlew assembleRelease -Ptrack.allowUnconfiguredRelease=true` (unsigned APK, Google sign-in unusable).
 
 The `versionCode` is derived from the version name (`1.2.3` → 10203): minor and patch must stay below 100.
 
@@ -77,9 +77,8 @@ The downloaded APK is installed only if it has the same package name, the tag's 
 | Description | "What's new?" |
 | Draft or pre-release | Ignored |
 
-**Publishing a version:**
+**Publishing a version** (the app itself only reads releases: it has no publishing screen and stores no GitHub token):
 
-- **From the app** (admin account, Profile → "Set up the next update"): enter a *fine-grained* GitHub token limited to the repository, with the *Contents: Read and write* permission. "Upload" creates the release as a draft and attaches the APK; "Publish" makes it visible. The mandatory mode, the reminder and the message are stored in a hidden comment in the description.
 - **From the PC**: double-click `Publier-Track.cmd` (or `tools\TrackPublisher.ps1 -Build -Notes "…" -Publish`). The tool takes the version from `app_version.json`, refuses a version that is already published, runs the unit tests, builds the release with Track's key (`keystore.properties`, otherwise `%USERPROFILE%\.track\release.properties`; passwords are prompted for if they are not there) and checks that the certificate is Track's. It then creates the `vX.Y` release with the APK, makes it public, checks what the apps see, and replaces the Firestore announcement `app_config/update` (read by phones still on 1.1, through the PC's `firebase login` account). Older releases stay on GitHub. Prerequisites: `gh auth login`, Android SDK, `firebase login` for the Firestore announcement. The "Test" option prepares everything in `dist\` without publishing anything.
 - **From GitHub**: *Releases → Draft a new release*, tag `v1.3`, attach the signed APK, then *Publish release*. From the command line: `gh release create v1.3 app-release.apk --title "Track 1.3" --notes "- What's new"`.
 

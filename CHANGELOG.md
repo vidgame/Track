@@ -35,7 +35,16 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 **Nouveautés de la version 1.2**
 
 - Tes séries favorites sont maintenant sauvegardées dans le cloud et retrouvées sur tous tes appareils.
-- Tu peux supprimer ton compte et toutes tes données directement depuis ton profil.
-- Le minuteur sonne une seule fois, à l'heure, avec un compte à rebours dans la notification.
+- Tu peux supprimer ton compte et toutes tes données directement depuis ton profil. Pour plus de sécurité, Track te demande le code de verrouillage de ton téléphone avant d'effacer quoi que ce soit.
+- Le minuteur de repos sonne une seule fois, pile à l'heure. La notification affiche un chronomètre et l'heure de fin du repos.
+- Quand les conditions d'utilisation évoluent, Track te prévient et te demande ton accord. Si tu refuses, tu gardes l'accès à tes données pour les exporter ou supprimer ton compte.
+- Si tu utilises Track en invité puis te connectes avec Google, ton accord aux conditions est conservé : plus besoin de le redonner.
 - Les mises à jour de Track arrivent désormais depuis GitHub.
 - Synchronisation plus rapide et plus fiable, notamment pour les favoris et les objectifs.
+- Application plus fluide et nombreuses corrections de bugs.
+
+## Version 1.3
+
+**Nouveautés de la version 1.3**
+
+- Nouvel onglet Amis dans Records : ajoute tes amis avec un code ami et consulte leurs meilleures séries. Le partage est désactivé par défaut. Seuls ton pseudo et tes records sont partagés : aucun message, aucune photo ou vidéo, aucune note. Les insultes et menaces sont masquées, et tu peux signaler ou bloquer un profil.

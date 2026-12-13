@@ -196,14 +196,14 @@ internal fun ProfileSettings(
     isAutoSync: Boolean,
     lastBackup: String,
     canExport: Boolean,
-    canManageUpdate: Boolean,
+    isAdmin: Boolean,
     onBack: () -> Unit,
     onNotifications: () -> Unit,
     onToggleSync: (Boolean) -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
     onExport: () -> Unit,
-    onAdminUpdate: () -> Unit,
+    onAdminModeration: () -> Unit,
     exportBusy: Boolean = false
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -258,10 +258,10 @@ internal fun ProfileSettings(
                 Spacer(Modifier.height(16.dp))
                 DriveMediaBackupCard(driveOwner)
             }
-            if (canManageUpdate) {
+            if (isAdmin) {
                 Spacer(Modifier.height(24.dp))
                 ProfilePanel {
-                    ProfileActionRow(tr("Configurer la prochaine maj"), Icons.Rounded.AdminPanelSettings, NeonOrange, onAdminUpdate)
+                    ProfileActionRow(tr("Modération Amis"), Icons.Rounded.AdminPanelSettings, NeonOrange, onAdminModeration)
                 }
             }
         } else {

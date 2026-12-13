@@ -258,6 +258,7 @@ fun PerformanceScreen(
                 onShowLevels = { showLevelsDialog = true },
                 openPedometerScreenRequest = openPedometerScreenRequest
             )
+            else if (selectedTab == 2) FriendsTab(vm)
             else RecordsTab(vm, onSearchModeChanged = {
                 recordsSearchMode = it
                 onSearchModeChanged(it)

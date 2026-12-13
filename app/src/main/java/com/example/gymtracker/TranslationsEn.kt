@@ -6,9 +6,6 @@ package com.example.gymtracker
 internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
     HashMap<String, String>(2048).apply {
         putAll(enAccountStorage())
-        putAll(enAdminTokenStore())
-        putAll(enAdminUpdateConfigScreen())
-        putAll(enAdminUpdateTools())
         putAll(enAppComponents())
         putAll(enAppState())
         putAll(enAppTheme())
@@ -28,6 +25,9 @@ internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
         putAll(enGitHubReleaseUpdates())
         putAll(enGoalDialogs())
         putAll(enGoogleAccountSignIn())
+        putAll(enFriendsData())
+        putAll(enFriendsUi())
+        putAll(enAdminModeration())
         putAll(enGymApp())
         putAll(enGymViewModel())
         putAll(enHealthConnectPermissionsRationaleActivity())
@@ -75,91 +75,6 @@ private fun enAccountStorage(): Map<String, String> = mapOf(
     "Préférence booléenne invalide : %s" to "Invalid boolean preference: %s",
     "Préférence texte invalide : %s" to "Invalid text preference: %s",
     "Impossible de restaurer les préférences du compte." to "Couldn't restore the account preferences.",
-)
-
-// --- AdminTokenStore.kt ---
-private fun enAdminTokenStore(): Map<String, String> = mapOf(
-    "Clé de protection indisponible. Ressaisis le jeton GitHub." to "Protection key unavailable. Enter the GitHub token again.",
-    "Vérification du stockage sécurisé impossible." to "Couldn't check the secure storage.",
-    "Le jeton GitHub protégé est inaccessible. Ressaisis-le ; la copie existante est conservée." to "The protected GitHub token can't be accessed. Enter it again; the existing copy is kept.",
-    "Protection du jeton GitHub indisponible. L'ancienne valeur est conservée ; réessaie l'enregistrement sécurisé." to "GitHub token protection unavailable. The previous value is kept; try the secure save again.",
-)
-
-// --- AdminUpdateConfigScreen.kt ---
-private fun enAdminUpdateConfigScreen(): Map<String, String> = mapOf(
-    "Aucune" to "None",
-    "Impossible d'enregistrer la configuration GitHub." to "Couldn't save the GitHub configuration.",
-    "Configuration non enregistrée : stockage sécurisé indisponible. Réessaie." to "Configuration not saved: secure storage unavailable. Try again.",
-    "Erreur GitHub: %s" to "Error (GitHub): %s",
-    "inconnue" to "unknown",
-    "Upload GitHub en cours..." to "GitHub upload in progress...",
-    "Renseigne owner, repo et token GitHub." to "Enter the GitHub owner, repo and token.",
-    "APK envoyée dans la release %s (brouillon tant qu'elle n'est pas publiée)." to "APK uploaded to release %s (draft until it's published).",
-    "Erreur upload: %s" to "Error (upload): %s",
-    "Erreur: %s" to "Error: %s",
-    "Erreur" to "Error",
-    "Retour" to "Back",
-    "Maj admin" to "Admin update",
-    "Supprimer" to "Delete",
-    "Active@@publication" to "Active",
-    "Aucune publiee" to "None published",
-    "La prochaine publication remplacera tout l'ancien" to "The next release will replace everything before it",
-    "Soft" to "Optional",
-    "Bloquante" to "Mandatory",
-    "Version de sortie" to "Release version",
-    "Détectée sur le téléphone admin : %s" to "Detected on the admin phone: %s",
-    "Version cible" to "Target version",
-    "Format accepte: v4.1, v5.6, v0.9" to "Accepted format: v4.1, v5.6, v0.9",
-    "Rappel" to "Reminder",
-    "%s j" to "%s d",
-    "Titre" to "Title",
-    "Message" to "Message",
-    "Quoi de neuf ?" to "What’s new?",
-    "Ce texte s'affichera automatiquement après l'installation de la mise à jour." to "This text will show automatically after the update is installed.",
-    "- Nouveau design\n- Correction des bugs\n- Amelioration du chrono" to "- New design\n- Bug fixes\n- Timer improvements",
-    "GitHub" to "GitHub",
-    "L'APK est envoyée dans une release GitHub du dépôt. Une fois publiée, l'app la propose à tous les utilisateurs." to "The APK is uploaded to a GitHub release of the repository. Once published, the app offers it to all users.",
-    "Owner" to "Owner",
-    "Repo" to "Repo",
-    "Token GitHub" to "GitHub token",
-    "Token « fine-grained » limité à ce dépôt, permission Contents : Read and write. Le dépôt doit être public pour que l'app lise les releases sans jeton." to "“Fine-grained” token limited to this repository, Contents permission: Read and write. The repository must be public so the app can read releases without a token.",
-    "Upload..." to "Upload...",
-    "Envoyer" to "Upload",
-    "Aucun fichier sélectionné" to "No file selected",
-    "Fichier GitHub pret a publier" to "GitHub file ready to publish",
-    "Publication..." to "Publishing...",
-    "Release %s publiée sur GitHub." to "Release %s published on GitHub.",
-    "Mettre a jour la publication" to "Update the release",
-    "Publier la mise à jour" to "Publish the update",
-    "Supprimer la mise à jour ?" to "Delete the update?",
-    "La release %s et son APK seront supprimés de GitHub. La release publiée précédente redeviendra la référence." to "Release %s and its APK will be deleted from GitHub. The previous published release will become the reference again.",
-    "Suppression..." to "Deleting...",
-    "Release supprimée." to "Release deleted.",
-    "Annuler" to "Cancel",
-    "Choisir une APK GitHub" to "Choose a GitHub APK",
-    "Renseigne owner, repo et token GitHub dans la carte du dessus." to "Enter the GitHub owner, repo and token in the card above.",
-    "Chargement..." to "Loading...",
-    "Aucun APK dans les releases publiées." to "No APK in the published releases.",
-    "Fermer" to "Close",
-    "%s jours" to "%s days",
-)
-
-// --- AdminUpdateTools.kt ---
-private fun enAdminUpdateTools(): Map<String, String> = mapOf(
-    "Aucune" to "None",
-    "Brouillon" to "Draft",
-    "Bloquante" to "Mandatory",
-    "Soft" to "Optional",
-    "Renseigne owner, repo et token GitHub." to "Enter the GitHub owner, repo and token.",
-    "Version invalide. Utilise un format comme v4.1" to "Invalid version. Use a format like v4.1",
-    "La version cible doit être supérieure ou égale à la version actuelle." to "The target version must be greater than or equal to the current version.",
-    "Ajoute l'APK avant de publier." to "Add the APK before publishing.",
-    "Version de release invalide." to "Invalid release version.",
-    "Impossible de lire le fichier sélectionné." to "Couldn't read the selected file.",
-    "Le fichier choisi n'est pas un APK valide." to "The chosen file isn't a valid APK.",
-    "Cet APK n'est pas une version de Track." to "This APK isn't a version of Track.",
-    "Cet APK n'est pas signé avec la clé de release de Track (track-release.jks). Envoi bloqué." to "This APK isn't signed with Track's release key (track-release.jks). Upload blocked.",
-    "L'APK contient la version %s alors que la version cible est %s." to "The APK contains version %s while the target version is %s.",
 )
 
 // --- AppComponents.kt ---
@@ -494,7 +409,6 @@ private fun enGitHubReleaseUpdates(): Map<String, String> = mapOf(
     "Mise à jour disponible" to "Update available",
     "Une nouvelle version est disponible." to "A new version is available.",
     "Dépôt GitHub invalide : utilise le format owner/repo." to "Invalid GitHub repository: use the owner/repo format.",
-    "Réponse GitHub vide." to "Empty GitHub response.",
     "GitHub (404) : dépôt introuvable ou privé." to "GitHub (404): repository not found or private.",
     "GitHub (%s) : %s" to "GitHub (%s): %s",
 )
@@ -549,6 +463,7 @@ private fun enGymApp(): Map<String, String> = mapOf(
 
 // --- GymViewModel.kt ---
 private fun enGymViewModel(): Map<String, String> = mapOf(
+    "Impossible d'effacer toutes tes données Amis. Ton compte et tes sauvegardes n'ont pas été supprimés : réessaie." to "Couldn't delete all your Friends data. Your account and backups were not deleted: try again.",
     "Jamais" to "Never",
     "Redémarre l’application." to "Restart the app.",
     "Réessaie." to "Try again.",
@@ -931,7 +846,7 @@ private fun enProfileDialog(): Map<String, String> = mapOf(
     "Êtes-vous sûr de vouloir vous déconnecter ? Vous ne pourrez plus synchroniser vos données avec le cloud." to "Are you sure you want to sign out? You won't be able to sync your data with the cloud anymore.",
     "Déconnexion" to "Sign out",
     "Supprimer mon compte" to "Delete my account",
-    "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone." to "This action is permanent. The following will be deleted: your cloud backups (exercises, sets, goals), this account's data on this device, its local media and your Track sign-in account.\n\nThe “Track - Media” folder in your Google Drive isn't changed: delete it from Drive if you want. Remember to export your data first if you want to keep it.\n\nTo confirm your identity, Track will ask for your phone's lock code.",
+    "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux, tes données Amis (profil, amis, records partagés, signalements envoyés) et ton compte de connexion Track. Les signalements qui visent ce compte et une éventuelle exclusion sont conservés pour la modération.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone." to "This action is permanent. The following will be deleted: your cloud backups (exercises, sets, goals), this account's data on this device, its local media, your Friends data (profile, friends, shared records, reports you sent) and your Track sign-in account. Reports about this account and any exclusion are kept for moderation.\n\nThe “Track - Media” folder in your Google Drive isn't changed: delete it from Drive if you want. Remember to export your data first if you want to keep it.\n\nTo confirm your identity, Track will ask for your phone's lock code.",
     "Supprimer définitivement" to "Delete permanently",
     "Fermer" to "Close",
     "Impossible d'enregistrer la photo. Vérifie l'espace disponible et réessaie." to "Couldn't save the photo. Check the available space and try again.",
@@ -986,7 +901,6 @@ private fun enProfileUi(): Map<String, String> = mapOf(
     "Récupérer du cloud" to "Restore from cloud",
     "Export en cours…" to "Exporting…",
     "Exporter mes données" to "Export my data",
-    "Configurer la prochaine maj" to "Set up the next update",
     "Connectez-vous pour accéder aux paramètres Cloud et de synchronisation." to "Sign in to access cloud and sync settings.",
     "CONFIDENTIALITÉ" to "PRIVACY",
     "Envoyer les rapports de plantage" to "Send crash reports",
@@ -1332,4 +1246,118 @@ private fun enWorkoutSnapshot(): Map<String, String> = mapOf(
     "Sauvegarde : entier hors limites ou fractionnaire pour « %s »." to "Backup: integer out of range or fractional for “%s”.",
     "Sauvegarde : nombre invalide pour « %s »." to "Backup: invalid number for “%s”.",
     "Champ absent : %s" to "Missing field: %s",
+)
+
+private fun enFriendsData(): Map<String, String> = mapOf(
+    "Insultes" to "Insults",
+    "Menaces" to "Threats",
+    "Nom ou pseudo inapproprié" to "Inappropriate name or nickname",
+    "Spam ou faux compte" to "Spam or fake account",
+    "Autre raison" to "Other reason",
+    "Code ami introuvable. Vérifie-le et réessaie." to "Friend code not found. Check it and try again.",
+    "C'est ton propre code ami." to "That's your own friend code.",
+    "Vous êtes déjà amis." to "You are already friends.",
+    "Tu as atteint la limite de %s amis." to "You've reached the limit of %s friends.",
+    "Impossible d'envoyer une demande à ce compte." to "Can't send a request to this account.",
+    "Active d'abord la fonction Amis." to "Turn on Friends first.",
+    "Connecte-toi avec ton compte Google." to "Sign in with your Google account.",
+    "Action impossible pour le moment. Vérifie ta connexion et réessaie." to "Can't do that right now. Check your connection and try again.",
+    "Fonction Amis activée. Partage ton code à tes amis." to "Friends turned on. Share your code with your friends.",
+    "Fonction Amis désactivée. Tes données sociales sont effacées." to "Friends turned off. Your social data has been deleted.",
+    "Tes records sont visibles par tes amis." to "Your friends can see your records.",
+    "Tes records ne sont plus partagés." to "Your records are no longer shared.",
+    "Nouveau code créé. L'ancien ne fonctionne plus." to "New code created. The old one no longer works.",
+    "Vous êtes maintenant amis !" to "You're now friends!",
+    "Demande envoyée." to "Request sent.",
+    "%s fait maintenant partie de tes amis." to "%s is now your friend.",
+    "Signalement envoyé. Ce profil est bloqué et retiré." to "Report sent. This profile has been blocked and removed.",
+    "Signalement envoyé. Merci." to "Report sent. Thank you.",
+    "Ce profil vient d'être signalé et examiné. Il est bloqué et retiré." to "This profile was just reported and reviewed. It has been blocked and removed.",
+    "Ce profil vient d'être examiné par l'équipe Track. Si le problème continue, signale-le de nouveau demain." to "This profile was just reviewed by the Track team. If the problem continues, report it again tomorrow.",
+)
+
+private fun enAdminModeration(): Map<String, String> = mapOf(
+    "Connecte-toi d'abord." to "Sign in first.",
+    "Chargement impossible : %s" to "Couldn't load: %s",
+    "erreur inconnue" to "unknown error",
+    "Action refusée : %s" to "Action refused: %s",
+    "Modération Amis" to "Friends moderation",
+    "Actualiser" to "Refresh",
+    "À traiter" to "To review",
+    "Traités" to "Reviewed",
+    "Aucun signalement à traiter." to "No reports to review.",
+    "Aucun signalement traité." to "No reviewed reports.",
+    "Exclure ce compte ?" to "Ban this account?",
+    "Il ne pourra plus envoyer ni accepter de demande, ni partager ou voir des records. Ses records publiés, ses amitiés et ses demandes en cours sont supprimés. Tu pourras le réintégrer plus tard, sans ses amis." to "They will no longer be able to send or accept requests, or share or view records. Their published records, friendships and pending requests are deleted. You can reinstate them later, without their friends.",
+    "Exclure" to "Ban",
+    "Sans pseudo" to "No username",
+    "Exclu" to "Banned",
+    "%s signalement(s)" to "%s report(s)",
+    "Publié actuellement" to "Currently published",
+    "Lecture impossible." to "Could not be read.",
+    "Plus de profil Amis." to "No Friends profile anymore.",
+    "%s ami(s) · " to "%s friend(s) · ",
+    "records non partagés" to "records not shared",
+    "aucun record" to "no records",
+    "Selon les signalements (non vérifié)" to "According to the reports (unverified)",
+    "Classer sans suite" to "Dismiss",
+    "Réintégrer" to "Reinstate",
+)
+
+private fun enFriendsUi(): Map<String, String> = mapOf(
+    "Fonction Amis indisponible" to "Friends unavailable",
+    "Ce compte a été exclu de la fonction Amis après des signalements. Tes séances et tes records ne sont pas touchés." to "This account was banned from Friends after reports. Your workouts and records are not affected.",
+    "Connecte-toi avec Google" to "Sign in with Google",
+    "La fonction Amis a besoin d'un compte Google. En mode invité, tes données restent sur ce téléphone." to "Friends needs a Google account. In guest mode, your data stays on this phone.",
+    "Retirer %s ?" to "Remove %s?",
+    "Vous ne verrez plus les records l'un de l'autre. Vous pourrez redevenir amis avec un code ami." to "You will no longer see each other's records. You can become friends again with a friend code.",
+    "Désactiver la fonction Amis ?" to "Turn off Friends?",
+    "Ton code ami, ta liste d'amis, tes demandes et tes records partagés seront effacés. Tes séances ne sont pas touchées." to "Your friend code, friend list, requests and shared records will be deleted. Your workouts are not affected.",
+    "Désactiver" to "Turn off",
+    "Créer un nouveau code ?" to "Create a new code?",
+    "L'ancien code ne fonctionnera plus. Tes amis actuels restent tes amis." to "The old code will stop working. Your current friends stay your friends.",
+    "Nouveau code" to "New code",
+    "Code ami Track" to "Track friend code",
+    "Ajoute-moi en ami sur Track avec mon code : %s" to "Add me as a friend on Track with my code: %s",
+    "Partager mon code ami" to "Share my friend code",
+    "Compare tes records avec tes amis" to "Compare your records with your friends",
+    "Ajoute des amis avec un code, puis consulte leurs meilleures séries. Personne ne peut te trouver sans ton code." to "Add friends with a code, then check out their best sets. Nobody can find you without your code.",
+    "Seuls ton pseudo et tes meilleurs records (exercice, charge, répétitions, date) sont partagés, et seulement si tu l'actives." to "Only your nickname and your best records (exercise, load, reps, date) are shared, and only if you turn it on.",
+    "Jamais de notes, de photos, de vidéos, de poids de corps ni de messages." to "Never notes, photos, videos, body weight or messages.",
+    "Les insultes et menaces sont masquées par des @, et tu peux signaler ou bloquer un profil." to "Insults and threats are hidden with @, and you can report or block a profile.",
+    "Activer les amis" to "Turn on Friends",
+    "Ton code ami" to "Your friend code",
+    "Donne-le seulement aux personnes que tu connais." to "Only give it to people you know.",
+    "Copier" to "Copy",
+    "Créer un nouveau code" to "Create a new code",
+    "Partager mes records" to "Share my records",
+    "Tes amis voient ta meilleure série de chaque exercice." to "Your friends see your best set for each exercise.",
+    "Désactivé : tes amis ne voient pas tes records." to "Off: your friends can't see your records.",
+    "Ajouter un ami" to "Add a friend",
+    "Demandes reçues" to "Requests received",
+    "Veut devenir ton ami" to "Wants to be your friend",
+    "Accepter" to "Accept",
+    "Signaler" to "Report",
+    "Demandes envoyées" to "Requests sent",
+    "En attente" to "Pending",
+    "Amis" to "Friends",
+    "Aucun ami pour l'instant. Partage ton code ou ajoute celui d'un ami." to "No friends yet. Share your code or add a friend's code.",
+    "Voir ses records" to "See their records",
+    "Désactiver la fonction Amis" to "Turn off Friends",
+    "Saisis le code ami qu'il t'a donné. Il recevra une demande à accepter." to "Enter the friend code they gave you. They'll get a request to accept.",
+    "Envoyer la demande" to "Send request",
+    "Signaler %s" to "Report %s",
+    "Le signalement est envoyé à l'équipe Track avec le pseudo et les noms d'exercices publiés par ce profil." to "The report is sent to the Track team with the nickname and exercise names published by this profile.",
+    "Bloquer et retirer ce profil" to "Block and remove this profile",
+    "Mis à jour le %s" to "Updated on %s",
+    "Plus d'options" to "More options",
+    "Signaler ce profil" to "Report this profile",
+    "Retirer de mes amis" to "Remove from my friends",
+    "Chargement impossible" to "Couldn't load",
+    "Vérifie ta connexion et réessaie." to "Check your connection and try again.",
+    "Records non partagés" to "Records not shared",
+    "%s ne partage pas ses records pour le moment." to "%s isn't sharing their records right now.",
+    "Aucun record" to "No records",
+    "%s n'a pas encore de record enregistré." to "%s hasn't logged any records yet.",
+    "Autres" to "Others",
 )

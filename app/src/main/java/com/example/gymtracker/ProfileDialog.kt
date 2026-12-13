@@ -107,17 +107,17 @@ internal fun ProfileDialog(
     }
 
     var currentState by rememberSaveable { mutableStateOf(ProfileRoute.Main) }
-    var canManageUpdateConfig by remember { mutableStateOf(false) }
+    var isAdmin by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentState, isRealAccount, userEmail) {
-        if (currentState == ProfileRoute.AdminUpdate) {
+        if (currentState == ProfileRoute.AdminModeration) {
             return@LaunchedEffect
         }
         if (currentState != ProfileRoute.Settings || !isRealAccount || userEmail.isNullOrBlank()) {
-            canManageUpdateConfig = false
+            isAdmin = false
             return@LaunchedEffect
         }
-        canManageUpdateConfig = runCatchingCancellable { AdminUpdateManager.isAdminEmail(userEmail) }.getOrDefault(false)
+        isAdmin = runCatchingCancellable { AdminAccess.isAdminEmail(userEmail) }.getOrDefault(false)
     }
     val avatarBitmap by produceState<Bitmap?>(initialValue = null, localPfpPath, localPfpUri) {
         value = loadProfileBitmap(context, localPfpPath, localPfpUri)
@@ -182,14 +182,14 @@ internal fun ProfileDialog(
                         isAutoSync = isAutoSync,
                         lastBackup = tr(lastBackup),
                         canExport = userEmail != null,
-                        canManageUpdate = canManageUpdateConfig,
+                        isAdmin = isAdmin,
                         onBack = { currentState = ProfileRoute.Main },
                         onNotifications = { currentState = ProfileRoute.Notifications },
                         onToggleSync = onToggleSync,
                         onBackup = onManualSync,
                         onRestore = { showRestoreConfirmDialog = true },
                         onExport = onExportClick,
-                        onAdminUpdate = { currentState = ProfileRoute.AdminUpdate },
+                        onAdminModeration = { currentState = ProfileRoute.AdminModeration },
                         exportBusy = exportBusy
                     )
                 } else if (currentState == ProfileRoute.Notifications) {
@@ -419,11 +419,8 @@ internal fun ProfileDialog(
                             Text(tr("Enregistrer le rappel"), color = if (canSave) Color.Black else TextDarkGray, fontWeight = FontWeight.Bold)
                         }
                     }
-                } else if (currentState == ProfileRoute.AdminUpdate && !userEmail.isNullOrBlank() && canManageUpdateConfig) {
-                    AdminUpdateConfigScreen(
-                        adminEmail = userEmail,
-                        onBack = { currentState = ProfileRoute.Settings }
-                    )
+                } else if (currentState == ProfileRoute.AdminModeration && !userEmail.isNullOrBlank() && isAdmin) {
+                    AdminModerationScreen(onBack = { currentState = ProfileRoute.Settings })
                 }
                 SnackbarHost(
                     hostState = reminderSnackbarHostState,
@@ -555,7 +552,7 @@ internal fun ProfileDialog(
                 text = {
                     Column {
                         Text(
-                            tr("Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone."),
+                            tr("Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux, tes données Amis (profil, amis, records partagés, signalements envoyés) et ton compte de connexion Track. Les signalements qui visent ce compte et une éventuelle exclusion sont conservés pour la modération.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone."),
                             color = TextGray, fontSize = 14.sp
                         )
                         deleteAccountError?.let {
