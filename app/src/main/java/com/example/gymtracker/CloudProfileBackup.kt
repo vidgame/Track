@@ -4,12 +4,14 @@ package com.example.gymtracker
 internal fun WorkoutSnapshot.profileBackupFields(): Map<String, Any> {
     validate()
     val profile = currentBodyweightKg?.let {
-        mapOf("currentBodyweightKg" to it.toDouble(), "fingerprint_v3" to withoutFavorites().fingerprint())
+        mapOf("currentBodyweightKg" to it.toDouble(), "fingerprint_v3" to withoutRir().withoutFavorites().fingerprint())
     } ?: emptyMap()
     // Always published (even empty) so that removing the last favorite is synchronized too.
     val favorites = favoriteRecordIds.orEmpty().sorted()
     return profile + mapOf(FAVORITES_FIELD to favorites) +
-        (if (favorites.isEmpty()) emptyMap() else mapOf("fingerprint_v4" to fingerprint()))
+        (if (favorites.isEmpty()) emptyMap() else mapOf("fingerprint_v4" to withoutRir().fingerprint())) +
+        // RIR : empreinte séparée, les anciennes versions vérifient les précédentes sans le connaître.
+        (if (hasRir) mapOf("fingerprint_v5" to fingerprint()) else emptyMap())
 }
 
 /** Champ des métadonnées de sauvegarde listant les séries favorites. */

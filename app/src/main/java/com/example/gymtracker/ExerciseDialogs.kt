@@ -203,6 +203,7 @@ fun RecordActionDialog(
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$weightDisplay x ${record.reps}", color = TextWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                record.rir?.let { Text(tr("RIR %s", it), color = NeonBlue, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(record.date)), color = TextGray, fontSize = 14.sp)
                 if (!record.note.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -238,7 +239,9 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
     var weight by remember { mutableStateOf(existingRecord?.weight?.toString() ?: "") }
     var reps by remember { mutableStateOf(existingRecord?.reps?.toString() ?: "") }
     var note by remember { mutableStateOf(existingRecord?.note ?: "") }
+    var rir by remember { mutableStateOf(existingRecord?.rir?.toString() ?: "") }
     var validationError by remember { mutableStateOf(false) }
+    var rirError by remember { mutableStateOf(false) }
     var date by remember { mutableStateOf(existingRecord?.date ?: System.currentTimeMillis()) }
     var bodyweightInput by remember {
         mutableStateOf(
@@ -295,7 +298,20 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         )
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = rir,
+                    onValueChange = { input -> rir = input.filter(Char::isDigit).take(2); rirError = false },
+                    label = { Text(tr("RIR (facultatif)")) },
+                    supportingText = { Text(if (rirError) tr("Le RIR doit être un nombre entier entre 0 et 10.") else tr("Répétitions en réserve : laisse vide si tu ne le notes pas."), color = if (rirError) NeonRed else TextGray) },
+                    isError = rirError,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -325,10 +341,13 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     val recordBodyweight = if (isBodyweight) {
                         parseWeight(bodyweightInput)
                     } else 0f
-                    if (finalWeight != null && r != null && r > 0 && recordBodyweight != null && (!isBodyweight || recordBodyweight > 0f)) {
+                    val parsedRir = rir.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+                    rirError = rir.isNotBlank() && (parsedRir == null || parsedRir !in 0..10)
+                    validationError = !(finalWeight != null && r != null && r > 0 && recordBodyweight != null && (!isBodyweight || recordBodyweight > 0f))
+                    if (!validationError && !rirError && finalWeight != null && r != null && recordBodyweight != null) {
                         val cleanNote = note.trim().ifBlank { null }
-                        onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote))
-                    } else validationError = true
+                        onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight, rir = parsedRir) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote, rir = parsedRir))
+                    }
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) tr("Valider") else tr("Enregistrer"), color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
             }
         }

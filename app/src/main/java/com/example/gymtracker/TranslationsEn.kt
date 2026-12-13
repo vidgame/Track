@@ -143,6 +143,7 @@ private fun enCloudBackupStore(): Map<String, String> = mapOf(
     "La sauvegarde cloud a changé. Relance la synchronisation." to "The cloud backup changed. Start the sync again.",
     "Sauvegarde cloud du profil incomplète." to "Incomplete cloud backup of the profile.",
     "Sauvegarde cloud des favoris incomplète." to "Incomplete cloud backup of favorites.",
+    "Sauvegarde cloud des RIR incomplète." to "Incomplete cloud backup of RIR.",
     "Sauvegarde cloud incomplète." to "Incomplete cloud backup.",
 )
 
@@ -381,6 +382,10 @@ private fun enExerciseDialogs(): Map<String, String> = mapOf(
     "Poids du corps" to "Body weight",
     "Notes" to "Notes",
     "Saisis un poids valide et au moins 1 répétition. En poids de corps, renseigne aussi ton poids (supérieur à 0)." to "Enter a valid weight and at least 1 rep. For bodyweight exercises, also enter your weight (greater than 0).",
+    "RIR (facultatif)" to "RIR (optional)",
+    "Répétitions en réserve : laisse vide si tu ne le notes pas." to "Reps in reserve: leave empty if you don't track it.",
+    "Le RIR doit être un nombre entier entre 0 et 10." to "RIR must be a whole number between 0 and 10.",
+    "RIR %s" to "RIR %s",
     "Valider" to "Confirm",
     "Enregistrer" to "Save",
     "Nouvel Exercice" to "New exercise",
@@ -1245,6 +1250,7 @@ private fun enWorkoutSnapshot(): Map<String, String> = mapOf(
     "Sauvegarde : poids du corps invalide pour l'exercice « %s »." to "Backup: invalid body weight for the exercise “%s”.",
     "Sauvegarde : identifiant invalide pour une série de l'exercice %s." to "Backup: invalid ID for a set of exercise %s.",
     "Sauvegarde : poids invalide dans la série %s (exercice %s)." to "Backup: invalid weight in set %s (exercise %s).",
+    "Sauvegarde : RIR invalide dans la série %s (exercice %s)." to "Backup: invalid RIR in set %s (exercise %s).",
     "Sauvegarde : trop de favoris." to "Backup: too many favorites.",
     "Sauvegarde : favori sans série correspondante." to "Backup: favorite without a matching set.",
     "Sauvegarde : identifiant manquant pour l'objectif « %s »." to "Backup: missing ID for the goal “%s”.",

@@ -58,7 +58,7 @@ service cloud.firestore {
         && data.get('id', 0) is int && data.get('exerciseId', 0) is int
         && data.get('date', 0) is int
         && optNumber(data, 'weight') && optInt(data, 'reps') && optNumber(data, 'bodyweightKg')
-        && optString(data, 'note', 5000);
+        && optString(data, 'note', 5000) && optInt(data, 'rir');
     }
 
     function validGoal(data) {
@@ -76,7 +76,7 @@ service cloud.firestore {
     }
 
     function validBackupMetadata(data) {
-      return data.keys().hasOnly(['fingerprint', 'fingerprint_v2', 'fingerprint_v3', 'fingerprint_v4', 'created_at',
+      return data.keys().hasOnly(['fingerprint', 'fingerprint_v2', 'fingerprint_v3', 'fingerprint_v4', 'fingerprint_v5', 'created_at',
           'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg', 'favorite_record_ids'])
         && optString(data, 'fingerprint', 100) && optString(data, 'fingerprint_v2', 100)
         && optString(data, 'fingerprint_v3', 100) && optString(data, 'fingerprint_v4', 100)
