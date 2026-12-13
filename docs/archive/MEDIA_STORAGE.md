@@ -1,70 +1,70 @@
-# Médias des séries — choix de stockage
+# Set media — storage choices
 
-La version actuelle utilise des copies locales privées, un bouton direct Google Drive et une sauvegarde automatique facultative. Aucun fichier média, index de médiathèque, chemin local ou contenu encodé n’est ajouté aux sauvegardes Firestore.
+The current version uses private local copies, a direct Google Drive button and an optional automatic backup. No media file, media library index, local path or encoded content is added to Firestore backups.
 
-## Google Drive direct et automatique
+## Direct and automatic Google Drive
 
-- Dans la médiathèque, le menu à trois points propose « Sauvegarder » pour lancer la synchronisation Google Drive. Le premier appui demande l’autorisation Google pour les fichiers créés par Track (`drive.file`), sur le compte Google connecté à Track. La carte Drive regroupe l’état et les réglages ; elle ne contient plus de second bouton de synchronisation. « Exporter un fichier » conserve l’export ZIP vers un dossier choisi, y compris en mode invité.
-- L’interrupteur « Sauvegarde automatique » demande la même autorisation, puis enregistre le choix pour ce compte. Il lance une première sauvegarde, puis les ajouts ou modifications de l’index média planifient un nouvel envoi. L’ouverture de l’application relance aussi les envois en attente.
-- La carte Google Drive est également accessible dans les paramètres du profil. Deux options, enregistrées par compte et activées par défaut, permettent d’inclure les vidéos et d’utiliser les données mobiles. Elles concernent les sauvegardes Drive manuelles et automatiques ; l’export par le sélecteur conserve son propre choix de médias. Désactiver les vidéos ne supprime aucune sauvegarde déjà présente sur Drive.
-- Android JobScheduler assure les envois en arrière-plan avec une connexion réseau disponible, selon les contraintes imposées par Android. Si les données mobiles sont désactivées, la sauvegarde attend un réseau non facturé et refuse les connexions cellulaires et les VPN, qui peuvent masquer le réseau sous-jacent. Les tâches persistent après redémarrage. Une coupure réseau déclenche une nouvelle tentative avec délai croissant ; les transferts Drive sont découpés en blocs de 1 Mo et peuvent reprendre à leur position confirmée.
-- Le dossier personnel « Track - Médias » contient une archive ZIP par média, avec les informations de la série et son favori. Ces archives sont compatibles avec le réimport existant. Les photos et vidéos ne sont pas recompressées avec perte de qualité. Les réussites sont mémorisées pour éviter de renvoyer les mêmes fichiers après chaque ajout.
-- À l’ouverture et lors des synchronisations, Track détecte les archives de médias absents de l’app, sans les télécharger. Une fenêtre indique le nombre de médias et propose « Réimporter » ou « Plus tard ». La confirmation autorise uniquement les versions détectées ; elle est conservée pour les reprises réseau. Les fichiers locaux existants et les suppressions volontaires restent respectés. « Plus tard » reporte la proposition à la prochaine ouverture.
-- Après « Plus tard », le menu à trois points de « Mes médias » permet de lancer « Réimporter » : Track recherche et récupère les médias manquants depuis Google Drive, même si la médiathèque est vide et la sauvegarde automatique désactivée. Cette action ne change pas le réglage de sauvegarde automatique et n’envoie aucun média. « Réimporter un fichier » conserve le choix manuel d’une archive ZIP.
-- Une sauvegarde manuelle vérifie aussi la présence des archives dans Drive. Une version déjà sauvegardée n’est pas renvoyée ; une modification des informations du média crée une archive distincte, sans écraser les versions précédentes. Une réimportation conserve l’identifiant et le favori sauvegardé tant qu’aucun choix local explicite ne le remplace, pour retrouver la même version sur Drive. Supprimer une copie locale n’efface pas son archive Drive.
-- Aucun jeton Google n’est conservé par Track. Google fournit un nouveau jeton au moment de l’envoi, sans intervention si l’autorisation est toujours valable. Si elle est révoquée, le bouton permet de l’accorder à nouveau. Les réglages et sessions d’envoi restent privés sur le téléphone et sont exclus de la sauvegarde Android.
-- À la déconnexion ou au changement de compte, les tâches des autres comptes sont annulées ; l’identité du compte est aussi contrôlée pendant les transferts.
+- In the media library, the three-dot menu offers "Back up" to start Google Drive sync. The first tap requests Google authorization for files created by Track (`drive.file`), on the Google account signed in to Track. The Drive card groups status and settings; it no longer contains a second sync button. "Export a file" keeps the ZIP export to a chosen folder, including in guest mode.
+- The "Auto backup" switch requests the same authorization, then saves the choice for that account. It starts a first backup, then additions or changes to the media index schedule a new upload. Opening the app also resumes pending uploads.
+- The Google Drive card is also reachable from the profile settings. Two options, saved per account and enabled by default, include videos and allow mobile data. They apply to manual and automatic Drive backups; export through the picker keeps its own media choice. Disabling videos does not delete any backup already on Drive.
+- Android JobScheduler handles background uploads when a network connection is available, under the constraints imposed by Android. If mobile data is disabled, the backup waits for an unmetered network and refuses cellular connections and VPNs, which can hide the underlying network. Jobs persist across reboots. A network drop triggers a retry with increasing delay; Drive transfers are split into 1 MB chunks and can resume from their confirmed position.
+- The personal "Track - Médias" folder contains one ZIP archive per media item, with the set's information and its favorite flag. These archives are compatible with the existing reimport. Photos and videos are not recompressed with quality loss. Successes are remembered to avoid re-sending the same files after each addition.
+- On opening and during syncs, Track detects archives of media missing from the app, without downloading them. A dialog shows the number of media items and offers "Reimport" or "Later". Confirmation authorizes only the detected versions; it is kept for network retries. Existing local files and deliberate deletions are respected. "Later" postpones the prompt to the next launch.
+- After "Later", the three-dot menu of "My media" can start "Reimport": Track searches for and retrieves missing media from Google Drive, even if the library is empty and automatic backup is disabled. This action does not change the automatic backup setting and uploads no media. "Reimport a file" keeps the manual choice of a ZIP archive.
+- A manual backup also checks that the archives are present in Drive. A version already backed up is not sent again; a change to the media's information creates a separate archive, without overwriting previous versions. A reimport keeps the ID and the saved favorite flag as long as no explicit local choice replaces it, so that the same version is found on Drive. Deleting a local copy does not delete its Drive archive.
+- Track stores no Google token. Google provides a new token at upload time, without user interaction if the authorization is still valid. If it is revoked, the button lets the user grant it again. Settings and upload sessions stay private on the phone and are excluded from Android backup.
+- On sign-out or account switch, other accounts' jobs are cancelled; the account identity is also checked during transfers.
 
-Prérequis administrateur, une seule fois : activer **Google Drive API** dans le projet Firebase/Google Cloud de l’app ([console](https://console.cloud.google.com/apis/library/drive.googleapis.com)), si ce n’est pas déjà fait. Le client OAuth Android existant doit correspondre au nom de package et au certificat de l’APK utilisé ; la configuration de consentement Google doit autoriser les utilisateurs concernés. Aucune clé secrète de serveur ni nouveau service Firebase n’est nécessaire.
+Administrator prerequisite, one time only: enable the **Google Drive API** in the app's Firebase/Google Cloud project ([console](https://console.cloud.google.com/apis/library/drive.googleapis.com)), if not already done. The existing Android OAuth client must match the package name and certificate of the APK used; the Google consent configuration must allow the users concerned. No server secret key or new Firebase service is needed.
 
-Sources : [autorisation Google sur Android](https://developer.android.com/identity/authorization), [activation des API Google](https://developers.google.com/workspace/guides/enable-apis), [transferts Drive avec reprise](https://developers.google.com/workspace/drive/api/guides/manage-uploads).
+Sources: [Google authorization on Android](https://developer.android.com/identity/authorization), [enabling Google APIs](https://developers.google.com/workspace/guides/enable-apis), [resumable Drive uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads).
 
-Validation du hotfix de réimport du 30/10/2026 : compilations debug et release réussies, Lint debug sans erreur, 117 tests JVM et 19 tests Android médias/récupération/préférences réussis. Le nouveau test vérifie le réimport Drive depuis une médiathèque vide et la conservation du choix manuel ZIP. Aucun transfert avec un compte Google Drive réel n’a été testé.
+Validation of the reimport hotfix on 10/30/2026: debug and release builds succeeded, debug Lint with no errors, 117 JVM tests and 19 Android media/recovery/preferences tests passed. The new test checks Drive reimport from an empty library and preservation of the manual ZIP choice. No transfer with a real Google Drive account was tested.
 
-## Solutions envisagées
+## Options considered
 
-| Solution | Conséquence | Choix |
+| Option | Consequence | Decision |
 | --- | --- | --- |
-| Firebase Storage | Nécessite le forfait Blaze et un compte de facturation ; ne garantit pas l’absence de frais pour l’administrateur. | Écarté. |
-| Hébergement tiers avec quota gratuit partagé | Quota commun à tous les utilisateurs, risque de saturation et configuration supplémentaire. | Écarté pour cette version. |
-| API Google Drive et espace personnel de chaque utilisateur | Autorisation Google supplémentaire et activation de l’API dans le projet existant. | Implémenté : bouton direct et automatique facultatif. |
-| Sélecteur de fichiers Android + Drive personnel | L’utilisateur choisit un fournisseur ou un dossier local. | Conservé comme export manuel de secours dans le menu. |
+| Firebase Storage | Requires the Blaze plan and a billing account; does not guarantee no costs for the administrator. | Rejected. |
+| Third-party hosting with a shared free quota | Quota shared by all users, risk of saturation and extra configuration. | Rejected for this version. |
+| Google Drive API and each user's personal storage | Extra Google authorization and enabling the API in the existing project. | Implemented: direct button and optional automatic backup. |
+| Android file picker + personal Drive | The user chooses a provider or a local folder. | Kept as a fallback manual export in the menu. |
 
-Sources officielles consultées : [exigences de facturation Firebase Storage](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024), [sélecteur de documents Android](https://developer.android.com/training/data-storage/shared/documents-files).
+Official sources consulted: [Firebase Storage billing requirements](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024), [Android document picker](https://developer.android.com/training/data-storage/shared/documents-files).
 
-## Utilisation
+## Usage
 
-1. Ouvrir une série dans l’historique ou un record personnel, puis « Média ».
-2. Choisir « Ajouter une photo ou vidéo ». Une copie indépendante est enregistrée dans Track ; supprimer ensuite l’original de la galerie ne casse pas cette copie.
-3. Ouvrir le profil, puis « Mes médias » pour parcourir la médiathèque. Chaque vignette accompagne le nom de l’exercice, la charge, les répétitions, la date et les notes de la série.
-4. Utiliser les filtres Tous / Photos / Vidéos et Séries favorites. Le cœur modifie le favori de la série, commun à tous ses médias et à l’historique.
-5. Choisir « Sauvegarder » : les photos sont incluses par défaut ; décocher « Photos uniquement » pour inclure les vidéos. Choisir ensuite son Drive personnel ou un dossier local pour enregistrer l’archive ZIP.
-6. Sur un autre téléphone, récupérer d’abord les exercices et séries via la sauvegarde habituelle, puis « Mes médias » → « Réimporter ». Les favoris inclus dans les nouveaux médias importés sont réappliqués aux séries retrouvées.
+1. Open a set in the history or a personal record, then "Media".
+2. Choose "Add a photo or video". An independent copy is saved in Track; deleting the original from the gallery afterwards does not break this copy.
+3. Open the profile, then "My media" to browse the library. Each thumbnail comes with the exercise name, load, reps, date and notes of the set.
+4. Use the All / Photos / Videos and Favorite sets filters. The heart toggles the set's favorite flag, shared by all its media and the history.
+5. Choose "Back up": photos are included by default; uncheck "Photos only" to include videos. Then choose your personal Drive or a local folder to save the ZIP archive.
+6. On another phone, first retrieve exercises and sets through the usual backup, then "My media" → "Reimport". Favorites included in newly imported media are reapplied to the recovered sets.
 
-L’export par le sélecteur reste manuel. Sa réussite ne garantit pas la fin de l’envoi réseau du fournisseur choisi. Le bouton Google Drive direct suit, lui, la confirmation d’envoi par l’API. L’espace cloud provient du compte personnel de l’utilisateur, selon son quota disponible. Aucun hébergement ni abonnement supplémentaire n’est ajouté à Track.
+Export through the picker stays manual. Its success does not guarantee that the chosen provider has finished uploading. The direct Google Drive button, on the other hand, follows the API's upload confirmation. Cloud storage comes from the user's personal account, within its available quota. No hosting or extra subscription is added to Track.
 
-## Conservation et limites
+## Retention and limits
 
-- Copies et index atomique dans `filesDir/set-media`, avec un répertoire distinct par compte. Le mode invité conserve sa propre médiathèque ; elle n’est pas transférée automatiquement au premier compte connecté.
-- Les médias sont exclus de la sauvegarde cloud automatique Android. Une désinstallation ou un effacement des données supprime les copies locales : l’archive exportée est nécessaire pour les retrouver.
-- Les fichiers d’origine et les archives existantes ne sont pas effacés lorsqu’un média est retiré de Track.
-- Une série supprimée ne supprime pas ses médias : ils restent consultables avec les informations mémorisées. Leur cœur est désactivé tant que la série est absente.
-- La liaison vérifie l’identifiant de série, l’exercice et la date pour éviter d’associer un ancien média à une nouvelle série qui réutilise son identifiant. Une modification de série actualise son index média, y compris lors d’un changement de date.
-- Les photos sont conservées dans leur format d’origine. Le décodage des aperçus est limité en taille, avec prise en compte de l’orientation des photos de téléphone. Les vidéos sont lues dans l’application et mises en pause quand celle-ci passe à l’arrière-plan.
-- Limites : 512 Mo par fichier, 2 000 médias par compte, archive de 4 Go au maximum. La lecture dépend des formats supportés par Android. Sur Android 8.0, les vidéos utilisent une icône au lieu d’une vignette.
-- Le réimport vérifie toute l’archive dans un espace temporaire avant publication. Les noms de fichiers, doublons, tailles et fichiers illisibles sont vérifiés ; aucun chemin arbitraire de l’archive n’est extrait. Réimporter une même archive n’ajoute pas de doublons.
+- Copies and atomic index in `filesDir/set-media`, with a separate directory per account. Guest mode keeps its own library; it is not transferred automatically to the first signed-in account.
+- Media are excluded from Android's automatic cloud backup. Uninstalling or clearing data deletes the local copies: the exported archive is needed to recover them.
+- Original files and existing archives are not deleted when a media item is removed from Track.
+- Deleting a set does not delete its media: they remain viewable with the stored information. Their heart is disabled while the set is missing.
+- Linking checks the set ID, exercise and date to avoid associating an old media item with a new set that reuses its ID. Editing a set updates its media index, including when its date changes.
+- Photos are kept in their original format. Preview decoding is size-limited and takes phone photo orientation into account. Videos play in the app and pause when it goes to the background.
+- Limits: 512 MB per file, 2,000 media items per account, 4 GB maximum archive. Playback depends on the formats supported by Android. On Android 8.0, videos use an icon instead of a thumbnail.
+- Reimport checks the whole archive in a temporary space before publishing. File names, duplicates, sizes and unreadable files are checked; no arbitrary path from the archive is extracted. Reimporting the same archive adds no duplicates.
 
-## Vérification de la version locale initiale
+## Verification of the initial local version
 
-Les essais utilisent un émulateur temporaire distinct, sans réseau et sans compte Google utilisateur. Ils ne valident pas l’envoi réel par l’application Google Drive sur un téléphone connecté.
+The trials use a separate temporary emulator, with no network and no user Google account. They do not validate the actual upload by the Google Drive app on a signed-in phone.
 
-Les tests couvrent la copie indépendante de la galerie, l’isolation des comptes, la persistance après réouverture, les exports photos seules ou photos et vidéos, le réimport sans doublons, les informations et favoris inclus dans l’archive, les archives incomplètes ou malformées, les photos illisibles, l’orientation des photos, les favoris de séries et la consultation des médias.
+The tests cover the independent copy from the gallery, account isolation, persistence after reopening, photos-only or photos-and-videos exports, reimport without duplicates, information and favorites included in the archive, incomplete or malformed archives, unreadable photos, photo orientation, set favorites and media viewing.
 
-Validation finale : 47 tests JVM réussis ; 12 tests Android réussis, dont la lecture vidéo et la restauration de l’écran Média après recréation. Assemblage des deux APK et Lint réussis (0 erreur ; avertissements de modernisation Android et d’analyse statique restants). Capture de la médiathèque inspectée visuellement.
+Final validation: 47 JVM tests passed; 12 Android tests passed, including video playback and restoration of the Media screen after recreation. Both APKs assembled and Lint passed (0 errors; Android modernization and static analysis warnings remain). Screenshot of the media library inspected visually.
 
-- APK : `app/build/outputs/apk/debug/app-debug.apk`.
-- Rapport Android : `app/build/reports/media-instrumentation.txt`.
-- Capture : `app/build/reports/media-library.png`.
-- Rapport Lint : `app/build/reports/lint-results-debug.html`.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`.
+- Android report: `app/build/reports/media-instrumentation.txt`.
+- Screenshot: `app/build/reports/media-library.png`.
+- Lint report: `app/build/reports/lint-results-debug.html`.
 
-Aucune installation dans l’émulateur utilisateur, aucune écriture Firestore ni modification d’infrastructure cloud n’ont été effectuées pendant ces vérifications.
+No installation on the user's emulator, no Firestore write and no change to cloud infrastructure was made during these checks.

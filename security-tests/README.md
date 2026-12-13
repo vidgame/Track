@@ -1,42 +1,42 @@
-# Tests de sécurité Firestore
+# Firestore security tests
 
-Les règles (`../firestore.rules`) sont testées contre l'**émulateur local** uniquement, avec le projet de démonstration `demo-track-audit` : aucune donnée de production n'est lue ni modifiée.
+The rules (`../firestore.rules`) are tested against the **local emulator** only, with the demo project `demo-track-audit`: no production data is read or modified.
 
-## Prérequis
+## Prerequisites
 
-- Node.js 20 ou plus récent ;
-- [Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`) ;
-- Java 21 ou plus récent (requis par l'émulateur Firestore).
+- Node.js 20 or later;
+- [Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`);
+- Java 21 or later (required by the Firestore emulator).
 
-## Lancer les tests
+## Running the tests
 
 ```sh
 cd security-tests
 npm test
 ```
 
-`npm test` démarre l'émulateur sur le port défini dans `../firebase.json` (8088), exécute les tests puis l'arrête. Si un émulateur tourne déjà, `npm run test:running-emulator` réutilise `FIRESTORE_EMULATOR_HOST` (par défaut `127.0.0.1:8088`).
+`npm test` starts the emulator on the port defined in `../firebase.json` (8088), runs the tests and then stops it. If an emulator is already running, `npm run test:running-emulator` reuses `FIRESTORE_EMULATOR_HOST` (default `127.0.0.1:8088`).
 
-Les tests Android instrumentés qui utilisent Firestore (`CloudBackupStoreTest`, `CleanupDataLossTest`) se connectent au même port via `10.0.2.2:8088` depuis l'émulateur Android.
+The instrumented Android tests that use Firestore (`CloudBackupStoreTest`, `CleanupDataLossTest`) connect to the same port through `10.0.2.2:8088` from the Android emulator.
 
-Ils se connectent aussi à l'émulateur Auth (`10.0.2.2:9098`) pour passer par les vraies règles. Pour lancer tous les tests instrumentés (émulateur Android démarré) :
+They also connect to the Auth emulator (`10.0.2.2:9098`) so that requests go through the real rules. To run all instrumented tests (with an Android emulator running):
 
 ```sh
 firebase emulators:exec --only firestore,auth --project demo-track-cloud --config firebase.json "gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.firestoreEmulator=true"
 ```
 
-Attention : `connectedDebugAndroidTest` installe la version debug puis la désinstalle, ce qui efface les données de Track sur l'appareil de test.
+Warning: `connectedDebugAndroidTest` installs the debug build and then uninstalls it, which erases Track's data on the test device.
 
-## Administrateurs
+## Administrators
 
-Le rôle administrateur repose sur le custom claim `admin: true`. Il s'attribue hors de l'application, avec l'Admin SDK et un compte de service, par exemple :
+The administrator role relies on the `admin: true` custom claim. It is granted outside the app, with the Admin SDK and a service account, for example:
 
 ```js
 await admin.auth().setCustomUserClaims(uid, { admin: true });
 ```
 
-Pendant la transition, la liste d'e-mails `app_config/admins` reste prise en compte, mais elle n'est plus modifiable depuis un client : seule la console Firebase (ou l'Admin SDK) peut la changer.
+During the transition, the `app_config/admins` email list is still taken into account, but it can no longer be modified from a client: only the Firebase console (or the Admin SDK) can change it.
 
-## Vérifier les règles déployées
+## Checking the deployed rules
 
-`inspect-deployed-rules.cjs` lit, sans rien modifier, les règles actuellement publiées sur le projet `FIREBASE_PROJECT_ID` pour les comparer à `../firestore.rules`.
+`inspect-deployed-rules.cjs` reads, without changing anything, the rules currently published on the `FIREBASE_PROJECT_ID` project so they can be compared with `../firestore.rules`.

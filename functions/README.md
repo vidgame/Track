@@ -1,19 +1,19 @@
-# Cloud Functions de Track
+# Track Cloud Functions
 
 ## `reclaimRetiredBackups` (#13)
 
-Efface côté serveur les sauvegardes cloud qui ne servent plus :
+Deletes, on the server side, cloud backups that are no longer used:
 
-- les sauvegardes **remplacées** par une publication complète ;
-- les **préparations abandonnées** (application tuée ou réseau coupé pendant un envoi). L'application les repère grâce à l'heure contenue dans leur identifiant et, au-delà d'une heure, les déplace de `pending_backups` vers `retired_backups`.
+- backups **replaced** by a full publication;
+- **abandoned preparations** (app killed or network lost during an upload). The app spots them from the time contained in their ID and, after one hour, moves them from `pending_backups` to `retired_backups`.
 
-La fonction se déclenche à chaque écriture de `users/{uid}`. Elle supprime chaque sauvegarde listée dans `retired_backups` avec ses sous-collections (`recursiveDelete`), puis la retire de la liste. La sauvegarde active n'est jamais touchée.
+The function is triggered on every write to `users/{uid}`. It deletes each backup listed in `retired_backups` together with its subcollections (`recursiveDelete`), then removes it from the list. The active backup is never touched.
 
-Tant que la fonction n'est pas déployée, l'application continue de nettoyer elle-même, de façon bornée (10 sauvegardes et 15 secondes au plus après chaque envoi). Les deux mécanismes peuvent coexister.
+As long as the function is not deployed, the app keeps cleaning up by itself, in a bounded way (at most 10 backups and 15 seconds after each upload). Both mechanisms can coexist.
 
-## Déploiement
+## Deployment
 
-Les Cloud Functions exigent la formule **Blaze** du projet Firebase.
+Cloud Functions require the Firebase project's **Blaze** plan.
 
 ```powershell
 cd functions
@@ -22,8 +22,8 @@ npm test
 npx firebase deploy --only functions
 ```
 
-La région est `europe-west1` (à changer dans `index.js` si la base Firestore est ailleurs).
+The region is `europe-west1` (change it in `index.js` if the Firestore database is elsewhere).
 
-## Hors périmètre
+## Out of scope
 
-Les collections historiques `users/{uid}/{exercises,records,goals}`, encore écrites par les versions antérieures à la 1.1, ne sont pas effacées : il faudra d'abord imposer une version minimale de l'application.
+The legacy collections `users/{uid}/{exercises,records,goals}`, still written by versions before 1.1, are not deleted: a minimum app version must be enforced first.

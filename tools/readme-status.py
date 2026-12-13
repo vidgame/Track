@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Écrit les badges de statut du README (format « endpoint » de shields.io).
+"""Writes the README status badges (shields.io "endpoint" format).
 
-Les releases Android (tag `v1.2`, APK joint) et celles de l'application PC (tag `pc-v2.0.0`) partagent le dépôt :
-chaque plateforme a ses propres badges, calculés sur ses seules releases. Lancé par le workflow « Statut README »,
-qui publie les fichiers sur la branche `statut`.
+Android releases (tag `v1.2`, APK attached) and PC application releases (tag `pc-v2.0.0`) share the repository:
+each platform has its own badges, computed from its own releases only. Run by the "Statut README" workflow,
+which publishes the files to the `statut` branch.
 
-Usage : GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/repo python3 tools/readme-status.py dossier-de-sortie
+Usage: GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/repo python3 tools/readme-status.py output-folder
 """
 import json
 import os
@@ -17,7 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 PC_PREFIX = "pc-"
-MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 GREEN, BLUE, GREY = "2ea44f", "1f6feb", "lightgrey"
 
 
@@ -41,7 +41,7 @@ def version_key(tag: str) -> tuple:
     return tuple(int(n) for n in numbers.group().split(".")) if numbers else ()
 
 
-def french_date(iso: str) -> str:
+def release_date(iso: str) -> str:
     day = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Brussels"))
     return f"{day.day} {MONTHS[day.month - 1]} {day.year}"
 
@@ -54,12 +54,12 @@ def platform_badges(releases: list[dict], is_asset, color: str) -> dict:
     published = [r for r in releases if not r["draft"] and not r["prerelease"]]
     downloads = sum(a["download_count"] for r in published for a in r["assets"] if is_asset(a["name"]))
     if not published:
-        return {"version": badge("pas encore publiée", GREY), "date": badge("—", GREY), "downloads": badge("—", GREY)}
+        return {"version": badge("not released yet", GREY), "date": badge("—", GREY), "downloads": badge("—", GREY)}
     latest = max(published, key=lambda r: (version_key(r["tag_name"]), r["published_at"]))
     version = latest["tag_name"].removeprefix(PC_PREFIX)
     return {
         "version": badge(version if version.lower().startswith("v") else f"v{version}", color),
-        "date": badge(french_date(latest["published_at"]), color),
+        "date": badge(release_date(latest["published_at"]), color),
         "downloads": badge(str(downloads), color),
     }
 
