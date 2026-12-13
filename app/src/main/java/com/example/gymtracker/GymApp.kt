@@ -89,6 +89,9 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     val legalOwner = if (vm.isRealAccount) vm.mediaAccountOwner else GUEST_ACCOUNT
     val currentLegalOwner by rememberUpdatedState(legalOwner)
     val currentIsLoggedIn by rememberUpdatedState(vm.isLoggedIn.value)
+    // Fonction Amis : suit le compte Google actif (rien en mode invité).
+    val socialUid = if (isLoggedIn) vm.socialUid else null
+    LaunchedEffect(socialUid) { vm.friends.attach(socialUid) }
 
     LaunchedEffect(updateState) {
         showRecommendedUpdate = updateState is AppUpdateGateState.Recommended

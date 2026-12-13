@@ -163,6 +163,39 @@ service cloud.firestore {
       allow get, delete: if signedIn() && resource != null && trackOwner(resource.data.ownerUid);
     }
 
+    // --- Fonction Amis --------------------------------------------------------------
+    // Toutes les écritures passent par les Cloud Functions (functions/social.js) : elles
+    // vérifient les demandes d'ami et modèrent les textes. Aucun client n'écrit ici.
+
+    // Profil social privé : code ami, amis, demandes. Lu par son seul propriétaire.
+    match /social/{userId} {
+      allow get: if trackOwner(userId);
+      allow list, write: if false;
+    }
+
+    // Code ami → compte : jamais lisible, sinon on pourrait énumérer les codes.
+    match /friend_codes/{code} {
+      allow read, write: if false;
+    }
+
+    // Records partagés : lisibles par le propriétaire et par ses amis (readers, tenu à jour
+    // par les fonctions). Pas de list : on ne peut pas parcourir les partages des autres.
+    match /pr_shares/{userId} {
+      allow get: if trackOwner(userId)
+        || (signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'
+            && resource != null && request.auth.uid in resource.data.get('readers', []));
+      allow list, write: if false;
+    }
+
+    // Signalements : lus par les administrateurs, écrits par la fonction socialReport.
+    match /social_reports/{reportId} {
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['open', 'reviewed', 'actioned'];
+      allow create, delete: if false;
+    }
+
     // Configuration lue par les versions qui ne passent pas encore par les releases GitHub.
     match /app_config/update {
       allow read: if true;

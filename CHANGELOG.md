@@ -35,6 +35,7 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 **Nouveautés de la version 1.2**
 
 - Tes séries favorites sont maintenant sauvegardées dans le cloud et retrouvées sur tous tes appareils.
+- Nouvel onglet Amis dans Records : ajoute tes amis avec un code ami et consulte leurs meilleures séries. Le partage est désactivé par défaut. Seuls ton pseudo et tes records sont partagés : aucun message, aucune photo ou vidéo, aucune note. Les insultes et menaces sont masquées, et tu peux signaler ou bloquer un profil.
 - Tu peux supprimer ton compte et toutes tes données directement depuis ton profil.
 - Le minuteur sonne une seule fois, à l'heure, avec un compte à rebours dans la notification.
 - Les mises à jour de Track arrivent désormais depuis GitHub.

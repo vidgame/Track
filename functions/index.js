@@ -37,3 +37,37 @@ exports.reclaimRetiredBackups = onDocumentWritten(
     }
   },
 );
+
+// --- Fonction Amis (social.js) ---------------------------------------------------------
+
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const social = require('./social');
+
+/**
+ * Enveloppe commune : compte connecté non anonyme exigé, erreurs métier traduites en
+ * HttpsError avec une raison stable (details.reason) que l'application traduit.
+ */
+function socialCallable(handler) {
+  return onCall({ region: 'europe-west1', timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
+    const auth = request.auth;
+    if (!auth || auth.token?.firebase?.sign_in_provider === 'anonymous') {
+      throw new HttpsError('unauthenticated', 'signed-out', { reason: 'signed-out' });
+    }
+    try {
+      return await handler(getFirestore(), auth.uid, request.data || {}, Date.now());
+    } catch (error) {
+      if (error instanceof social.SocialError) throw new HttpsError(error.code, error.reason, { reason: error.reason });
+      logger.error('Fonction Amis en échec', { uid: auth.uid, error: String(error) });
+      throw new HttpsError('internal', 'internal', { reason: 'internal' });
+    }
+  });
+}
+
+exports.socialSetup = socialCallable(social.setup);
+exports.socialRegenerateCode = socialCallable(social.regenerateCode);
+exports.socialSendRequest = socialCallable(social.sendRequest);
+exports.socialRespond = socialCallable(social.respond);
+exports.socialRemove = socialCallable(social.remove);
+exports.socialPublish = socialCallable(social.publish);
+exports.socialReport = socialCallable(social.report);
+exports.socialLeave = socialCallable(social.leave);

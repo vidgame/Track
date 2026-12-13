@@ -28,6 +28,8 @@ internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
         putAll(enGitHubReleaseUpdates())
         putAll(enGoalDialogs())
         putAll(enGoogleAccountSignIn())
+        putAll(enFriendsData())
+        putAll(enFriendsUi())
         putAll(enGymApp())
         putAll(enGymViewModel())
         putAll(enHealthConnectPermissionsRationaleActivity())
@@ -549,6 +551,7 @@ private fun enGymApp(): Map<String, String> = mapOf(
 
 // --- GymViewModel.kt ---
 private fun enGymViewModel(): Map<String, String> = mapOf(
+    "Impossible d'effacer tes données Amis. Rien n'a été supprimé." to "Couldn't delete your Friends data. Nothing was deleted.",
     "Jamais" to "Never",
     "Redémarre l’application." to "Restart the app.",
     "Réessaie." to "Try again.",
@@ -1332,4 +1335,90 @@ private fun enWorkoutSnapshot(): Map<String, String> = mapOf(
     "Sauvegarde : entier hors limites ou fractionnaire pour « %s »." to "Backup: integer out of range or fractional for “%s”.",
     "Sauvegarde : nombre invalide pour « %s »." to "Backup: invalid number for “%s”.",
     "Champ absent : %s" to "Missing field: %s",
+)
+
+private fun enFriendsData(): Map<String, String> = mapOf(
+    "Insultes" to "Insults",
+    "Menaces" to "Threats",
+    "Nom ou pseudo inapproprié" to "Inappropriate name or nickname",
+    "Spam ou faux compte" to "Spam or fake account",
+    "Autre raison" to "Other reason",
+    "Code ami introuvable. Vérifie-le et réessaie." to "Friend code not found. Check it and try again.",
+    "C'est ton propre code ami." to "That's your own friend code.",
+    "Vous êtes déjà amis." to "You are already friends.",
+    "Trop d'essais. Réessaie plus tard." to "Too many attempts. Try again later.",
+    "Tu as atteint la limite de %s amis." to "You've reached the limit of %s friends.",
+    "La liste d'amis de cette personne est pleine." to "This person's friend list is full.",
+    "Trop de demandes en attente. Annule-en une d'abord." to "Too many pending requests. Cancel one first.",
+    "Cette demande n'existe plus." to "This request no longer exists.",
+    "Active d'abord la fonction Amis." to "Turn on Friends first.",
+    "Ce profil n'est plus dans ta liste." to "This profile is no longer in your list.",
+    "Connecte-toi avec ton compte Google." to "Sign in with your Google account.",
+    "Action impossible pour le moment. Vérifie ta connexion et réessaie." to "Can't do that right now. Check your connection and try again.",
+    "Fonction Amis activée. Partage ton code à tes amis." to "Friends turned on. Share your code with your friends.",
+    "Fonction Amis désactivée. Tes données sociales sont effacées." to "Friends turned off. Your social data has been deleted.",
+    "Tes records sont visibles par tes amis." to "Your friends can see your records.",
+    "Tes records ne sont plus partagés." to "Your records are no longer shared.",
+    "Nouveau code créé. L'ancien ne fonctionne plus." to "New code created. The old one no longer works.",
+    "Vous êtes maintenant amis !" to "You're now friends!",
+    "Demande envoyée." to "Request sent.",
+    "%s fait maintenant partie de tes amis." to "%s is now your friend.",
+    "Signalement envoyé. Ce profil est bloqué et retiré." to "Report sent. This profile has been blocked and removed.",
+    "Signalement envoyé. Merci." to "Report sent. Thank you.",
+)
+
+private fun enFriendsUi(): Map<String, String> = mapOf(
+    "Connecte-toi avec Google" to "Sign in with Google",
+    "La fonction Amis a besoin d'un compte Google. En mode invité, tes données restent sur ce téléphone." to "Friends needs a Google account. In guest mode, your data stays on this phone.",
+    "Retirer %s ?" to "Remove %s?",
+    "Vous ne verrez plus les records l'un de l'autre. Vous pourrez redevenir amis avec un code ami." to "You will no longer see each other's records. You can become friends again with a friend code.",
+    "Désactiver la fonction Amis ?" to "Turn off Friends?",
+    "Ton code ami, ta liste d'amis, tes demandes et tes records partagés seront effacés. Tes séances ne sont pas touchées." to "Your friend code, friend list, requests and shared records will be deleted. Your workouts are not affected.",
+    "Désactiver" to "Turn off",
+    "Créer un nouveau code ?" to "Create a new code?",
+    "L'ancien code ne fonctionnera plus. Tes amis actuels restent tes amis." to "The old code will stop working. Your current friends stay your friends.",
+    "Nouveau code" to "New code",
+    "Code ami Track" to "Track friend code",
+    "Ajoute-moi en ami sur Track avec mon code : %s" to "Add me as a friend on Track with my code: %s",
+    "Partager mon code ami" to "Share my friend code",
+    "Compare tes records avec tes amis" to "Compare your records with your friends",
+    "Ajoute des amis avec un code, puis consulte leurs meilleures séries. Personne ne peut te trouver sans ton code." to "Add friends with a code, then check out their best sets. Nobody can find you without your code.",
+    "Seuls ton pseudo et tes meilleurs records (exercice, charge, répétitions, date) sont partagés, et seulement si tu l'actives." to "Only your nickname and your best records (exercise, load, reps, date) are shared, and only if you turn it on.",
+    "Jamais de notes, de photos, de vidéos, de poids de corps ni de messages." to "Never notes, photos, videos, body weight or messages.",
+    "Les insultes et menaces sont masquées par des @, et tu peux signaler ou bloquer un profil." to "Insults and threats are hidden with @, and you can report or block a profile.",
+    "Activer les amis" to "Turn on Friends",
+    "Ton code ami" to "Your friend code",
+    "Donne-le seulement aux personnes que tu connais." to "Only give it to people you know.",
+    "Copier" to "Copy",
+    "Créer un nouveau code" to "Create a new code",
+    "Partager mes records" to "Share my records",
+    "Tes amis voient ta meilleure série de chaque exercice." to "Your friends see your best set for each exercise.",
+    "Désactivé : tes amis ne voient pas tes records." to "Off: your friends can't see your records.",
+    "Ajouter un ami" to "Add a friend",
+    "Demandes reçues" to "Requests received",
+    "Veut devenir ton ami" to "Wants to be your friend",
+    "Accepter" to "Accept",
+    "Signaler" to "Report",
+    "Demandes envoyées" to "Requests sent",
+    "En attente" to "Pending",
+    "Amis" to "Friends",
+    "Aucun ami pour l'instant. Partage ton code ou ajoute celui d'un ami." to "No friends yet. Share your code or add a friend's code.",
+    "Voir ses records" to "See their records",
+    "Désactiver la fonction Amis" to "Turn off Friends",
+    "Saisis le code ami qu'il t'a donné. Il recevra une demande à accepter." to "Enter the friend code they gave you. They'll get a request to accept.",
+    "Envoyer la demande" to "Send request",
+    "Signaler %s" to "Report %s",
+    "Le signalement est envoyé à l'équipe Track avec le pseudo et les noms d'exercices publiés par ce profil." to "The report is sent to the Track team with the nickname and exercise names published by this profile.",
+    "Bloquer et retirer ce profil" to "Block and remove this profile",
+    "Mis à jour le %s" to "Updated on %s",
+    "Plus d'options" to "More options",
+    "Signaler ce profil" to "Report this profile",
+    "Retirer de mes amis" to "Remove from my friends",
+    "Chargement impossible" to "Couldn't load",
+    "Vérifie ta connexion et réessaie." to "Check your connection and try again.",
+    "Records non partagés" to "Records not shared",
+    "%s ne partage pas ses records pour le moment." to "%s isn't sharing their records right now.",
+    "Aucun record" to "No records",
+    "%s n'a pas encore de record enregistré." to "%s hasn't logged any records yet.",
+    "Autres" to "Others",
 )

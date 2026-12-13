@@ -123,6 +123,11 @@ class GymViewModel internal constructor(
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    /** Fonction Amis (FriendsData.kt) : créée au premier usage, jamais dans les tests JVM. */
+    internal val friends by lazy { FriendsController(viewModelScope, exerciseRecords, sharedPrefs) }
+    /** Compte Google actif pour la fonction Amis ; null en mode invité. */
+    internal val socialUid: String? get() = if (isRealAccount) auth.currentUid else null
+
     private val _goals = mutableStateOf<List<Goal>>(emptyList())
     val goals: State<List<Goal>> = _goals
     /** The stored goals could not be parsed: block uploads and goal edits until a restore. */
@@ -443,6 +448,14 @@ class GymViewModel internal constructor(
                         else tr("Vérification du compte impossible. Rien n'a été supprimé."), e)
                 }
                 check(FirebaseAuth.getInstance().currentUser?.uid == uid) { tr("Le compte a changé. Rien n'a été supprimé.") }
+                // Amis : profil, code et records partagés effacés d'abord ; un échec annule tout.
+                if (mediaContext != null) try {
+                    friends.leaveBeforeAccountDeletion(uid)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw IllegalStateException(tr("Impossible d'effacer tes données Amis. Rien n'a été supprimé."), e)
+                }
                 syncMutex.withLock {
                     // withTimeout lèverait une CancellationException, relancée par runCatchingCancellable.
                     withTimeoutOrNull(120_000L) { cloudBackups.deleteAccountData(uid) }
