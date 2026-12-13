@@ -40,15 +40,15 @@ jiff = "1.1"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
 # Chiffrement local : clé aléatoire conservée dans le trousseau du système.
 keyring = "4.2"
-chacha20poly1305 = "0.10"
-getrandom = "0.3"
-sha2 = "0.10"
-base64 = "0.22"
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+sha2 = "0.11"
+base64 = "0.23"
 # Rapport PDF : écriture bas niveau et sous-ensemble des polices du système.
 pdf-writer = "0.15"
 subsetter = "0.2"
 ttf-parser = "0.25"
-miniz_oxide = "0.8"
+miniz_oxide = "0.9"
 # Police de secours du PDF (déjà intégrée par egui : aucun octet supplémentaire).
 epaint_default_fonts = "0.38"
 # Divers
@@ -56,7 +56,7 @@ directories = "6"
 sys-locale = "0.3"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+windows-sys = { version = "0.101", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
 
 [build-dependencies]
 winresource = "0.1"
