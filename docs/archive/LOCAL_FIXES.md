@@ -1,79 +1,79 @@
-# Corrections locales — 24 octobre 2026
+# Local fixes — October 24, 2026
 
-## Modifications
+## Changes
 
-- Comptes : archivage transactionnel des exercices et records de chaque compte ; préférences, objectifs et favoris séparés. Reprise d'un changement de compte interrompu. Déconnexion Firebase et Google.
-- Base Room : migration additive de la version 4 vers la version 5, sans suppression des tables existantes. Une restauration conserve une copie locale des données et préférences précédentes dans `account_state`.
-- Cloud : lecture des sauvegardes historiques, sauvegardes complètes versionnées, activation atomique après l'envoi de tous les lots, vérification d'intégrité, gestion des suppressions et détection des conflits. Les opérations sont sérialisées et les attentes réseau sont limitées pour laisser l'application utilisable hors ligne.
-- Objectifs : calcul au poids du corps avec le poids de la série comparée, sans cible artificiellement nulle.
-- Favoris : rechargement à l'ouverture du compte.
-- Saisie : virgule et point décimal, rejet des valeurs non finies ou négatives et des répétitions nulles, message de validation.
-- Minuteur : durée, échéance et mode silencieux persistés ; restauration après recréation du processus ; fin idempotente et arrondi sans seconde perdue.
-- Podomètre : rafraîchissement chaque minute au premier plan ; fusion des périodes relues avec l'historique plus ancien.
-- Rep Max : estimation à une répétition égale au 1RM.
-- Import d'APK : traitement en arrière-plan et encodage par flux dans un fichier temporaire, sans charger tout l'APK en mémoire. Fichier temporaire supprimé après l'opération.
+- Accounts: transactional archiving of each account's exercises and records; separate preferences, goals and favorites. Resumption of an interrupted account switch. Firebase and Google sign-out.
+- Room database: additive migration from version 4 to version 5, without dropping existing tables. A restore keeps a local copy of the previous data and preferences in `account_state`.
+- Cloud: reading of legacy backups, versioned full backups, atomic activation after all batches are uploaded, integrity checks, handling of deletions and conflict detection. Operations are serialized and network waits are bounded so that the app remains usable offline.
+- Goals: bodyweight calculation using the weight of the compared set, without an artificially zero target.
+- Favorites: reloaded when the account is opened.
+- Input: comma and dot as decimal separators, rejection of non-finite or negative values and of zero reps, validation message.
+- Timer: duration, deadline and silent mode persisted; restored after process recreation; idempotent finish and rounding with no lost second.
+- Step counter: refreshed every minute in the foreground; reread periods merged with older history.
+- Rep Max: one-rep estimate equal to the 1RM.
+- APK import: processed in the background and stream-encoded into a temporary file, without loading the whole APK into memory. Temporary file deleted after the operation.
 
-## Compatibilité du cloud
+## Cloud compatibility
 
-La version corrigée lit les anciennes collections `users/{uid}/exercises`, `records` et `goals`. Les nouveaux envois créent une sauvegarde sous `users/{uid}/backups/{id}` puis activent le champ `active_backup`. Les anciennes sauvegardes restent conservées.
+The fixed version reads the old `users/{uid}/exercises`, `records` and `goals` collections. New uploads create a backup under `users/{uid}/backups/{id}` and then activate the `active_backup` field. Old backups are kept.
 
-Les anciennes versions de l'application ne suivent pas `active_backup` et continuent d'écrire dans les collections historiques. La version corrigée relit ces collections, compare leur empreinte avec celle mémorisée lors de la publication et intègre `last_sync` et cette empreinte à la révision. Une divergence déclenche un choix explicite au lieu d'afficher « À jour ». Pour les sauvegardes anciennes dépourvues de marqueur, des copies différentes demandent aussi un choix. Ce contrôle ajoute des lectures Firestore ; utiliser la version récente sur les appareils partageant le compte reste recommandé. Les règles locales actuelles autorisent déjà ces chemins au propriétaire. Aucun déploiement de règles ni aucune écriture sur Firestore n'a été effectué pendant ce travail. Les versions conservées occupent de l'espace : aucune purge automatique n'a été ajoutée.
+Older app versions do not follow `active_backup` and keep writing to the legacy collections. The fixed version rereads these collections, compares their fingerprint with the one stored at publication time and includes `last_sync` and this fingerprint in the revision. A divergence triggers an explicit choice instead of showing "Up to date". For old backups without a marker, differing copies also require a choice. This check adds Firestore reads; using the recent version on devices sharing the account is still recommended. The current local rules already allow these paths for the owner. No rules deployment and no Firestore write was performed during this work. The kept versions take up space: no automatic purge was added.
 
-## Vérification locale
+## Local verification
 
 ```powershell
 $env:JAVA_HOME='C:/Program Files/Android/Android Studio/jbr'
 .\gradlew.bat --offline :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --console=plain
 ```
 
-- 42 tests JVM, dont 41 tests de régression ajoutés : calculs, nombres, historique, minuteur, intégrité des sauvegardes, décisions de synchronisation, compatibilité des données historiques, périodes des graphiques et dimensionnement des photos.
-- 16 tests Android exécutés sur l'émulateur temporaire `emulator-5580` : migration avec données existantes, isolation des comptes, rollback sur erreur SQL, sauvegarde préalable à une restauration, préférences/favoris, corps JSON de l'import d'APK, conservation des anciennes séries, création d'exercice, reprise des écritures après erreur, graphiques et décodage de photos.
-- Lint : aucune erreur bloquante ; des avertissements de modernisation Android subsistent.
+- 42 JVM tests, including 41 new regression tests: calculations, numbers, history, timer, backup integrity, sync decisions, legacy data compatibility, chart periods and photo sizing.
+- 16 Android tests run on the temporary emulator `emulator-5580`: migration with existing data, account isolation, rollback on SQL error, backup before a restore, preferences/favorites, JSON body of the APK import, preservation of old sets, exercise creation, write retry after error, charts and photo decoding.
+- Lint: no blocking errors; Android modernization warnings remain.
 
-L'exécution Gradle des tests connectés demande des composants UTP absents du cache hors ligne. Les APK de tests ont donc été installés sur l'émulateur temporaire et exécutés directement avec `am instrument`, sans téléchargement.
+Running the connected tests through Gradle requires UTP components missing from the offline cache. The test APKs were therefore installed on the temporary emulator and run directly with `am instrument`, without downloading anything.
 
-La connexion Google réelle, les échanges Firestore et les autorisations/données Santé Connect d'un téléphone n'ont pas été exercés. Les tests de sauvegarde cloud portent sur la validation des données et les décisions de conflit ; ils ne remplacent pas un test d'intégration Firebase.
+Real Google sign-in, Firestore exchanges and a phone's Health Connect permissions/data were not exercised. The cloud backup tests cover data validation and conflict decisions; they do not replace a Firebase integration test.
 
-## Fichiers conservés
+## Files kept
 
-- Sources d'origine : `.local-backups/20261024-193258/`.
-- APK de développement : `app/build/outputs/apk/debug/app-debug.apk`.
-- Rapport Lint : `app/build/reports/lint-results-debug.html`.
-- Aucun pull, push, commit ou appel GitHub n'a été effectué.
+- Original sources: `.local-backups/20261024-193258/`.
+- Development APK: `app/build/outputs/apk/debug/app-debug.apk`.
+- Lint report: `app/build/reports/lint-results-debug.html`.
+- No pull, push, commit or GitHub call was made.
 
-## Correctif du blocage de synchronisation et de création d'exercice
+## Fix for the sync and exercise creation blockage
 
-Le diagnostic en lecture seule d'une copie de la base de l'émulateur utilisateur a identifié une série historique avec zéro répétition et deux séries sans exercice associé. La validation de sauvegarde ajoutée précédemment les refusait avec le message générique « Failed requirement ».
+A read-only diagnosis of a copy of the user emulator's database identified a historical set with zero reps and two sets with no associated exercise. The backup validation added earlier rejected them with the generic message "Failed requirement".
 
-La validation de transport conserve désormais ces valeurs historiques, tout en vérifiant les identifiants, les doublons et les nombres non finis. Les règles strictes restent appliquées aux nouvelles saisies. Aucun historique n'est supprimé ou corrigé automatiquement. Les erreurs de validation restantes identifient l'élément concerné.
+Transport validation now keeps these historical values, while still checking IDs, duplicates and non-finite numbers. Strict rules still apply to new entries. No history is deleted or corrected automatically. The remaining validation errors identify the item concerned.
 
-La création d'exercice attend désormais la confirmation de l'insertion Room et récupère son identifiant réel. Après succès, les filtres sont réinitialisés et sa fiche s'ouvre. En cas d'échec, le formulaire conserve le nom saisi et affiche un message permettant de réessayer. Le formulaire est défilable quand le clavier réduit la place disponible.
+Exercise creation now waits for confirmation of the Room insert and retrieves its actual ID. On success, the filters are reset and its page opens. On failure, the form keeps the entered name and shows a message allowing a retry. The form scrolls when the keyboard reduces the available space.
 
-Tests d'interface ajoutés : création sous un filtre de catégorie différent ; échec SQL simulé puis nouvelle tentative réussie sans ressaisie. Un test de données rejoue aussi la restauration de séries historiques avec zéro répétition et référence manquante, puis l'ajout d'un nouvel exercice et la préparation de sauvegarde.
+UI tests added: creation under a different category filter; simulated SQL failure followed by a successful retry without re-entering data. A data test also replays the restore of historical sets with zero reps and a missing reference, then adds a new exercise and prepares a backup.
 
-Rapport Android correspondant : `app/build/reports/exercise-sync-instrumentation.txt`. Les tests sont exécutés dans un AVD neuf et isolé, réseau désactivé, sans arrêter ni modifier l'émulateur utilisateur. Aucune écriture sur son compte Firestore n'est effectuée pendant ces vérifications.
+Corresponding Android report: `app/build/reports/exercise-sync-instrumentation.txt`. The tests run in a fresh, isolated AVD with the network disabled, without stopping or modifying the user's emulator. No write to their Firestore account is made during these checks.
 
-## Correctifs après la revue complémentaire
+## Fixes after the follow-up review
 
-- Compatibilité cloud : contrôle des collections historiques même lorsqu'une sauvegarde versionnée est active ; détection d'une modification de `last_sync` pendant la lecture et avant publication ; choix explicite si les anciennes données divergent. La copie historique proposée est conservée intacte, sans fusion automatique. Les tests JVM vérifient les anciennes écritures, les anciens marqueurs absents, le choix limité à la révision examinée et l'absence de demande répétée après récupération acceptée.
-- Erreurs SQLite : `localWrite()` intercepte les exceptions, conserve l'action à réessayer et affiche un dialogue. Les annulations de coroutine restent propagées. Le compte propriétaire est revérifié avant chaque nouvelle tentative. Si l'insertion d'une série a réussi avant un échec de finalisation des objectifs, son identifiant est conservé pour éviter un doublon à la nouvelle tentative.
-- Photos : lecture et compression sur `Dispatchers.IO`, limitation à 2 048 pixels sur le plus grand côté avant décodage, sous-échantillonnage pour le chemin BitmapFactory/API 26–27 et traitement des erreurs sans remplacer l'ancien avatar. L'interface indique le chargement et empêche les sélections concurrentes.
+- Cloud compatibility: legacy collections are checked even when a versioned backup is active; a change of `last_sync` during reading and before publication is detected; explicit choice if old data diverges. The proposed legacy copy is kept intact, with no automatic merge. JVM tests check old writes, missing old markers, the choice limited to the examined revision and no repeated prompt after an accepted recovery.
+- SQLite errors: `localWrite()` catches exceptions, keeps the action to retry and shows a dialog. Coroutine cancellations are still propagated. The owning account is checked again before each retry. If a set insert succeeded before a failure while finalizing goals, its ID is kept to avoid a duplicate on retry.
+- Photos: reading and compression on `Dispatchers.IO`, limited to 2,048 pixels on the longest side before decoding, subsampling for the BitmapFactory/API 26–27 path and error handling without replacing the old avatar. The UI shows loading and prevents concurrent selections.
 
-Tests Android supplémentaires : erreurs SQL simulées sur insertion, modification et suppression ; échec de finalisation après insertion déjà validée puis nouvelle tentative sans doublon ; décodage par URI et fichier d'une image PNG de 8 000 × 6 000 pixels, générée sans allouer un bitmap complet dans le test ; image illisible. Rapport : `app/build/reports/review-fixes-instrumentation.txt`.
+Additional Android tests: simulated SQL errors on insert, update and delete; finalization failure after an already validated insert, then retry without duplicate; URI and file decoding of an 8,000 × 6,000 pixel PNG image, generated without allocating a full bitmap in the test; unreadable image. Report: `app/build/reports/review-fixes-instrumentation.txt`.
 
-## Graphiques avec historique ancien
+## Charts with old history
 
-À l'ouverture d'un exercice, la période est choisie pour inclure au moins la série la plus récente (3 mois, 6 mois, 1 an ou tout l'historique). Un choix manuel reste respecté. Une période vide affiche une explication et le bouton « Voir tout l'historique » ; un exercice sans série affiche « Aucune série enregistrée ». Aucun enregistrement n'est modifié.
+When an exercise is opened, the period is chosen to include at least the most recent set (3 months, 6 months, 1 year or full history). A manual choice is respected. An empty period shows an explanation and the "See full history" button; an exercise with no sets shows "No sets recorded". No record is modified.
 
-Six tests JVM et deux tests d'interface couvrent les dates anciennes, les choix manuels et l'absence de séries. Rapport Android : `app/build/reports/chart-history-instrumentation.txt`. Validation : 42 tests JVM et 16 tests Android réussis ; Lint : 0 erreur.
+Six JVM tests and two UI tests cover old dates, manual choices and the absence of sets. Android report: `app/build/reports/chart-history-instrumentation.txt`. Validation: 42 JVM tests and 16 Android tests passed; Lint: 0 errors.
 
 
-## Partage des lifts
+## Sharing lifts
 
-- Boutons branchés depuis les records personnels et l’historique : aperçu dédié, date facultative, badge PR uniquement pour une série au meilleur niveau actuel, logo Track intégré sans option de retrait.
-- Visuel commun avec couleur et illustration du groupe musculaire, compatible avec les noms personnalisés et fond abstrait de repli pour une catégorie inconnue. Les noms longs sont limités à trois lignes.
-- Export JPEG 1 080 × 810, qualité 92 ; aperçu, enregistrement et partage utilisent le même bitmap. Enregistrement via le sélecteur de destination Android, partage via le menu système avec URI FileProvider et autorisation de lecture temporaire. Aucun accès général au stockage requis.
-- Carte PDC : `PDC`, `PDC + 12,5 kg` pour le lest, `PDC − 15 kg` pour l’assistance. Le poids personnel, les notes et le 1RM ne font pas partie des données de partage.
-- Bouton Média : petit dialogue « Fonctionnalité à venir ».
-- Vérification : 45 tests JVM réussis ; 4 tests Android de partage réussis sur un AVD temporaire isolé et hors ligne ; assemblage des APK et Lint réussis. Tests du JPEG, de la lecture par URI, du logo invariant, de la confidentialité et des boutons/options. Aucun envoi réel vers un destinataire.
-- Aperçus de contrôle : `app/build/reports/share-preview.jpg` et `app/build/reports/share-screen.png`. APK : `app/build/outputs/apk/debug/app-debug.apk`.
+- Buttons wired from personal records and history: dedicated preview, optional date, PR badge only for a set at the current best level, built-in Track logo with no option to remove it.
+- Shared visual with the muscle group's color and illustration, compatible with custom names, and an abstract fallback background for an unknown category. Long names are limited to three lines.
+- JPEG export 1,080 × 810, quality 92; preview, saving and sharing use the same bitmap. Saving through the Android destination picker, sharing through the system menu with a FileProvider URI and temporary read permission. No general storage access required.
+- Bodyweight card: `PDC`, `PDC + 12,5 kg` for added weight, `PDC − 15 kg` for assistance (PDC = *poids du corps*, bodyweight). Personal weight, notes and 1RM are not part of the shared data.
+- Media button: small "Coming soon" dialog.
+- Verification: 45 JVM tests passed; 4 Android sharing tests passed on a temporary, isolated, offline AVD; APK assembly and Lint passed. Tests of the JPEG, URI reading, the invariant logo, privacy and the buttons/options. Nothing was actually sent to a recipient.
+- Check previews: `app/build/reports/share-preview.jpg` and `app/build/reports/share-screen.png`. APK: `app/build/outputs/apk/debug/app-debug.apk`.

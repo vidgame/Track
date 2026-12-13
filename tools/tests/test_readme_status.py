@@ -1,4 +1,4 @@
-"""Tests du calcul des badges du README (tools/readme-status.py), sans appel réseau."""
+"""Tests for the README badge computation (tools/readme-status.py), without network calls."""
 import importlib.util
 import json
 import os
@@ -32,23 +32,23 @@ class VersionKeyTest(unittest.TestCase):
         self.assertEqual(status.version_key("v3-rc1"), (3,))
 
 
-class FrenchDateTest(unittest.TestCase):
+class ReleaseDateTest(unittest.TestCase):
     def test_brussels_time_zone(self):
-        self.assertEqual(status.french_date("2026-12-31T23:30:00Z"), "1 janv. 2027")
-        self.assertEqual(status.french_date("2026-08-15T10:00:00Z"), "15 août 2026")
-        self.assertEqual(status.french_date("2026-02-01T00:00:00+00:00"), "1 févr. 2026")
+        self.assertEqual(status.release_date("2026-12-31T23:30:00Z"), "1 Jan 2027")
+        self.assertEqual(status.release_date("2026-08-15T10:00:00Z"), "15 Aug 2026")
+        self.assertEqual(status.release_date("2026-02-01T00:00:00+00:00"), "1 Feb 2026")
 
 
 class PlatformBadgesTest(unittest.TestCase):
     def test_no_release(self):
         badges = status.platform_badges([], is_apk, status.GREEN)
-        self.assertEqual(badges["version"]["message"], "pas encore publiée")
+        self.assertEqual(badges["version"]["message"], "not released yet")
         self.assertEqual({b["color"] for b in badges.values()}, {status.GREY})
 
     def test_drafts_and_prereleases_are_ignored(self):
         releases = [release("v9", draft=True, assets=[("a.apk", 100)]),
                     release("v8", prerelease=True, assets=[("a.apk", 100)])]
-        self.assertEqual(status.platform_badges(releases, is_apk, status.GREEN)["version"]["message"], "pas encore publiée")
+        self.assertEqual(status.platform_badges(releases, is_apk, status.GREEN)["version"]["message"], "not released yet")
 
     def test_latest_version_and_total_downloads(self):
         releases = [
@@ -57,9 +57,9 @@ class PlatformBadgesTest(unittest.TestCase):
             release("v2.0", "2026-10-01T10:00:00Z", [("track.apk", 1)], prerelease=True),
         ]
         badges = status.platform_badges(releases, is_apk, status.GREEN)
-        self.assertEqual(badges["version"]["message"], "v1.10", "ordre numérique, pas chronologique")
-        self.assertEqual(badges["date"]["message"], "1 août 2026")
-        self.assertEqual(badges["downloads"]["message"], "15", "seuls les APK publiés comptent")
+        self.assertEqual(badges["version"]["message"], "v1.10", "numeric order, not chronological")
+        self.assertEqual(badges["date"]["message"], "1 Aug 2026")
+        self.assertEqual(badges["downloads"]["message"], "15", "only published APKs count")
         for b in badges.values():
             self.assertEqual(b["schemaVersion"], 1)
             self.assertEqual(b["color"], status.GREEN)
@@ -75,7 +75,7 @@ class MainTest(unittest.TestCase):
     def test_writes_six_badge_files_split_by_platform(self):
         releases = [
             release("v1.2", assets=[("track.apk", 7)]),
-            release("v1.3", assets=[("source.zip", 1)]),  # sans APK : pas une release Android
+            release("v1.3", assets=[("source.zip", 1)]),  # no APK: not an Android release
             release("pc-v2.0.0", assets=[("track-analytics.exe", 4)]),
         ]
         with tempfile.TemporaryDirectory() as out, \
