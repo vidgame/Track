@@ -263,8 +263,10 @@ service cloud.firestore {
     match /friend_requests/{requestId} {
       allow get, list: if isAdmin() || (realUser()
         && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid));
-      allow delete: if isAdmin() || (realUser()
-        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid));
+      // Une demande déjà disparue (annulée ou refusée entre-temps par l'autre) peut être « supprimée » :
+      // c'est sans effet, et le lot qui la contient (retrait, blocage, départ) ne doit pas échouer pour ça.
+      allow delete: if isAdmin() || (realUser() && (resource == null
+        || resource.data.from == request.auth.uid || resource.data.to == request.auth.uid));
       allow update: if false;
       allow create: if realUser() && notBanned()
         && request.resource.data.keys().hasOnly(['from', 'to', 'code', 'pseudo', 'at'])

@@ -463,7 +463,7 @@ private fun enGymApp(): Map<String, String> = mapOf(
 
 // --- GymViewModel.kt ---
 private fun enGymViewModel(): Map<String, String> = mapOf(
-    "Impossible d'effacer tes données Amis. Rien n'a été supprimé." to "Couldn't delete your Friends data. Nothing was deleted.",
+    "Impossible d'effacer toutes tes données Amis. Ton compte et tes sauvegardes n'ont pas été supprimés : réessaie." to "Couldn't delete all your Friends data. Your account and backups were not deleted: try again.",
     "Jamais" to "Never",
     "Redémarre l’application." to "Restart the app.",
     "Réessaie." to "Try again.",

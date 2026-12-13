@@ -194,6 +194,21 @@ test('blocage : plus aucune demande du compte bloqué', async () => {
   assert.equal(await remove('friend_requests/carol_bob', carol), 200, 'annulation');
 });
 
+test('demande déjà disparue : sa suppression ne fait pas échouer le lot', async () => {
+  // Carol envoie puis annule : chez Bob, la liste locale montre encore la demande.
+  assert.equal(await sendRequest(carol, 'carol', 'bob'), 200);
+  assert.equal(await remove('friend_requests/carol_bob', carol), 200);
+  assert.equal(await remove('friend_requests/carol_bob', bob), 200, 'refus d\'une demande déjà annulée');
+  assert.equal(await batch(bob, [
+    { delete: 'friend_requests/carol_bob' },
+    { delete: 'friend_requests/bob_carol' },
+  ]), 200, 'départ : demandes relues puis disparues');
+  // Une demande qui existe reste protégée.
+  assert.equal(await sendRequest(carol, 'carol', 'alice'), 200);
+  assert.equal(await remove('friend_requests/carol_alice', bob), 403);
+  assert.equal(await remove('friend_requests/carol_alice', carol), 200);
+});
+
 // --- Records partagés ------------------------------------------------------------------
 
 test('records partagés : écrits par le propriétaire, bornés', async () => {

@@ -368,6 +368,7 @@ class GymViewModel internal constructor(
         if (!_sessionReady.value) return
         _sessionReady.value = false
         if (request !is LoginRequest.Google) {
+            val detached = detachFriends()
             viewModelScope.launch {
                 try {
                     dataMutex.withLock {
@@ -378,7 +379,10 @@ class GymViewModel internal constructor(
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.OpenAccount, userMessage(e, tr("Réessaie."))) }
-                finally { _sessionReady.value = accountDataReady }
+                finally {
+                    _sessionReady.value = accountDataReady
+                    reattachFriends(detached)
+                }
             }
             return
         }
@@ -405,8 +409,23 @@ class GymViewModel internal constructor(
         }
     }
 
+    /**
+     * Détache la fonction Amis avant de changer de profil local : sinon le pseudo du profil suivant
+     * (lu dans les préférences, échangées par activateAccount) serait synchronisé vers le compte
+     * Google encore connecté. Rendu : l'uid détaché, à rattacher si le changement échoue.
+     */
+    private fun detachFriends(): String? {
+        if (mediaContext == null) return null
+        return friends.uid.value.also { friends.attach(null) }
+    }
+
+    private fun reattachFriends(uid: String?) {
+        if (uid != null && mediaContext != null && socialUid == uid) friends.attach(uid)
+    }
+
     fun logout() {
         _sessionReady.value = false
+        val detached = detachFriends()
         viewModelScope.launch {
             try {
                 dataMutex.withLock {
@@ -418,7 +437,10 @@ class GymViewModel internal constructor(
                 }
             } catch (e: Exception) {
                 _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.SignOut, userMessage(e, tr("Réessaie.")))
-            } finally { _sessionReady.value = accountDataReady }
+            } finally {
+                _sessionReady.value = accountDataReady
+                reattachFriends(detached)
+            }
         }
     }
 
@@ -448,13 +470,15 @@ class GymViewModel internal constructor(
                         else tr("Vérification du compte impossible. Rien n'a été supprimé."), e)
                 }
                 check(FirebaseAuth.getInstance().currentUser?.uid == uid) { tr("Le compte a changé. Rien n'a été supprimé.") }
-                // Amis : profil, code et records partagés effacés d'abord ; un échec annule tout.
+                // Amis : profil, code et records partagés effacés d'abord, en plusieurs lots. Un échec
+                // arrête la suppression (sauvegardes et compte intacts), mais les lots déjà passés
+                // (amitiés, demandes) restent effacés : le message ne prétend pas le contraire.
                 if (mediaContext != null) try {
                     friends.leaveBeforeAccountDeletion(uid)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    throw IllegalStateException(tr("Impossible d'effacer tes données Amis. Rien n'a été supprimé."), e)
+                    throw IllegalStateException(tr("Impossible d'effacer toutes tes données Amis. Ton compte et tes sauvegardes n'ont pas été supprimés : réessaie."), e)
                 }
                 syncMutex.withLock {
                     // withTimeout lèverait une CancellationException, relancée par runCatchingCancellable.
