@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::time::Duration;
 
+/// Nom du fichier de configuration dans le dossier de profil.
+pub const CONFIG_FILE: &str = "firebase-config.json";
+
 /// Configuration cliente Firebase (publique, pas une clé d'administration).
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -17,12 +20,45 @@ pub struct CloudConfig {
 }
 
 impl CloudConfig {
+    /// Lit `firebase-config.json` (`apiKey`, `projectId`, `authDomain`) ou directement le
+    /// `google-services.json` de l'application Android (`project_info`, `client[].api_key`).
     pub fn parse(json: &str) -> CloudConfig {
-        let mut c: CloudConfig = serde_json::from_str(json).unwrap_or_default();
+        let value: Value = serde_json::from_str(json).unwrap_or(Value::Null);
+        let mut c = match value.get("project_info") {
+            Some(info) => CloudConfig {
+                project_id: info.get("project_id").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                api_key: value
+                    .get("client")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| c.get("api_key")?.as_array()?.iter().find_map(|k| k.get("current_key")?.as_str()))
+                    .find(|k| !k.is_empty())
+                    .unwrap_or_default()
+                    .to_owned(),
+                auth_domain: String::new(),
+            },
+            None => serde_json::from_value(value).unwrap_or_default(),
+        };
+        c.api_key = c.api_key.trim().to_owned();
+        c.project_id = c.project_id.trim().to_owned();
+        c.auth_domain = c.auth_domain.trim().to_owned();
         if c.auth_domain.is_empty() && !c.project_id.is_empty() {
             c.auth_domain = format!("{}.firebaseapp.com", c.project_id);
         }
         c
+    }
+
+    /// Configuration complète et plausible : identifiants Firebase sans caractère inattendu (ils sont
+    /// insérés dans des adresses et dans l'en-tête CSP de la page de connexion).
+    pub fn is_valid(&self) -> bool {
+        let ok = |s: &str, extra: &[char]| !s.is_empty() && s.len() <= 200 && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(&c));
+        ok(&self.api_key, &['-', '_']) && ok(&self.project_id, &['-']) && ok(&self.auth_domain, &['-', '.'])
+    }
+
+    /// Configuration au format `firebase-config.json`.
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_default()
     }
 
     /// Configuration intégrée à la compilation, remplaçable par un `firebase-config.json` placé dans le
@@ -30,16 +66,22 @@ impl CloudConfig {
     /// exemple Téléchargements) pourrait sinon envoyer la connexion vers un autre projet Firebase.
     pub fn load(profile_dir: Option<&std::path::Path>) -> CloudConfig {
         if let Some(dir) = profile_dir
-            && let Ok(text) = std::fs::read_to_string(dir.join("firebase-config.json"))
+            && let Ok(text) = std::fs::read_to_string(dir.join(CONFIG_FILE))
         {
-            return CloudConfig::parse(&text);
+            let c = CloudConfig::parse(&text);
+            if c.require().is_ok() {
+                return c;
+            }
         }
         CloudConfig::parse(include_str!(concat!(env!("OUT_DIR"), "/firebase-config.json")))
     }
 
     pub fn require(&self) -> Result<(), String> {
         if self.api_key.is_empty() || self.project_id.is_empty() {
-            return Err("Configuration Firebase manquante : crée firebase-config.json à partir de firebase-config.example.json.".into());
+            return Err("Configuration Firebase manquante : choisis le fichier google-services.json de Track (ou un firebase-config.json).".into());
+        }
+        if !self.is_valid() {
+            return Err("Configuration Firebase invalide.".into());
         }
         Ok(())
     }
@@ -164,7 +206,13 @@ pub fn refresh(config: &CloudConfig, http: &dyn Http, auth: &Auth, now: i64) -> 
     )?;
     let expired = || "La connexion a expiré. Reconnecte ton compte Google.".to_owned();
     if !r.ok() {
-        return Err(expired());
+        // 400/401/403 : jeton refusé. Autres statuts (429, 5xx…) : incident passager du service,
+        // le compte reste valide.
+        return Err(if matches!(r.status, 400 | 401 | 403) {
+            expired()
+        } else {
+            format!("Renouvellement de la connexion impossible pour le moment ({}). Réessaie dans un instant.", r.status)
+        });
     }
     let j = r.json()?;
     let text = |k: &str| j.get(k).and_then(Value::as_str).map(str::to_owned).ok_or_else(expired);
@@ -377,7 +425,14 @@ pub fn read_cloud(config: &CloudConfig, http: &dyn Http, auth: &Auth, previous: 
             }
             // Les collections historiques ne contenaient jamais les métadonnées du profil : seules
             // les séances sont comparées. Deux historiques différents sont conservés tous les deux.
-            let differs = fingerprint(&snap, 2, false)? != fingerprint(&legacy, 2, true)?;
+            // Collections historiques vides (compte récent ou migré) : rien à proposer. Une collection
+            // historique illisible ne bloque pas la sauvegarde active, déjà vérifiée : elle est
+            // conservée comme historique distinct et validée à part.
+            let differs = !legacy.is_empty()
+                && match fingerprint(&legacy, 2, true) {
+                    Ok(old) => fingerprint(&snap, 2, false)? != old,
+                    Err(_) => true,
+                };
             (snap, differs.then_some(legacy))
         }
     };

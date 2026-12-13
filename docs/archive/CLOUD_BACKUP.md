@@ -1,29 +1,29 @@
-# Sauvegarde Firestore
+# Firestore backup
 
-Les sauvegardes automatiques regroupent les modifications rapprochées pendant trois secondes. La base locale reste enregistrée immédiatement.
+Automatic backups group changes made within three seconds of each other. The local database is still saved immediately.
 
-## Écritures courantes
+## Routine writes
 
-La synchronisation lit et vérifie la sauvegarde distante, puis compare les exercices, séries et objectifs par identifiant. Elle écrit uniquement les lignes ajoutées ou modifiées et supprime les lignes retirées. Le profil, les empreintes, les compteurs et la révision sont publiés dans la même transaction que ces changements. Par exemple, modifier une série parmi 1 000 entraîne une écriture de série et deux écritures de métadonnées, sans nouveau snapshot complet. Les lectures de synchronisation portent toujours sur le snapshot complet.
+Sync reads and verifies the remote backup, then compares exercises, sets and goals by ID. It writes only added or modified rows and deletes removed rows. The profile, fingerprints, counters and revision are published in the same transaction as these changes. For example, editing one set out of 1,000 results in one set write and two metadata writes, with no new full snapshot. Sync reads always cover the full snapshot.
 
-La transaction vérifie la révision distante : un second appareil ne peut pas écraser silencieusement une version devenue plus récente. La révision avance même si deux transactions arrivent dans la même milliseconde. Une lecture interrompue par un changement est rejetée par le contrôle d'empreinte ou de révision. Une panne réseau ne valide pas une sauvegarde côté interface et ne supprime pas les données locales.
+The transaction checks the remote revision: a second device cannot silently overwrite a version that has become newer. The revision advances even if two transactions arrive in the same millisecond. A read interrupted by a change is rejected by the fingerprint or revision check. A network failure does not mark a backup as successful in the UI and does not delete local data.
 
-## Première sauvegarde et gros changements
+## First backup and large changes
 
-Une première sauvegarde, une divergence avec les collections historiques, ou plus de 400 lignes modifiées utilise une préparation séparée. Une estimation de charge supérieure à 4 Mio utilise également ce chemin. Ce seuil conserve une marge ; les limites réelles Firestore incluent les index et restent appliquées par le serveur.
+A first backup, a divergence from the legacy collections, or more than 400 modified rows uses a separate preparation. A payload estimate above 4 MiB also takes this path. This threshold keeps a margin; Firestore's actual limits include indexes and are still enforced by the server.
 
-Les lignes préparées sont écrites par lots de 400. Le pointeur actif change seulement après la réussite de tous les lots et le contrôle transactionnel de révision. La sauvegarde active précédente reste donc utilisable pendant la préparation.
+Prepared rows are written in batches of 400. The active pointer changes only after all batches have succeeded and the transactional revision check has passed. The previous active backup therefore remains usable during preparation.
 
-Après remplacement normal d'une sauvegarde complète, son ancien identifiant rejoint une file `retired_backups`. Une tâche séparée, limitée à quinze secondes, supprime ses trois sous-collections par lots, puis son document. Chaque lot vérifie que la sauvegarde est toujours dans la file et n'est pas active. Une erreur laisse la file en place pour un prochain envoi et ne transforme pas une publication réussie en échec.
+After a full backup is replaced normally, its old ID joins a `retired_backups` queue. A separate task, limited to fifteen seconds, deletes its three subcollections in batches, then its document. Each batch checks that the backup is still in the queue and is not active. An error leaves the queue in place for a later upload and does not turn a successful publication into a failure.
 
-Les anciennes archives déjà présentes avant cette évolution, les sauvegardes divergentes historiques et les préparations abandonnées ne sont pas supprimées automatiquement. Leur suppression demanderait un inventaire distinct ; supprimer seulement un document parent ne libère pas ses sous-collections. Une sauvegarde active mise à jour sur place ne conserve pas une version de chaque modification.
+Old archives that existed before this change, historical divergent backups and abandoned preparations are not deleted automatically. Deleting them would require a separate inventory; deleting only a parent document does not free its subcollections. An active backup updated in place does not keep a version of every change.
 
-## Compatibilité et validation
+## Compatibility and validation
 
-Les chemins `users/{uid}/backups/{id}/{exercises,records,goals}` et les empreintes historiques restent compatibles avec les lecteurs Android et PC. Aucune règle de production n'est changée. Le lecteur Track-ChatGPT n'est pas présent dans l'arbre de travail actuel et n'a pas pu être vérifié.
+The paths `users/{uid}/backups/{id}/{exercises,records,goals}` and the historical fingerprints remain compatible with the Android and PC readers. No production rule is changed. The Track-ChatGPT reader is not present in the current working tree and could not be checked.
 
-`CloudBackupDeltaTest` contrôle les écritures minimales, les suppressions, le profil, les seuils et la reconstitution par empreinte. `CloudBackupStoreTest` vérifie le cycle complet contre un émulateur Firestore local : publication, mise à jour, conflit, retrait du profil, remplacement massif, nettoyage récursif et sauvegarde vide. Il est ignoré par défaut et nécessite l'argument d'instrumentation `firestoreEmulator=true`, un émulateur Android et un émulateur Firestore sur `10.0.2.2:8093` pour le projet fictif `demo-track-cloud`. Les règles permissives de cet émulateur doivent rester locales ; elles ne sont pas les règles de production.
+`CloudBackupDeltaTest` checks minimal writes, deletions, the profile, thresholds and reconstruction by fingerprint. `CloudBackupStoreTest` checks the full cycle against a local Firestore emulator: publication, update, conflict, profile removal, bulk replacement, recursive cleanup and empty backup. It is skipped by default and requires the `firestoreEmulator=true` instrumentation argument, an Android emulator and a Firestore emulator on `10.0.2.2:8093` for the dummy project `demo-track-cloud`. That emulator's permissive rules must stay local; they are not the production rules.
 
-Documentation officielle vérifiée par Terra : [transactions](https://firebase.google.com/docs/firestore/manage-data/transactions), [limites](https://firebase.google.com/docs/firestore/quotas), [suppression des sous-collections](https://firebase.google.com/docs/firestore/manage-data/delete-data), [mode hors ligne](https://firebase.google.com/docs/firestore/manage-data/enable-offline).
+Official documentation checked by Terra: [transactions](https://firebase.google.com/docs/firestore/manage-data/transactions), [limits](https://firebase.google.com/docs/firestore/quotas), [deleting subcollections](https://firebase.google.com/docs/firestore/manage-data/delete-data), [offline mode](https://firebase.google.com/docs/firestore/manage-data/enable-offline).
 
-Validation du 29 octobre 2026 : 97 tests JVM et 38 tests PC réussis ; compilation de l'APK et Lint réussis ; test Android d'intégration Firestore réussi sur l'AVD isolé, y compris rejet d'une empreinte corrompue, préservation d'une archive non retraitée et d'un identifiant actif présent par erreur dans la file, et deux publications concurrentes avec un seul succès. Journaux locaux dans `output/cloud-incremental-*.log`. Les volumes et règles Firestore de production n'ont pas été validés : l'inspection de la console par Terra s'est interrompue avant cette vérification. Aucune donnée ni règle de production n'a été modifiée.
+Validation of October 29, 2026: 97 JVM tests and 38 PC tests passed; APK build and Lint passed; Android Firestore integration test passed on the isolated AVD, including rejection of a corrupted fingerprint, preservation of an unprocessed archive and of an active ID present in the queue by mistake, and two concurrent publications with a single success. Local logs in `output/cloud-incremental-*.log`. Production Firestore volumes and rules were not validated: Terra's inspection of the console stopped before this check. No production data or rule was modified.

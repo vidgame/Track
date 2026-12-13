@@ -69,7 +69,7 @@ object AdminUpdateManager {
         val empty = AdminUpdateConfig(defaultDraft(currentVersion), false, "", currentVersion, tr("Aucune"))
         if (!config.isComplete()) return@withContext empty
         val release = config.client().releases()
-            .filter { !it.prerelease && isSupportedAppVersion(it.tag) }
+            .filter { !it.prerelease && !isDesktopReleaseTag(it.tag) && isSupportedAppVersion(it.tag) }
             .maxWithOrNull { a, b -> compareAppVersionLabels(a.tag, b.tag) }
             ?: return@withContext empty
         val targetVersion = normalizeAppVersionLabel(release.tag)
@@ -134,7 +134,7 @@ object AdminUpdateManager {
     suspend fun listCloudFiles(config: GitHubConfig): List<AdminCloudFile> = withContext(Dispatchers.IO) {
         if (!config.isComplete()) return@withContext emptyList()
         config.client().releases()
-            .filter { !it.draft }
+            .filter { !it.draft && !isDesktopReleaseTag(it.tag) }
             .flatMap { release -> release.apks.map { AdminCloudFile(it.name, "${release.tag}/${it.name}", it.downloadUrl) } }
     }
 
@@ -153,6 +153,9 @@ object AdminUpdateManager {
                 val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
                     ?: error(tr("Le fichier choisi n'est pas un APK valide."))
                 check(archive.packageName == context.packageName) { tr("Cet APK n'est pas une version de Track.") }
+                check(isTrackReleaseSigner(apkSignerSha256(context, apk.absolutePath))) {
+                    tr("Cet APK n'est pas signé avec la clé de release de Track (track-release.jks). Envoi bloqué.")
+                }
                 check(compareAppVersionLabels(archive.versionName.orEmpty(), tag) == 0) {
                     tr("L'APK contient la version %s alors que la version cible est %s.", archive.versionName, tag)
                 }

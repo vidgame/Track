@@ -66,7 +66,7 @@ fn main() {
     };
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Track Analytics")
+        .with_title("Track Analytics (alpha)")
         .with_app_id("track-analytics")
         .with_inner_size([1480.0, 960.0])
         .with_min_inner_size([1000.0, 700.0]);

@@ -172,6 +172,22 @@ class GitHubReleaseUpdatesTest {
         assertTrue("l'app ne transmet jamais de jeton", requests.filter { it.contains("latest") }.all { it.endsWith("auth=-") })
     }
 
+    @Test fun desktopReleaseMarkedLatestDoesNotHideAndroidRelease() {
+        releases += releaseJson(tag = "v1.2", assets = listOf("Track-1.2.apk")).put("id", 1)
+        releases += releaseJson(tag = "v1.1", assets = listOf("Track-1.1.apk")).put("id", 2)
+        releases += releaseJson(tag = "pc-v2.0.0", name = "Track PC 2.0.0", assets = listOf("track-analytics.exe")).put("id", 3)
+        val latest = client().latestRelease()!!
+        assertEquals("v1.2", latest.tag)
+        assertEquals("v1.2", latest.toAppUpdateInfo()!!.targetVersion)
+    }
+
+    @Test fun desktopTagsAreRecognised() {
+        assertTrue(isDesktopReleaseTag("pc-v2.0.0"))
+        assertTrue(isDesktopReleaseTag(" PC-v2.1 "))
+        assertFalse(isDesktopReleaseTag("v1.2"))
+        assertFalse(isDesktopReleaseTag("1.3.0"))
+    }
+
     @Test fun errorsAreReportedWithGitHubStatus() {
         try {
             client("t").updateRelease(999, "x", "y", publish = true)

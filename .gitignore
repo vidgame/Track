@@ -50,3 +50,4 @@ node_modules/
 
 # APK et fichiers préparés par tools/TrackPublisher.ps1
 /dist/
+__pycache__/

@@ -1,13 +1,13 @@
-# Export Track vers ChatGPT
+# Exporting Track data to ChatGPT
 
-Dans **Profil → Analyser avec ChatGPT**, choisir **Partager le fichier** puis ChatGPT, ou **Enregistrer le fichier** puis le joindre avec le bouton + dans une conversation.
+In **Profile → Analyze with ChatGPT**, choose **Share file** then ChatGPT, or **Save file** and attach it with the + button in a conversation.
 
-Le fichier texte UTF-8 contient du JSON structuré : exercices, séries avec notes et dates, objectifs, favoris, poids du corps et historique d'activité disponible sur le téléphone. Il exclut les médias et les identifiants du compte. Une entrée `records` est une série. Les poids sont en kg et les dates des séries en millisecondes Unix.
+The UTF-8 text file contains structured JSON: exercises, sets with notes and dates, goals, favorites, bodyweight and the activity history available on the phone. It excludes media and account identifiers. A `records` entry is a set. Weights are in kg and set dates in Unix milliseconds.
 
-C'est un instantané local, à renouveler pour actualiser l'analyse. Aucun plugin ni compte développeur n'est nécessaire.
+It is a local snapshot, to be renewed to refresh the analysis. No plugin or developer account is needed.
 
-## Ancien connecteur
+## Former connector
 
-L'ancien connecteur ChatGPT (autorisation du plugin, retour Android, service de synchronisation) a été retiré de l'app. Dans `firestore.rules`, le connecteur n'a plus aucun accès aux données : la collection `chatgpt_grants` ne permet plus que la lecture et la suppression d'un ancien grant par son propriétaire, et `users/{uid}/integrations` est réservé au propriétaire.
+The former ChatGPT connector (plugin authorization, Android callback, sync service) has been removed from the app. In `firestore.rules`, the connector no longer has any access to data: the `chatgpt_grants` collection only allows its owner to read and delete an old grant, and `users/{uid}/integrations` is reserved to its owner.
 
-Ces règles ne révoquent les accès qu'une fois **publiées** sur le projet Firebase. Les anciens documents `chatgpt_grants` restent en base jusqu'à leur suppression : `security-tests/inspect-deployed-rules.cjs` permet de comparer les règles publiées à celles du dépôt.
+These rules only revoke access once they are **published** to the Firebase project. Old `chatgpt_grants` documents remain in the database until they are deleted: `security-tests/inspect-deployed-rules.cjs` compares the published rules with the ones in the repository.

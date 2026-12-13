@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
         "android_client_info": {
-          "package_name": "com.example.gymtracker"
+          "package_name": "app.track.android"
         }
       },
       "oauth_client": [
@@ -17,7 +17,7 @@
           "client_id": "VOTRE_CLIENT_ID.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.example.gymtracker",
+            "package_name": "app.track.android",
             "certificate_hash": "EMPREINTE_SHA1_DE_VOTRE_CLE_DE_SIGNATURE"
           }
         },

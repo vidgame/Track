@@ -256,6 +256,11 @@ impl Storage {
         atomic_write(&self.file(ACCOUNT), &seal(&key, b"account", &plain)?)
     }
 
+    /// Configuration Firebase choisie dans l'application (publique : enregistrée en clair).
+    pub fn save_config(&self, json: &str) -> Result<(), String> {
+        atomic_write(&self.file(crate::cloud::CONFIG_FILE), json.as_bytes())
+    }
+
     pub fn remove_account(&self) -> Result<(), String> {
         remove(&self.file(ACCOUNT))?;
         remove(&self.file(LEGACY_ACCOUNT_BIN))
