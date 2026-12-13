@@ -518,6 +518,9 @@ internal fun AppDeprecationScreen(vm: GymViewModel, onContinue: () -> Unit) {
     val syncState by vm.syncState
     val export = rememberDataExportAction(vm)
     var backupRequested by rememberSaveable { mutableStateOf(false) }
+    // isRealAccount n'est pas un état Compose : on le relit ici, à chaque changement de sessionReady (fin de
+    // connexion), pour que les deux blocs basculent ensemble en mode connecté.
+    val isRealAccount = sessionReady.let { vm.isRealAccount }
     // Mode invité : même connexion Google que le profil ; les données invitées passent sur le compte.
     val context = LocalContext.current
     val googleWebClientId = stringResource(R.string.google_web_client_id)
@@ -550,7 +553,7 @@ internal fun AppDeprecationScreen(vm: GymViewModel, onContinue: () -> Unit) {
         )
 
         MigrationStep(1, "Mets tes données à l'abri", NeonGreen) {
-            if (vm.isRealAccount) {
+            if (isRealAccount) {
                 Text("Envoie une dernière sauvegarde dans le cloud : tu la retrouveras en te connectant à la nouvelle application avec le même compte Google.", color = TextWhite)
                 Button(
                     onClick = { backupRequested = true; vm.triggerSync() },
@@ -577,7 +580,7 @@ internal fun AppDeprecationScreen(vm: GymViewModel, onContinue: () -> Unit) {
         }
 
         MigrationStep(2, "Installe la nouvelle application", NeonBlue) {
-            if (vm.isRealAccount) {
+            if (isRealAccount) {
                 Text("Connecte-toi ensuite avec le même compte Google. Quand tout est là, tu peux désinstaller celle-ci.", color = TextWhite)
             } else {
                 Text("Sans compte, la nouvelle application démarre vide. Garde celle-ci tant que tu veux consulter tes anciennes données.", color = TextWhite)
