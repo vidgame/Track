@@ -343,7 +343,7 @@ fn seal(key: &Key, kind: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
     getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
     let cipher = ChaCha20Poly1305::new(key);
     let sealed =
-        cipher.encrypt(Nonce::from_slice(&nonce), AeadPayload { msg: plain, aad: kind }).map_err(|_| "Chiffrement impossible.".to_owned())?;
+        cipher.encrypt(&Nonce::from(nonce), AeadPayload { msg: plain, aad: kind }).map_err(|_| "Chiffrement impossible.".to_owned())?;
     let mut out = Vec::with_capacity(4 + 12 + sealed.len());
     out.extend_from_slice(MAGIC_SEALED);
     out.extend_from_slice(&nonce);
@@ -357,7 +357,7 @@ fn open(key: &Key, kind: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let (nonce, sealed) = rest.split_at(12);
-    ChaCha20Poly1305::new(key).decrypt(Nonce::from_slice(nonce), AeadPayload { msg: sealed, aad: kind }).ok()
+    ChaCha20Poly1305::new(key).decrypt(&Nonce::try_from(nonce).ok()?, AeadPayload { msg: sealed, aad: kind }).ok()
 }
 
 /// Le fichier commence par l'en-tête d'une copie chiffrée.
