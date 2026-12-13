@@ -10,9 +10,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.security.SecureRandom
@@ -146,7 +149,7 @@ internal fun decodeFriendRecords(value: Any?): List<FriendRecord> =
                 category = f[1],
                 bodyweight = f[2] == "1",
                 weight = f[3].toFloatOrNull()?.takeIf { it.isFinite() } ?: return@mapNotNull null,
-                reps = f[4].toIntOrNull()?.takeIf { it in 1..1000 } ?: return@mapNotNull null,
+                reps = f[4].toIntOrNull()?.takeIf { it in 1..MAX_SHARED_REPS } ?: return@mapNotNull null,
                 date = f[5].toLongOrNull() ?: 0L,
             )
         }.toList()
@@ -253,6 +256,18 @@ internal class FriendsController(
     private var parts = ProfileParts()
     private val listeners = mutableListOf<ListenerRegistration>()
     private var publishJob: Job? = null
+    private var pseudoJob: Job? = null
+
+    // Pseudo de l'application (Profil) : son changement relance la synchronisation du pseudo.
+    // Les SharedPreferences ne gardent qu'une référence faible au listener : on le garde ici.
+    private val localPseudo = MutableStateFlow(prefs.getString("local_pseudo", "").orEmpty())
+    private val pseudoListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        if (key == "local_pseudo") localPseudo.value = p.getString("local_pseudo", "").orEmpty()
+    }
+
+    init {
+        prefs.registerOnSharedPreferenceChangeListener(pseudoListener)
+    }
 
     fun consumeMessage() { _message.value = null }
 
@@ -276,6 +291,7 @@ internal class FriendsController(
         listeners.forEach { it.remove() }
         listeners.clear()
         publishJob?.cancel()
+        pseudoJob?.cancel()
         _uid.value = uid
         parts = ProfileParts()
         _profile.value = null
@@ -324,8 +340,10 @@ internal class FriendsController(
         }) { p, list -> ProfileParts(p.code, p.pseudo, p.exists, p.sharing, p.friends, p.incoming, list) }
 
         publishJob = scope.launch {
+            // Nettoyage et censure de tous les noms : hors du fil principal.
             combine(exerciseRecords, _profile) { _, profile -> if (profile?.sharing == true) payload() else null }
                 .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
                 .debounce(5_000)
                 .collect { records ->
                     if (records != null && _uid.value == uid && !_banned.value && fingerprint(records) != prefs.getString(publishedKey(uid), null)) {
@@ -333,8 +351,9 @@ internal class FriendsController(
                     }
                 }
         }
-        scope.launch {
-            _profile.collect { profile -> if (profile != null && _uid.value == uid) syncPseudo(uid, profile) }
+        pseudoJob = scope.launch {
+            combine(_profile, localPseudo) { profile, _ -> profile }
+                .collect { profile -> if (profile != null && _uid.value == uid) syncPseudo(uid, profile) }
         }
     }
 
@@ -356,9 +375,12 @@ internal class FriendsController(
             runCatching {
                 val batch = db.batch()
                 batch.update(profileRef(uid), "pseudo", pseudo)
-                profile.friends.forEach { batch.update(friendRef(it.uid, uid), "pseudo", pseudo) }
                 if (profile.sharing) batch.update(shareRef(uid), mapOf("pseudo" to pseudo, "updatedAt" to FieldValue.serverTimestamp()))
                 batch.commit().await()
+            }
+            // Une par une : une entrée absente chez un ami ne doit pas bloquer les autres.
+            profile.friends.forEach { friend ->
+                runCatching { friendRef(friend.uid, uid).update("pseudo", pseudo).await() }
             }
         } finally {
             syncingPseudo = false
@@ -393,7 +415,11 @@ internal class FriendsController(
 
     /** Crée le profil et un code ami ; un code déjà pris est refusé par les règles : on en tire un autre. */
     fun enable() = action({ tr("Fonction Amis activée. Partage ton code à tes amis.") }) { uid ->
-        writeNewCode(uid, oldCode = null)
+        // Le profil local peut être vide sans l'être sur le serveur (cache vide hors ligne, erreur
+        // de lecture) : on ne crée un code que s'il n'y a vraiment pas de profil, sinon l'ancien
+        // code resterait actif.
+        val existing = profileRef(uid).get(Source.SERVER).await()
+        if (!existing.exists() || existing.getString("code") == null) writeNewCode(uid, oldCode = null)
         emptyMap()
     }
 
@@ -534,12 +560,21 @@ internal class FriendsController(
             }
         } catch (e: FirebaseFirestoreException) {
             if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-            // Un signalement déjà traité par un administrateur ne peut pas être rouvert : on bloque
-            // quand même si c'était demandé. Si ce lot échoue aussi, le refus venait d'ailleurs.
+            // Un signalement déjà traité par un administrateur ne peut pas être rouvert. Tout autre
+            // refus (relation rompue entre-temps, compte exclu) est une vraie erreur.
+            if (!alreadyReviewed(uid, person.uid)) throw e
             if (block) commit(::blockWrites)
             return@action mapOf("status" to "already-reviewed")
         }
         emptyMap()
+    }
+
+    /** Vrai si notre signalement de [other] existe et a été traité (lisible par son seul auteur). */
+    private suspend fun alreadyReviewed(uid: String, other: String): Boolean = try {
+        val report = db.document("social_reports/${uid}_$other").get(Source.SERVER).await()
+        report.exists() && report.getString("status") != "open"
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) false else throw e
     }
 
     /** Records partagés par un ami ; null s'il ne partage pas (ou plus) avec nous. */
@@ -577,9 +612,14 @@ internal class FriendsController(
         }
         // Lots de 400 écritures au plus (limite Firestore : 500).
         writes.chunked(400).forEach { chunk -> commit { batch -> chunk.forEach { it(batch) } } }
+        // Le code n'est supprimé que s'il existe encore et nous appartient : les règles refusent
+        // la suppression d'un code absent, ce qui ferait échouer tout le lot (et la suppression du compte).
+        val code = profile.getString("code")?.takeIf { c ->
+            runCatching { db.document("friend_codes/$c").get(Source.SERVER).await().getString("uid") == uid }.getOrDefault(false)
+        }
         commit { batch ->
             batch.delete(shareRef(uid))
-            profile.getString("code")?.let { batch.delete(db.document("friend_codes/$it")) }
+            if (code != null) batch.delete(db.document("friend_codes/$code"))
             batch.delete(profileRef(uid))
         }
         prefs.edit { remove(publishedKey(uid)) }

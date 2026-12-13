@@ -78,8 +78,9 @@ class FriendsDataTest {
 
     @Test fun friendSharesAreParsedDefensively() {
         val share = parseFriendShare(mapOf("pseudo" to "A", "updatedAt" to com.google.firebase.Timestamp(10, 0),
-            "records" to "Squat|Jambes|0|100|5|9;Sans charge;Reps folles|Dos|0|1|5000|1;|Dos|0|1|1|1;Charge|Dos|0|x|1|1;"))
-        assertEquals(listOf(FriendRecord("Squat", "Jambes", false, 100f, 5, 9L)), share.records)
+            "records" to "Squat|Jambes|0|100|5|9;Sans charge;Reps folles|Dos|0|1|10000|1;Corde|Dos|0|0|1500|2;|Dos|0|1|1|1;Charge|Dos|0|x|1|1;"))
+        // Même borne qu'à la publication : jusqu'à 9999 répétitions.
+        assertEquals(listOf(FriendRecord("Squat", "Jambes", false, 100f, 5, 9L), FriendRecord("Corde", "Dos", false, 0f, 1500, 2L)), share.records)
         assertEquals(10_000L, share.updatedAt)
         // Ancien format (liste) ou valeur inattendue : aucun record plutôt qu'une erreur.
         assertTrue(parseFriendShare(mapOf("records" to listOf(mapOf("n" to "Squat")))).records.isEmpty())

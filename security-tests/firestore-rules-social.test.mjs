@@ -259,7 +259,9 @@ test('signalement : profil connu seulement, raison fermée, lu par les admins', 
     { path: 'social/bob/blocked/alice', time: ['at'] },
   ]), 200);
   assert.equal(await report(bob, 'bob', 'alice'), 200, 'nouveau signalement du même profil');
-  assert.equal(await read('social_reports/bob_alice', bob), 403);
+  assert.equal(await read('social_reports/bob_alice', bob), 200, 'le signaleur lit son signalement');
+  assert.equal(await read('social_reports/bob_alice', alice), 403, 'le compte signalé ne le lit pas');
+  assert.equal(await read('social_reports/bob_alice', carol), 403);
   assert.equal(await read('social_reports/bob_alice', claimAdmin), 200);
   assert.equal(await batch(claimAdmin, [{ path: 'social_reports/bob_alice', fields: { status: str('reviewed') }, mask: ['status'] }]), 200);
   assert.equal(await report(bob, 'bob', 'alice', [], { reason: str('spam'), names: str('') }), 403,

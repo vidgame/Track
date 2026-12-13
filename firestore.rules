@@ -338,7 +338,9 @@ service cloud.firestore {
     }
 
     match /social_reports/{reportId} {
-      allow read: if isAdmin();
+      allow list: if isAdmin();
+      // Le signaleur lit son propre signalement : l'application sait ainsi s'il a déjà été traité.
+      allow get: if isAdmin() || (realUser() && resource.data.reporter == request.auth.uid);
       allow create: if realUser() && notBanned() && validReport(request.resource.data)
         && reportId == request.auth.uid + '_' + request.resource.data.reported
         && knows(request.resource.data.reported);
