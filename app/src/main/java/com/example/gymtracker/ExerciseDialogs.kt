@@ -365,7 +365,10 @@ fun PremiumAddExerciseDialog(
     var expandedMuscle by remember { mutableStateOf<String?>(null) }
     var selectedEntry by remember { mutableStateOf<CatalogExercise?>(null) }
     val existingKeys = remember(existingNames) { existingNames.map(::catalogSearchKey).toSet() }
+    val isAlreadyAdded = { entry: CatalogExercise -> catalogSearchKey(entry.label) in existingKeys || catalogSearchKey(entry.name) in existingKeys }
     val catalogByMuscle = remember(catalogQuery, AppLanguageState.current) { filterExerciseCatalog(catalogQuery, null).groupBy { it.category } }
+    // Seul un exercice encore affiché et pas déjà ajouté peut être créé : une recherche qui le masque annule le choix.
+    val catalogSelection = selectedEntry?.takeIf { entry -> catalogByMuscle[entry.category]?.contains(entry) == true && !isAlreadyAdded(entry) }
     val isSearching = catalogQuery.isNotBlank()
     val catalogListState = rememberLazyListState()
     LaunchedEffect(expandedMuscle) {
@@ -375,7 +378,7 @@ fun PremiumAddExerciseDialog(
     }
     val fieldColors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = TextDarkGray)
     val canCreate = !isSaving && when (mode) {
-        AddExerciseMode.Catalog -> selectedEntry != null
+        AddExerciseMode.Catalog -> catalogSelection != null
         AddExerciseMode.Custom -> name.isNotBlank()
     }
     Dialog(onDismissRequest = { if (!isSaving) onDismiss() }) {
@@ -398,7 +401,10 @@ fun PremiumAddExerciseDialog(
                 if (mode == AddExerciseMode.Catalog) {
                     OutlinedTextField(
                         value = catalogQuery,
-                        onValueChange = { catalogQuery = it },
+                        onValueChange = { query ->
+                            catalogQuery = query
+                            selectedEntry?.let { entry -> if (entry !in filterExerciseCatalog(query, entry.category)) selectedEntry = null }
+                        },
                         label = { Text(tr("Rechercher un exercice")) },
                         leadingIcon = { Icon(Icons.Default.Search, null, tint = TextGray) },
                         modifier = Modifier.fillMaxWidth(),
@@ -408,7 +414,7 @@ fun PremiumAddExerciseDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(if (isSearching) tr("Résultats par muscle") else tr("Choisis un muscle"), color = TextGray, fontSize = 13.sp)
                     Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(state = catalogListState, modifier = Modifier.fillMaxWidth().height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(state = catalogListState, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (catalogByMuscle.isEmpty()) item {
                             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(tr("Aucun exercice trouvé."), color = TextGray, fontSize = 13.sp)
@@ -418,7 +424,7 @@ fun PremiumAddExerciseDialog(
                         CATEGORIES.forEach { cat ->
                             val entries = catalogByMuscle[cat.name] ?: return@forEach
                             val expanded = isSearching || expandedMuscle == cat.name
-                            val hasSelection = selectedEntry?.category == cat.name
+                            val hasSelection = catalogSelection?.category == cat.name
                             item(key = "muscle-${cat.name}") {
                                 val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "muscle-arrow")
                                 Row(
@@ -441,18 +447,18 @@ fun PremiumAddExerciseDialog(
                                 }
                             }
                             if (expanded) items(entries, key = { it.name }) { entry ->
-                                val selected = entry == selectedEntry
-                                val alreadyAdded = catalogSearchKey(entry.label) in existingKeys || catalogSearchKey(entry.name) in existingKeys
+                                val selected = entry == catalogSelection
+                                val alreadyAdded = isAlreadyAdded(entry)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp).clip(RoundedCornerShape(12.dp))
                                         .background(if (selected) cat.color.copy(alpha = 0.25f) else DarkBg)
                                         .border(1.dp, if (selected) cat.color else Color.Transparent, RoundedCornerShape(12.dp))
-                                        .clickable { selectedEntry = if (selected) null else entry }
+                                        .clickable(enabled = !alreadyAdded) { selectedEntry = if (selected) null else entry }
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(highlightCatalogMatch(entry.label, catalogQuery), color = TextWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                        Text(highlightCatalogMatch(entry.label, catalogQuery), color = if (alreadyAdded) TextGray else TextWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                         val details = buildList { if (entry.isBodyweight) add(tr("Poids de corps")); if (alreadyAdded) add(tr("Déjà ajouté")) }
                                         if (details.isNotEmpty()) Text(details.joinToString(" · "), color = TextGray, fontSize = 11.sp)
                                     }
@@ -462,7 +468,7 @@ fun PremiumAddExerciseDialog(
                         }
                     }
                 } else {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Nom")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = fieldColors)
                         Spacer(modifier = Modifier.height(16.dp)); Text(tr("Catégorie"), color = TextGray); Spacer(modifier = Modifier.height(8.dp))
                         LazyVerticalGrid(columns = GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(150.dp)) { items(CATEGORIES) { cat -> Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (cat == selectedCat) cat.color else CardBgElevated).clickable { selectedCat = cat }.padding(8.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Image(painter = painterResource(id = cat.iconRes), contentDescription = null, modifier = Modifier.size(24.dp)); Text(cat.label, fontSize = 10.sp, color = if (cat == selectedCat) Color.White else TextGray) } } } }
@@ -481,7 +487,7 @@ fun PremiumAddExerciseDialog(
                 errorMessage?.let { Text(it, color = NeonRed, fontSize = 12.sp); Spacer(modifier = Modifier.height(8.dp)) }
                 Button(enabled = canCreate, onClick = {
                     when (mode) {
-                        AddExerciseMode.Catalog -> selectedEntry?.let { onConfirm(it.label, it.category, it.isBodyweight, 0f) }
+                        AddExerciseMode.Catalog -> catalogSelection?.let { onConfirm(it.label, it.category, it.isBodyweight, 0f) }
                         AddExerciseMode.Custom -> if (name.isNotBlank()) onConfirm(name, selectedCat.name, isBodyweight, 0f)
                     }
                 }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text(if (isSaving) tr("Enregistrement…") else tr("Créer"), color = Color.Black) }
