@@ -347,8 +347,7 @@ fn seal(key: &Key, kind: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
     let mut nonce = [0u8; 12];
     getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
     let cipher = ChaCha20Poly1305::new(key);
-    let sealed =
-        cipher.encrypt(&Nonce::from(nonce), AeadPayload { msg: plain, aad: kind }).map_err(|_| "Chiffrement impossible.".to_owned())?;
+    let sealed = cipher.encrypt(&Nonce::from(nonce), AeadPayload { msg: plain, aad: kind }).map_err(|_| "Chiffrement impossible.".to_owned())?;
     let mut out = Vec::with_capacity(4 + 12 + sealed.len());
     out.extend_from_slice(MAGIC_SEALED);
     out.extend_from_slice(&nonce);
