@@ -471,6 +471,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         onDismiss = { showAddExoDialog = false; addExerciseError = null },
         isSaving = isAddingExercise,
         errorMessage = addExerciseError,
+        existingNames = remember(homeExercises) { homeExercises.mapTo(HashSet()) { it.exercise.name } },
         onConfirm = { n, c, isBw, bw ->
             isAddingExercise = true
             addExerciseError = null

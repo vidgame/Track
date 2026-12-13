@@ -62,6 +62,7 @@ class ExerciseCreationTest {
 
     private fun openCreation(name: String) {
         compose.onNodeWithContentDescription("Ajouter").performClick()
+        compose.onNodeWithText("Saisie libre").performClick()
         compose.onNodeWithText("Nom").performTextInput(name)
         compose.onNodeWithText("Créer").performScrollTo().performClick()
     }
