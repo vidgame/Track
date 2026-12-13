@@ -89,7 +89,10 @@ val releaseStoreFile = signingValue("storeFile", "TRACK_KEYSTORE_FILE")
 
 android {
     namespace = "com.example.gymtracker"
-    compileSdk = 37
+    compileSdk {
+        // Compose 1.13 exige l'API 37.1 pour compiler (targetSdk inchangé).
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     // La langue se choisit dans l'app (Paramètres > Langue) : un bundle doit garder toutes
     // les langues, sinon un appareil en français ne recevrait pas les ressources anglaises.
