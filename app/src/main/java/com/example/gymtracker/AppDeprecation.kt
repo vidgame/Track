@@ -7,6 +7,8 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +37,9 @@ import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -512,6 +518,21 @@ internal fun AppDeprecationScreen(vm: GymViewModel, onContinue: () -> Unit) {
     val syncState by vm.syncState
     val export = rememberDataExportAction(vm)
     var backupRequested by rememberSaveable { mutableStateOf(false) }
+    // Mode invité : même connexion Google que le profil ; les données invitées passent sur le compte.
+    val context = LocalContext.current
+    val googleWebClientId = stringResource(R.string.google_web_client_id)
+    val googleClient = remember(googleWebClientId) {
+        GoogleSignIn.getClient(context, GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(googleWebClientId).requestEmail().build())
+    }
+    val googleSignIn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        try {
+            GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)
+                ?.let { vm.loginUser(it.idToken, it.email ?: "email") }
+        } catch (e: ApiException) {
+            // 12501 : l'utilisateur a fermé le sélecteur de compte, pas une erreur.
+            if (e.statusCode != 12501) android.util.Log.w("GymTracker", "Connexion Google impossible (${e.statusCode})", e)
+        } catch (e: Exception) { android.util.Log.w("GymTracker", "Connexion Google impossible", e) }
+    }
     DataExportFeedback(export)
     Column(
         Modifier.fillMaxSize().background(DarkBg).verticalScroll(rememberScrollState()).padding(24.dp),
@@ -539,7 +560,14 @@ internal fun AppDeprecationScreen(vm: GymViewModel, onContinue: () -> Unit) {
                 ) { Text("Sauvegarder mes données", fontWeight = FontWeight.Bold) }
                 if (backupRequested) Text("Sauvegarde : $syncState", color = TextGray, fontSize = 14.sp)
             } else {
-                Text("Mode invité : tes données sont seulement sur ce téléphone et ne passent pas toutes seules dans la nouvelle application. Exporte-les pour en garder une copie, et garde cette application tant que tu veux les consulter.", color = TextWhite)
+                Text("Mode invité : tes données sont seulement sur ce téléphone et ne passent pas toutes seules dans la nouvelle application. Connecte-toi avec Google pour les sauvegarder dans le cloud et les retrouver dans la nouvelle application, ou exporte-les pour en garder une copie.", color = TextWhite)
+                Button(
+                    onClick = { googleSignIn.launch(googleClient.signInIntent) },
+                    enabled = sessionReady,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = DarkBg)
+                ) { Text("Se connecter", fontWeight = FontWeight.Bold) }
+                Text("ou", color = TextGray, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
             OutlinedButton(
                 onClick = export.launch,
@@ -549,7 +577,11 @@ internal fun AppDeprecationScreen(vm: GymViewModel, onContinue: () -> Unit) {
         }
 
         MigrationStep(2, "Installe la nouvelle application", NeonBlue) {
-            Text("Connecte-toi ensuite avec le même compte Google. Quand tout est là, tu peux désinstaller celle-ci.", color = TextWhite)
+            if (vm.isRealAccount) {
+                Text("Connecte-toi ensuite avec le même compte Google. Quand tout est là, tu peux désinstaller celle-ci.", color = TextWhite)
+            } else {
+                Text("Sans compte, la nouvelle application démarre vide. Garde celle-ci tant que tu veux consulter tes anciennes données.", color = TextWhite)
+            }
             NewAppInstallButton()
         }
 
