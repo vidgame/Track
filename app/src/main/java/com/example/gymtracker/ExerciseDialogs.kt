@@ -431,7 +431,11 @@ fun PremiumAddExerciseDialog(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                         .background(if (expanded) cat.color.copy(alpha = 0.18f) else CardBgElevated)
                                         .border(1.dp, if (expanded || hasSelection) cat.color else Color.Transparent, RoundedCornerShape(14.dp))
-                                        .clickable(enabled = !isSearching) { expandedMuscle = if (expandedMuscle == cat.name) null else cat.name }
+                                        .clickable(enabled = !isSearching) {
+                                            expandedMuscle = if (expandedMuscle == cat.name) null else cat.name
+                                            // Un exercice d'un muscle refermé n'est plus visible : on ne le garde pas sélectionné.
+                                            if (selectedEntry?.category != expandedMuscle) selectedEntry = null
+                                        }
                                         .padding(horizontal = 12.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
