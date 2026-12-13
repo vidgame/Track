@@ -1272,6 +1272,8 @@ private fun enFriendsData(): Map<String, String> = mapOf(
     "%s fait maintenant partie de tes amis." to "%s is now your friend.",
     "Signalement envoyé. Ce profil est bloqué et retiré." to "Report sent. This profile has been blocked and removed.",
     "Signalement envoyé. Merci." to "Report sent. Thank you.",
+    "Ce profil a déjà été signalé et examiné. Il est bloqué et retiré." to "This profile was already reported and reviewed. It has been blocked and removed.",
+    "Ce profil a déjà été signalé et examiné par l'équipe Track." to "This profile was already reported and reviewed by the Track team.",
 )
 
 private fun enAdminModeration(): Map<String, String> = mapOf(

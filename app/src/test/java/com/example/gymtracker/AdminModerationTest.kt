@@ -12,7 +12,7 @@ class AdminModerationTest {
 
     @Test fun reportsAreParsedDefensively() {
         val parsed = parseSocialReport("a_b", mapOf("reporter" to "a", "reported" to "b", "reason" to "threat",
-            "at" to com.google.firebase.Timestamp(5, 0), "pseudo" to "x".repeat(60), "names" to listOf("Squat", 3, "y".repeat(80))))!!
+            "at" to com.google.firebase.Timestamp(5, 0), "pseudo" to "x".repeat(60), "names" to "Squat;;${"y".repeat(80)};"))!!
         assertEquals("threat", parsed.reason)
         assertEquals(5_000L, parsed.at)
         assertEquals("open", parsed.status)

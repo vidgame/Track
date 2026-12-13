@@ -109,23 +109,62 @@ internal fun millis(value: Any?): Long = when (value) {
     else -> 0L
 }
 
+// Records partagés : une seule chaîne, un record par entrée « nom|catégorie|0/1|charge|reps|date; ».
+// Une liste ne peut pas être vérifiée élément par élément par les règles Firestore ; cette chaîne
+// l'est en entier par une expression régulière (validRecords dans firestore.rules), qui borne
+// chaque nom et n'admet aucun autre texte. Les noms nettoyés ne contiennent ni « | » ni « ; ».
+private const val FIELD_SEPARATOR = '|'
+private const val RECORD_END = ';'
+private const val MAX_SHARED_WEIGHT = 99_999.99
+private const val MAX_SHARED_REPS = 9_999
+
+/** Charge écrite avec deux décimales au plus (« 102.5 », « -10 ») ; null si hors bornes. */
+internal fun formatSharedWeight(weight: Float): String? {
+    if (!weight.isFinite() || kotlin.math.abs(weight.toDouble()) > MAX_SHARED_WEIGHT) return null
+    return java.math.BigDecimal(weight.toString()).setScale(2, java.math.RoundingMode.HALF_UP)
+        .stripTrailingZeros().toPlainString().removePrefix("-").let { if (weight < 0 && it != "0") "-$it" else it }
+}
+
+internal fun encodeFriendRecords(records: List<FriendRecord>): String = buildString {
+    records.take(SOCIAL_MAX_RECORDS).forEach { r ->
+        val weight = formatSharedWeight(r.weight) ?: return@forEach
+        if (r.name.isBlank() || r.reps !in 1..MAX_SHARED_REPS || r.date < 0) return@forEach
+        if (r.name.any { it == FIELD_SEPARATOR || it == RECORD_END }) return@forEach
+        listOf(r.name.take(SOCIAL_NAME_LENGTH), r.category, if (r.bodyweight) "1" else "0", weight, r.reps, r.date)
+            .joinTo(this, FIELD_SEPARATOR.toString())
+        append(RECORD_END)
+    }
+}
+
+internal fun decodeFriendRecords(value: Any?): List<FriendRecord> =
+    (value as? String).orEmpty().split(RECORD_END).asSequence().filter { it.isNotEmpty() }.take(SOCIAL_MAX_RECORDS)
+        .mapNotNull { entry ->
+            val f = entry.split(FIELD_SEPARATOR)
+            if (f.size != 6 || f[0].isBlank()) return@mapNotNull null
+            FriendRecord(
+                name = f[0],
+                category = f[1],
+                bodyweight = f[2] == "1",
+                weight = f[3].toFloatOrNull()?.takeIf { it.isFinite() } ?: return@mapNotNull null,
+                reps = f[4].toIntOrNull()?.takeIf { it in 1..1000 } ?: return@mapNotNull null,
+                date = f[5].toLongOrNull() ?: 0L,
+            )
+        }.toList()
+
 internal fun parseFriendShare(data: Map<String, Any?>): FriendShare = FriendShare(
     pseudo = data["pseudo"] as? String ?: "",
     updatedAt = millis(data["updatedAt"]),
-    records = (data["records"] as? List<*>).orEmpty().take(SOCIAL_MAX_RECORDS).mapNotNull { raw ->
-        val r = raw as? Map<*, *> ?: return@mapNotNull null
-        val weight = (r["w"] as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: return@mapNotNull null
-        val reps = (r["r"] as? Number)?.toInt()?.takeIf { it in 1..1000 } ?: return@mapNotNull null
-        FriendRecord(
-            name = r["n"] as? String ?: return@mapNotNull null,
-            category = r["c"] as? String ?: "",
-            bodyweight = r["b"] == true,
-            weight = weight,
-            reps = reps,
-            date = (r["d"] as? Number)?.toLong() ?: 0L,
-        )
-    },
+    records = decodeFriendRecords(data["records"]),
 )
+
+/** Noms d'exercices joints dans un signalement : « nom;nom; » (validReport dans firestore.rules). */
+internal fun encodeReportNames(names: List<String>): String =
+    names.asSequence().map { it.take(SOCIAL_NAME_LENGTH) }
+        .filter { it.isNotBlank() && RECORD_END !in it }
+        .take(SOCIAL_MAX_RECORDS).joinToString("") { "$it$RECORD_END" }
+
+internal fun decodeReportNames(value: Any?): List<String> =
+    (value as? String).orEmpty().split(RECORD_END).filter { it.isNotBlank() }.take(SOCIAL_MAX_RECORDS)
 
 /**
  * Ce qui est publié pour les amis : le meilleur record de chaque exercice, réduit au nom,
@@ -136,21 +175,23 @@ internal fun parseFriendShare(data: Map<String, Any?>): FriendShare = FriendShar
 internal fun friendSharePayload(
     exerciseRecords: List<Triple<Exercise, Record?, Int>>,
     clean: (String) -> String = { it.trim().take(SOCIAL_NAME_LENGTH) },
-): List<Map<String, Any>> =
+): List<FriendRecord> =
     exerciseRecords.mapNotNull { (exercise, record, _) ->
-        if (record == null || record.reps < 1 || !record.weight.isFinite()) null else exercise to record
+        if (record == null || record.reps !in 1..MAX_SHARED_REPS || formatSharedWeight(record.weight) == null) null
+        else exercise to record
     }
         .sortedByDescending { (exercise, record) -> calculatePerformance(exercise, record) }
         .take(SOCIAL_MAX_RECORDS)
         .mapNotNull { (exercise, record) ->
             val name = clean(exercise.name).ifBlank { return@mapNotNull null }
-            mapOf(
-                "n" to name,
-                "c" to exercise.category.take(SOCIAL_NAME_LENGTH),
-                "b" to exercise.isBodyweight,
-                "w" to record.weight.toDouble(),
-                "r" to record.reps,
-                "d" to record.date,
+            FriendRecord(
+                name = name,
+                // Catégories de l'application seulement ; les autres s'affichent dans « Autres ».
+                category = exercise.category.takeIf { category -> CATEGORIES.any { it.name == category } }.orEmpty(),
+                bodyweight = exercise.isBodyweight,
+                weight = record.weight,
+                reps = record.reps,
+                date = record.date.coerceAtLeast(0L),
             )
         }
 
@@ -227,7 +268,7 @@ internal class FriendsController(
         cleanName(prefs.getString("local_pseudo", "").orEmpty(), SOCIAL_PSEUDO_LENGTH)
             .ifBlank { cleanName(tr("Athlète"), SOCIAL_PSEUDO_LENGTH) }.ifBlank { "Athlete" }
 
-    private fun payload() = friendSharePayload(exerciseRecords.value) { cleanName(it, SOCIAL_NAME_LENGTH) }
+    private fun payload(): String = encodeFriendRecords(friendSharePayload(exerciseRecords.value) { cleanName(it, SOCIAL_NAME_LENGTH) })
 
     /** uid du compte Google connecté, ou null en mode invité. */
     fun attach(uid: String?) {
@@ -298,9 +339,9 @@ internal class FriendsController(
     }
 
     private fun publishedKey(uid: String) = "social_published_$uid"
-    private fun fingerprint(payload: List<Map<String, Any>>) = (myPseudo() + payload.toString()).hashCode().toString()
+    private fun fingerprint(payload: String) = (myPseudo() + "\n" + payload).hashCode().toString()
 
-    private suspend fun publish(uid: String, records: List<Map<String, Any>>) {
+    private suspend fun publish(uid: String, records: String) {
         shareRef(uid).set(mapOf("pseudo" to myPseudo(), "records" to records, "updatedAt" to FieldValue.serverTimestamp())).await()
         prefs.edit { putString(publishedKey(uid), fingerprint(records)) }
     }
@@ -462,27 +503,41 @@ internal class FriendsController(
         emptyMap()
     }
 
-    fun report(person: SocialPerson, reason: ReportReason, block: Boolean) = action({
-        if (block) tr("Signalement envoyé. Ce profil est bloqué et retiré.") else tr("Signalement envoyé. Merci.")
+    fun report(person: SocialPerson, reason: ReportReason, block: Boolean) = action({ result ->
+        when {
+            result["status"] == "already-reviewed" && block -> tr("Ce profil a déjà été signalé et examiné. Il est bloqué et retiré.")
+            result["status"] == "already-reviewed" -> tr("Ce profil a déjà été signalé et examiné par l'équipe Track.")
+            block -> tr("Signalement envoyé. Ce profil est bloqué et retiré.")
+            else -> tr("Signalement envoyé. Merci.")
+        }
     }) { uid ->
         val profile = _profile.value ?: throw SocialException("no-profile")
         val names = if (profile.friends.any { it.uid == person.uid }) {
-            loadShare(person.uid).getOrNull()?.records?.map { it.name.take(SOCIAL_NAME_LENGTH) }.orEmpty()
+            loadShare(person.uid).getOrNull()?.records?.map { it.name }.orEmpty()
         } else emptyList()
-        commit { batch ->
-            batch.set(db.document("social_reports/${uid}_${person.uid}"), mapOf(
-                "reporter" to uid,
-                "reported" to person.uid,
-                "reason" to reason.key,
-                "at" to FieldValue.serverTimestamp(),
-                "status" to "open",
-                "pseudo" to person.pseudo.take(SOCIAL_PSEUDO_LENGTH),
-                "names" to names.take(SOCIAL_MAX_RECORDS),
-            ))
-            if (block) {
-                cut(batch, uid, profile, person.uid)
-                batch.set(db.document("social/$uid/blocked/${person.uid}"), mapOf("at" to FieldValue.serverTimestamp()))
+        fun blockWrites(batch: WriteBatch) {
+            cut(batch, uid, profile, person.uid)
+            batch.set(db.document("social/$uid/blocked/${person.uid}"), mapOf("at" to FieldValue.serverTimestamp()))
+        }
+        try {
+            commit { batch ->
+                batch.set(db.document("social_reports/${uid}_${person.uid}"), mapOf(
+                    "reporter" to uid,
+                    "reported" to person.uid,
+                    "reason" to reason.key,
+                    "at" to FieldValue.serverTimestamp(),
+                    "status" to "open",
+                    "pseudo" to person.pseudo.take(SOCIAL_PSEUDO_LENGTH),
+                    "names" to encodeReportNames(names),
+                ))
+                if (block) blockWrites(batch)
             }
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            // Un signalement déjà traité par un administrateur ne peut pas être rouvert : on bloque
+            // quand même si c'était demandé. Si ce lot échoue aussi, le refus venait d'ailleurs.
+            if (block) commit(::blockWrites)
+            return@action mapOf("status" to "already-reviewed")
         }
         emptyMap()
     }

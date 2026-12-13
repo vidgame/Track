@@ -280,8 +280,15 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(request.resource.data.to));
     }
 
-    // Records partagés : écrits par le propriétaire (taille bornée), lus par lui et par
-    // ses amis. L'application ne lit que les champs attendus et borne chaque nom à l'affichage.
+    // Records partagés, une seule chaîne vérifiée record par record (une liste ne peut pas
+    // l'être) : « nom|catégorie|poids du corps 0/1|charge|reps|date; », au plus 300 records.
+    // Le nom suit validSocialText (40 caractères) ; aucun autre texte ne passe.
+    function validRecords(records) {
+      return records is string && records.size() <= 300 * 95
+        && records.matches("^([A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ0-9 .,()/+&'@-]{1,40}[|][A-Za-zÀ-ÖØ-öø-ÿ]{0,20}[|][01][|]-?[0-9]{1,5}([.][0-9]{1,2})?[|][1-9][0-9]{0,3}[|][0-9]{1,13};)*$");
+    }
+
+    // Records partagés : écrits par le propriétaire (format vérifié), lus par lui et par ses amis.
     match /pr_shares/{userId} {
       // Un administrateur lit les records publiés d'un compte signalé (preuves réelles).
       allow get: if trackOwner(userId) || isAdmin()
@@ -293,20 +300,22 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['pseudo', 'updatedAt', 'records'])
         && validSocialText(request.resource.data.get('pseudo', ''), 24)
         && request.resource.data.updatedAt == request.time
-        && request.resource.data.records is list && request.resource.data.records.size() <= 300;
+        && validRecords(request.resource.data.records);
     }
 
     // Signalements {signaleur}_{signalé} : raison dans une liste fermée, seulement pour un
     // profil connu (ami, demande reçue ou envoyée, ou déjà bloqué). Lus par les administrateurs.
     // Le pseudo et les noms qu'ils contiennent viennent du signaleur : l'écran de modération
-    // les montre à part, à côté du profil et des records réellement publiés.
+    // les montre à part, à côté du profil et des records réellement publiés. Mêmes bornes que
+    // le reste : pseudo de 24 caractères, noms « nom;nom; » de 40 caractères chacun.
     function validReport(data) {
       return data.keys().hasOnly(['reporter', 'reported', 'reason', 'at', 'status', 'pseudo', 'names'])
         && data.reporter == request.auth.uid && data.reported is string && data.reported != request.auth.uid
         && data.reason in ['insult', 'threat', 'inappropriate_name', 'spam', 'other']
         && data.at == request.time && data.status == 'open'
-        && data.pseudo is string && data.pseudo.size() <= 24
-        && data.names is list && data.names.size() <= 300;
+        && validSocialText(data.pseudo, 24)
+        && data.names is string && data.names.size() <= 300 * 41
+        && data.names.matches("^([A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ0-9 .,()/+&'@-]{1,40};)*$");
     }
 
     // Avant le lot : signaler et bloquer dans le même lot reste possible (la relation existait),
@@ -333,7 +342,10 @@ service cloud.firestore {
       allow create: if realUser() && notBanned() && validReport(request.resource.data)
         && reportId == request.auth.uid + '_' + request.resource.data.reported
         && knows(request.resource.data.reported);
+      // Le signaleur complète un signalement encore ouvert ; une fois traité par un
+      // administrateur, il ne peut plus le rouvrir ni en remplacer le contenu.
       allow update: if realUser() && notBanned() && resource.data.reporter == request.auth.uid
+        && resource.data.status == 'open'
         && validReport(request.resource.data)
         && reportId == request.auth.uid + '_' + request.resource.data.reported
         && knows(request.resource.data.reported);

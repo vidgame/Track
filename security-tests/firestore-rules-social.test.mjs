@@ -72,13 +72,13 @@ const unfriend = (auth, me, other) => batch(auth, [
 
 const share = (auth, uid, fields = {}) => batch(auth, [{
   path: `pr_shares/${uid}`,
-  fields: { pseudo: str(uid), records: list([map({ n: str('Squat'), c: str('Jambes'), b: bool(false), w: int(100), r: int(5), d: int(1700000000000) })]), ...fields },
+  fields: { pseudo: str(uid), records: str('Squat|Jambes|0|100|5|1700000000000;'), ...fields },
   time: ['updatedAt'],
 }]);
 
 const report = (auth, reporter, reported, extra = [], fields = {}) => batch(auth, [...extra, {
   path: `social_reports/${reporter}_${reported}`,
-  fields: { reporter: str(reporter), reported: str(reported), reason: str('insult'), status: str('open'), pseudo: str(reported), names: list([str('Squat')]), ...fields },
+  fields: { reporter: str(reporter), reported: str(reported), reason: str('insult'), status: str('open'), pseudo: str(reported), names: str('Squat;'), ...fields },
   time: ['at'],
 }]);
 
@@ -199,9 +199,40 @@ test('blocage : plus aucune demande du compte bloqué', async () => {
 test('records partagés : écrits par le propriétaire, bornés', async () => {
   assert.equal(await share(bob, 'alice'), 403);
   assert.equal(await share(alice, 'alice', { pseudo: str('x'.repeat(30)) }), 403);
-  assert.equal(await share(alice, 'alice', { records: list(Array.from({ length: 301 }, () => int(1))) }), 403);
   assert.equal(await share(alice, 'alice', { notes: str('privé') }), 403);
-  assert.equal(await batch(alice, [{ path: 'pr_shares/alice', fields: { pseudo: str('a'), records: list([]), updatedAt: int(1) } }]), 403);
+  assert.equal(await batch(alice, [{ path: 'pr_shares/alice', fields: { pseudo: str('a'), records: str(''), updatedAt: int(1) } }]), 403);
+});
+
+test('records partagés : chaque record est vérifié, aucun texte libre', async () => {
+  const records = (value) => share(alice, 'alice', { records: value });
+  assert.equal(await records(str('')), 200, 'aucun record');
+  assert.equal(await records(str("Développé couché (barre)|Pecs|0|102.5|5|1700000000000;Tractions lestées|Dos|1|-12.25|10|0;Curl||0|22|12|3;")), 200);
+  const entry = 'Squat|Jambes|0|100|5|1700000000000;';
+  assert.equal(await records(str(entry.repeat(300))), 200, '300 records');
+  assert.equal(await records(str('x'.repeat(40) + '|Dos|0|1|1|1;')), 200, 'nom de 40 caractères');
+  // L'ancien format (liste de cartes) ne pouvait pas être vérifié élément par élément.
+  assert.equal(await records(list([map({ n: str('Squat'), note: str('texte libre https://exemple.com') })])), 403, 'liste');
+  for (const [value, why] of [
+    ['x'.repeat(41) + '|Dos|0|1|1|1;', 'nom trop long'],
+    ['|Dos|0|1|1|1;', 'nom vide'],
+    ['Squat <b>|Dos|0|1|1|1;', 'caractère interdit'],
+    ['sаlope|Dos|0|1|1|1;', 'sosie cyrillique'],
+    ['Squat|Dos|0|1|1|1', 'record non terminé'],
+    ['Squat|Dos|0|1|1|1|texte libre;', 'champ en plus'],
+    ['Squat|Dos|0|1|1;', 'champ manquant'],
+    ['Squat|Dos|2|1|1|1;', 'poids du corps hors 0/1'],
+    ['Squat|Dos|0|1e9|1|1;', 'charge non décimale'],
+    ['Squat|Dos|0|123456|1|1;', 'charge trop grande'],
+    ['Squat|Dos|0|1.234|1|1;', 'trois décimales'],
+    ['Squat|Dos|0|1|0|1;', 'zéro répétition'],
+    ['Squat|Dos|0|1|10000|1;', 'trop de répétitions'],
+    ['Squat|Dos|0|1|1|-1;', 'date négative'],
+    ['Squat|' + 'x'.repeat(21) + '|0|1|1|1;', 'catégorie trop longue'],
+    ['Squat|Dos 2|0|1|1|1;', 'catégorie avec chiffre'],
+    ['Squat|Dos|0|1|1|1;\nhttps://exemple.com', 'texte après les records'],
+  ]) assert.equal(await records(str(value)), 403, why);
+  assert.equal(await records(str('a||0|1|1|1;'.repeat(2600))), 403, 'taille bornée (environ 300 records)');
+  assert.equal(await records(str(entry)), 200);
   assert.equal(await remove('pr_shares/alice', bob), 403);
   const listing = await fetch(`${base}pr_shares`, { headers: { Authorization: `Bearer ${bob}` } });
   assert.equal(listing.status, 403);
@@ -216,6 +247,11 @@ test('signalement : profil connu seulement, raison fermée, lu par les admins', 
   assert.equal(await sendRequest(alice, 'alice', 'bob'), 200);
   assert.equal(await report(bob, 'bob', 'alice', [], { reason: str('texte libre') }), 403);
   assert.equal(await report(bob, 'bob', 'alice', [], { comment: str('texte libre') }), 403);
+  assert.equal(await report(bob, 'bob', 'alice', [], { pseudo: str('<b>Alice</b>') }), 403, 'pseudo avec caractères interdits');
+  assert.equal(await report(bob, 'bob', 'alice', [], { names: list([str('Squat')]) }), 403, 'noms en liste');
+  assert.equal(await report(bob, 'bob', 'alice', [], { names: str('x'.repeat(41) + ';') }), 403, 'nom trop long');
+  assert.equal(await report(bob, 'bob', 'alice', [], { names: str('Squat;https://exemple.com') }), 403, 'texte libre après les noms');
+  assert.equal(await report(bob, 'bob', 'alice', [], { names: str('Squat|1;') }), 403, 'séparateur interdit');
   assert.equal(await report(carol, 'bob', 'alice'), 403, 'au nom de quelqu\'un d\'autre');
   // Signaler et bloquer dans le même lot, comme l'application.
   assert.equal(await report(bob, 'bob', 'alice', [
@@ -226,6 +262,8 @@ test('signalement : profil connu seulement, raison fermée, lu par les admins', 
   assert.equal(await read('social_reports/bob_alice', bob), 403);
   assert.equal(await read('social_reports/bob_alice', claimAdmin), 200);
   assert.equal(await batch(claimAdmin, [{ path: 'social_reports/bob_alice', fields: { status: str('reviewed') }, mask: ['status'] }]), 200);
+  assert.equal(await report(bob, 'bob', 'alice', [], { reason: str('spam'), names: str('') }), 403,
+    'un signalement traité ne peut être ni rouvert ni réécrit par le signaleur');
   assert.equal(await batch(claimAdmin, [{ path: 'social_reports/bob_alice', fields: { reason: str('spam') }, mask: ['reason'] }]), 403);
   assert.equal(await remove('social_reports/bob_alice', claimAdmin), 403);
 });

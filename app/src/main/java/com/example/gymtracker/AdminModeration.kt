@@ -79,7 +79,7 @@ internal fun parseSocialReport(id: String, data: Map<String, Any?>): SocialRepor
         at = millis(data["at"]),
         status = data["status"] as? String ?: "open",
         pseudo = (data["pseudo"] as? String).orEmpty().take(SOCIAL_PSEUDO_LENGTH),
-        names = (data["names"] as? List<*>)?.filterIsInstance<String>()?.map { it.take(SOCIAL_NAME_LENGTH) }.orEmpty(),
+        names = decodeReportNames(data["names"]).map { it.take(SOCIAL_NAME_LENGTH) },
     )
 }
 
