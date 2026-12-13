@@ -44,7 +44,8 @@ internal class TextModerator(blocklistJson: String) {
 
     fun censor(text: String?): String {
         if (text.isNullOrEmpty()) return ""
-        val joined = Normalizer.normalize(text, Normalizer.Form.NFC)
+        // NFKC : les variantes de compatibilité (𝐟𝐮𝐜𝐤, ｆｕｃｋ, ﬁ, ²) deviennent les lettres simples.
+        val joined = Normalizer.normalize(text, Normalizer.Form.NFKC)
         val mask = BooleanArray(joined.length)
         fun hide(start: Int, end: Int) { for (i in start until end) mask[i] = true }
 
@@ -87,14 +88,21 @@ internal class TextModerator(blocklistJson: String) {
 
     private fun plain(value: String?, maxLength: Int, disallowed: Regex): String {
         if (value == null) return ""
-        val spaced = SPACES.replace(disallowed.replace(Normalizer.normalize(value, Normalizer.Form.NFC), " "), " ").trim()
+        val spaced = SPACES.replace(disallowed.replace(Normalizer.normalize(value, Normalizer.Form.NFKC), " "), " ").trim()
         val points = spaced.codePoints().limit(maxLength.toLong()).toArray()
         return String(points, 0, points.size).trim()
     }
 
     internal companion object {
-        private val PUBLISH_DISALLOWED = Regex("[^\\p{L}\\p{M}\\p{N} \\-'.,()/+&]")
-        private val DISPLAY_DISALLOWED = Regex("[^\\p{L}\\p{M}\\p{N} \\-'.,()/+&@]")
+        /**
+         * Lettres latines (accents compris, après NFKC) et chiffres 0-9 : les autres alphabets,
+         * dont les lettres cyrilliques ou grecques qui imitent les latines (« sаlope » avec un
+         * « а » cyrillique), sont remplacés par des espaces. Même jeu que validSocialText
+         * (firestore.rules) : ASCII, Latin-1, Latin étendu A et B, Latin étendu additionnel.
+         */
+        internal const val LATIN_LETTERS = "A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF"
+        private val PUBLISH_DISALLOWED = Regex("[^${LATIN_LETTERS}0-9 \\-'.,()/+&]")
+        private val DISPLAY_DISALLOWED = Regex("[^${LATIN_LETTERS}0-9 \\-'.,()/+&@]")
         private val SPACES = Regex("\\s+")
         private const val CENSOR = '@'
         private const val MIN_HIDDEN_DIGITS = 7
@@ -110,9 +118,25 @@ internal class TextModerator(blocklistJson: String) {
         private val NUMBER_RUN = Regex("\\d[\\d\\s.-]*\\d")
         private val LEET = mapOf('0' to 'o', '1' to 'i', '3' to 'e', '4' to 'a', '5' to 's', '7' to 't', '@' to 'a', '$' to 's')
 
+        /**
+         * Lettres qui imitent une lettre latine simple sans s'y décomposer : latines admises à la
+         * publication (ı, ł, ø…), puis cyrilliques et grecques, filtrées à la publication mais
+         * reconnues quand même si elles arrivent jusqu'ici.
+         */
+        private val LOOKALIKES: Map<Char, Char> = buildMap {
+            // Chaque paire : sosie, puis lettre latine.
+            fun pairs(list: String) = list.split(' ').forEach { require(it.length == 2) { it }; put(it[0], it[1]) }
+            pairs("ıi łl ŀl øo đd ħh ŧt ƀb ƚl ǀl ȷj ɨi ʉu ƶz ȥz")
+            // Cyrillique.
+            pairs("аa вb сc еe һh іi јj кk мm нh оo рp ѕs тt уy хx ԁd ԛq ԝw ӏl ґr џu ёe їi")
+            // Grec.
+            pairs("αa βb εe ηn ιi κk νv οo ρp τt υu χx ζz μu")
+        }
+
         fun normalizeToken(token: String): String {
-            val stripped = MARKS.replace(Normalizer.normalize(token.lowercase(Locale.ROOT), Normalizer.Form.NFD), "")
-            return buildString(stripped.length) { stripped.forEach { append(LEET[it] ?: it) } }
+            val folded = Normalizer.normalize(token, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+            val stripped = MARKS.replace(Normalizer.normalize(folded, Normalizer.Form.NFD), "")
+            return buildString(stripped.length) { stripped.forEach { append(LEET[it] ?: LOOKALIKES[it] ?: it) } }
         }
 
         /** « fuuuuck » → « fuck » et « fuuck » : seules les répétitions de 3 lettres ou plus sont réduites. */

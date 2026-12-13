@@ -177,17 +177,31 @@ service cloud.firestore {
     // Compte exclu de la fonction Amis par un administrateur (écran de modération) :
     // plus de demande, plus d'acceptation, plus de publication ni de lecture de records.
     function notBanned() {
-      return !exists(/databases/$(database)/documents/social_bans/$(request.auth.uid));
+      return notBannedUid(request.auth.uid);
+    }
+
+    function notBannedUid(uid) {
+      return !exists(/databases/$(database)/documents/social_bans/$(uid));
+    }
+
+    // Une relation existe déjà avec other : ami, ou demande dans un sens ou dans l'autre.
+    function related(other) {
+      return exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(other))
+        || exists(/databases/$(database)/documents/friend_requests/$(other + '_' + request.auth.uid))
+        || exists(/databases/$(database)/documents/friend_requests/$(request.auth.uid + '_' + other));
     }
 
     function validFriendCode(code) {
       return code is string && code.matches('^[A-HJ-NP-Z2-9]{10}$');
     }
 
-    // Même jeu de caractères que cleanName (SocialModeration.kt), plus « @ » (texte masqué).
+    // Même jeu de caractères que cleanName (SocialModeration.kt), plus « @ » (texte masqué) :
+    // lettres latines (ASCII, Latin-1, Latin étendu A et B, Latin étendu additionnel) et 0-9.
+    // Les autres alphabets sont refusés, dont les lettres cyrilliques ou grecques qui imitent
+    // les latines et passeraient sinon la liste de mots interdits.
     function validSocialText(value, max) {
       return value is string && value.size() <= max
-        && value.matches("^[\\p{L}\\p{M}\\p{N} .,()/+&'@-]*$");
+        && value.matches("^[A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ0-9 .,()/+&'@-]*$");
     }
 
     function validFriendEntry(data) {
@@ -197,7 +211,9 @@ service cloud.firestore {
 
     // Profil social : code ami actif et pseudo. Lu et écrit par son seul propriétaire.
     match /social/{userId} {
-      allow get, delete: if trackOwner(userId);
+      // Un administrateur lit le profil d'un compte signalé (pseudo réel, pas celui du signalement).
+      allow get: if trackOwner(userId) || isAdmin();
+      allow delete: if trackOwner(userId);
       allow create, update: if trackOwner(userId)
         && request.resource.data.keys().hasOnly(['code', 'pseudo'])
         && validFriendCode(request.resource.data.get('code', ''))
@@ -207,22 +223,25 @@ service cloud.firestore {
       //  - le propriétaire ajoute friendId qui lui a envoyé une demande ;
       //  - friendId s'ajoute chez le propriétaire en acceptant la demande de celui-ci.
       // Chacun des deux peut retirer l'entrée (retrait des deux côtés), et l'ami peut
-      // y mettre à jour son propre pseudo.
+      // y mettre à jour son propre pseudo. Aucune amitié ne se crée avec un compte exclu, et
+      // un administrateur retire les amitiés d'un compte qu'il exclut.
       match /friends/{friendId} {
-        allow get, list: if trackOwner(userId);
-        allow create: if realUser() && notBanned() && friendId != userId && validFriendEntry(request.resource.data)
+        allow get, list: if trackOwner(userId) || isAdmin();
+        allow create: if realUser() && notBannedUid(userId) && notBannedUid(friendId)
+          && friendId != userId && validFriendEntry(request.resource.data)
           && ((request.auth.uid == userId && exists(/databases/$(database)/documents/friend_requests/$(friendId + '_' + userId)))
             || (request.auth.uid == friendId && exists(/databases/$(database)/documents/friend_requests/$(userId + '_' + friendId))));
-        allow update: if realUser() && request.auth.uid == friendId
+        allow update: if realUser() && notBanned() && request.auth.uid == friendId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pseudo'])
           && validSocialText(request.resource.data.get('pseudo', ''), 24);
-        allow delete: if realUser() && (request.auth.uid == userId || request.auth.uid == friendId);
+        allow delete: if isAdmin() || (realUser() && (request.auth.uid == userId || request.auth.uid == friendId));
       }
 
-      // Comptes bloqués : ils ne peuvent plus envoyer de demande à userId.
+      // Comptes bloqués : ils ne peuvent plus envoyer de demande à userId. On ne bloque qu'un
+      // compte avec qui on a une relation (ami ou demande), lue avant le lot qui la rompt.
       match /blocked/{blockedId} {
         allow get, list, delete: if trackOwner(userId);
-        allow create: if trackOwner(userId) && blockedId != userId
+        allow create: if trackOwner(userId) && blockedId != userId && related(blockedId)
           && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
       }
     }
@@ -239,12 +258,13 @@ service cloud.firestore {
     }
 
     // Demande d'ami {from}_{to} : on doit connaître le code ami du destinataire, ne pas
-    // être bloqué par lui ni déjà son ami. Lue et supprimée par les deux personnes.
+    // être bloqué par lui ni déjà son ami, et aucun des deux ne doit être exclu. Lue et
+    // supprimée par les deux personnes, et par un administrateur (exclusion).
     match /friend_requests/{requestId} {
-      allow get, list: if realUser()
-        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
-      allow delete: if realUser()
-        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow get, list: if isAdmin() || (realUser()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid));
+      allow delete: if isAdmin() || (realUser()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid));
       allow update: if false;
       allow create: if realUser() && notBanned()
         && request.resource.data.keys().hasOnly(['from', 'to', 'code', 'pseudo', 'at'])
@@ -254,6 +274,7 @@ service cloud.firestore {
         && validFriendCode(request.resource.data.code)
         && validSocialText(request.resource.data.get('pseudo', ''), 24)
         && request.resource.data.at == request.time
+        && notBannedUid(request.resource.data.to)
         && get(/databases/$(database)/documents/friend_codes/$(request.resource.data.code)).data.uid == request.resource.data.to
         && !exists(/databases/$(database)/documents/social/$(request.resource.data.to)/blocked/$(request.auth.uid))
         && !exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(request.resource.data.to));
@@ -262,7 +283,8 @@ service cloud.firestore {
     // Records partagés : écrits par le propriétaire (taille bornée), lus par lui et par
     // ses amis. L'application ne lit que les champs attendus et borne chaque nom à l'affichage.
     match /pr_shares/{userId} {
-      allow get: if trackOwner(userId)
+      // Un administrateur lit les records publiés d'un compte signalé (preuves réelles).
+      allow get: if trackOwner(userId) || isAdmin()
         || (realUser() && notBanned() && exists(/databases/$(database)/documents/social/$(userId)/friends/$(request.auth.uid)));
       allow list: if false;
       // Un administrateur peut retirer des records publiés (modération).
@@ -275,7 +297,9 @@ service cloud.firestore {
     }
 
     // Signalements {signaleur}_{signalé} : raison dans une liste fermée, seulement pour un
-    // profil connu (ami, auteur d'une demande reçue, ou bloqué). Lus par les administrateurs.
+    // profil connu (ami, demande reçue ou envoyée, ou déjà bloqué). Lus par les administrateurs.
+    // Le pseudo et les noms qu'ils contiennent viennent du signaleur : l'écran de modération
+    // les montre à part, à côté du profil et des records réellement publiés.
     function validReport(data) {
       return data.keys().hasOnly(['reporter', 'reported', 'reason', 'at', 'status', 'pseudo', 'names'])
         && data.reporter == request.auth.uid && data.reported is string && data.reported != request.auth.uid
@@ -285,11 +309,11 @@ service cloud.firestore {
         && data.names is list && data.names.size() <= 300;
     }
 
+    // Avant le lot : signaler et bloquer dans le même lot reste possible (la relation existait),
+    // bloquer n'importe quel compte pour pouvoir le signaler ne l'est pas.
     function knows(other) {
-      return exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(other))
-        || exists(/databases/$(database)/documents/friend_requests/$(other + '_' + request.auth.uid))
-        || exists(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other))
-        || existsAfter(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other));
+      return related(other)
+        || exists(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other));
     }
 
     // Exclusions : écrites par les administrateurs ; le compte concerné peut lire la sienne
@@ -306,10 +330,10 @@ service cloud.firestore {
 
     match /social_reports/{reportId} {
       allow read: if isAdmin();
-      allow create: if realUser() && validReport(request.resource.data)
+      allow create: if realUser() && notBanned() && validReport(request.resource.data)
         && reportId == request.auth.uid + '_' + request.resource.data.reported
         && knows(request.resource.data.reported);
-      allow update: if realUser() && resource.data.reporter == request.auth.uid
+      allow update: if realUser() && notBanned() && resource.data.reporter == request.auth.uid
         && validReport(request.resource.data)
         && reportId == request.auth.uid + '_' + request.resource.data.reported
         && knows(request.resource.data.reported);

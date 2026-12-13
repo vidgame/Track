@@ -31,8 +31,12 @@ class SocialModerationTest {
 
     @Test fun publishedTextsMatchTheFirestoreRules() {
         // Même jeu de caractères que validSocialText (firestore.rules).
-        val allowed = Regex("^[\\p{L}\\p{M}\\p{N} .,()/+&'@-]*$")
-        listOf("Développé <couché> 🔥", "Curl connard\nwww.site.com", "@john #1 \"x\" ; DROP").forEach {
+        val allowed = Regex("^[${TextModerator.LATIN_LETTERS}0-9 .,()/+&'@-]*$")
+        val rules = File(folder, "../firestore.rules").readText()
+        assertTrue("firestore.rules : même jeu de caractères", rules.contains("^[A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ0-9 .,()/+&'@-]*$"))
+        assertTrue(allowed.matches("A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ"))
+        listOf("Développé <couché> 🔥", "Curl connard\nwww.site.com", "@john #1 \"x\" ; DROP",
+            "sаlope", "Ωmega curl ①", "Squat 𝟏𝟎𝟎 ｋｇ", "Ŀa̧̧̧̧ zalgo").forEach {
             val clean = moderator.cleanName(it, 40)
             assertTrue(clean, allowed.matches(clean))
             assertTrue(clean, clean.length <= 40)

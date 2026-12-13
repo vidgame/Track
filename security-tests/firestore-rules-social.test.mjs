@@ -10,6 +10,7 @@ const bob = token('bob', { email: 'bob@example.invalid' });
 const carol = token('carol', { email: 'carol@example.invalid' });
 const anonymousBob = token('bob', { provider: 'anonymous' });
 const claimAdmin = token('claim-admin', { email: 'admin@example.invalid', claims: { admin: true } });
+const listedAdmin = token('listed-admin', { email: 'Admin@example.invalid' });
 
 const CODES = { alice: 'AAAAAAAAAA', bob: 'BBBBBBBBBB', carol: 'CCCCCCCCCC' };
 const name = (path) => `projects/${project}/databases/(default)/documents/${path}`;
@@ -82,6 +83,7 @@ const report = (auth, reporter, reported, extra = [], fields = {}) => batch(auth
 }]);
 
 before(async () => {
+  assert.equal(await write('app_config/admins', OWNER, doc({ emails: list([str('Admin@example.invalid')]) })), 200);
   assert.equal(await setup(alice, 'alice'), 200);
   assert.equal(await setup(bob, 'bob'), 200);
   assert.equal(await setup(carol, 'carol'), 200);
@@ -98,6 +100,19 @@ test('profil : propriétaire seulement, code et pseudo validés', async () => {
   assert.equal(await write('social/alice', alice, doc({ code: str(CODES.alice), pseudo: str('x'.repeat(25)) })), 403);
   assert.equal(await write('social/alice', alice, doc({ code: str(CODES.alice), pseudo: str('Alice'), email: str('a@b') })), 403);
   assert.equal(await write('social/alice', anonymousBob, doc({ code: str(CODES.alice), pseudo: str('x') })), 403);
+});
+
+test('textes : lettres latines seulement (pas de sosie cyrillique ni de lettre mathématique)', async () => {
+  const pseudo = (value) => write('social/alice', alice, doc({ code: str(CODES.alice), pseudo: str(value) }));
+  assert.equal(await pseudo('sаlope'), 403, '« а » cyrillique');
+  assert.equal(await pseudo('𝐟𝐮𝐜𝐤'), 403, 'lettres mathématiques');
+  assert.equal(await pseudo('ｆｕｃｋ'), 403, 'pleine largeur');
+  assert.equal(await pseudo('Ωmega'), 403, 'grec');
+  assert.equal(await pseudo('Squat ①'), 403, 'chiffre entouré');
+  assert.equal(await pseudo('é'.repeat(24)), 200, '24 lettres accentuées tiennent dans la limite');
+  assert.equal(await pseudo('Ærøskøbing Łódź Ḁỿ'), 200);
+  assert.equal(await pseudo("J-P. O'Neil (2) &/+ @@"), 200);
+  assert.equal(await pseudo('alice'), 200);
 });
 
 test('code ami : lu un par un, jamais parcouru ni volé', async () => {
@@ -166,7 +181,12 @@ test('on ne peut pas forcer une amitié', async () => {
 });
 
 test('blocage : plus aucune demande du compte bloqué', async () => {
-  assert.equal(await batch(bob, [{ path: 'social/bob/blocked/carol', time: ['at'] }]), 200);
+  assert.equal(await batch(bob, [{ path: 'social/bob/blocked/carol', time: ['at'] }]), 403, 'aucune relation avec carol');
+  assert.equal(await sendRequest(carol, 'carol', 'bob'), 200);
+  assert.equal(await batch(bob, [
+    { delete: 'friend_requests/carol_bob' },
+    { path: 'social/bob/blocked/carol', time: ['at'] },
+  ]), 200, 'bloquer l\'auteur d\'une demande reçue');
   assert.equal(await batch(carol, [{ path: 'social/bob/blocked/alice', time: ['at'] }]), 403);
   assert.equal(await sendRequest(carol, 'carol', 'bob'), 403);
   assert.equal(await remove('social/bob/blocked/carol', bob), 200);
@@ -191,6 +211,8 @@ test('records partagés : écrits par le propriétaire, bornés', async () => {
 
 test('signalement : profil connu seulement, raison fermée, lu par les admins', async () => {
   assert.equal(await report(bob, 'bob', 'alice'), 403, 'aucune relation');
+  assert.equal(await report(bob, 'bob', 'alice', [{ path: 'social/bob/blocked/alice', time: ['at'] }]), 403,
+    'bloquer n\'importe qui pour pouvoir le signaler');
   assert.equal(await sendRequest(alice, 'alice', 'bob'), 200);
   assert.equal(await report(bob, 'bob', 'alice', [], { reason: str('texte libre') }), 403);
   assert.equal(await report(bob, 'bob', 'alice', [], { comment: str('texte libre') }), 403);
@@ -206,6 +228,17 @@ test('signalement : profil connu seulement, raison fermée, lu par les admins', 
   assert.equal(await batch(claimAdmin, [{ path: 'social_reports/bob_alice', fields: { status: str('reviewed') }, mask: ['status'] }]), 200);
   assert.equal(await batch(claimAdmin, [{ path: 'social_reports/bob_alice', fields: { reason: str('spam') }, mask: ['reason'] }]), 403);
   assert.equal(await remove('social_reports/bob_alice', claimAdmin), 403);
+});
+
+test('signalement : une demande envoyée suffit', async () => {
+  const gus = token('gus');
+  const hal = token('hal');
+  assert.equal(await setup(gus, 'gus', 'Gus', 'GGGGGGGGGG'), 200);
+  assert.equal(await setup(hal, 'hal', 'Hal', 'HHHHHHHHHH'), 200);
+  assert.equal(await report(gus, 'gus', 'hal'), 403);
+  assert.equal(await sendRequest(gus, 'gus', 'hal', 'HHHHHHHHHH'), 200);
+  assert.equal(await report(gus, 'gus', 'hal'), 200);
+  assert.equal(await remove('friend_requests/gus_hal', gus), 200);
 });
 
 // --- Modération ----------------------------------------------------------------------
@@ -240,6 +273,49 @@ test('exclusion par un admin : plus de demande, d\'acceptation, de publication n
   assert.equal(await remove('social_bans/erin', erin), 403);
   assert.equal(await remove('social_bans/erin', claimAdmin), 200);
   assert.equal(await share(erin, 'erin'), 200);
+});
+
+test('exclusion : amitiés figées, demandes en attente inutilisables, preuves lisibles par l\'admin', async () => {
+  const ida = token('ida');
+  const jon = token('jon');
+  const kim = token('kim');
+  assert.equal(await setup(ida, 'ida', 'Ida', 'JJJJJJJJJA'), 200);
+  assert.equal(await setup(jon, 'jon', 'Jon', 'JJJJJJJJJB'), 200);
+  assert.equal(await setup(kim, 'kim', 'Kim', 'JJJJJJJJJC'), 200);
+  assert.equal(await sendRequest(ida, 'ida', 'jon', 'JJJJJJJJJB'), 200);
+  assert.equal(await accept(jon, 'jon', 'ida'), 200);
+  assert.equal(await sendRequest(ida, 'ida', 'kim', 'JJJJJJJJJC'), 200, 'demande en attente avant l\'exclusion');
+  assert.equal(await share(ida, 'ida'), 200);
+
+  // Preuves : un admin lit le profil et les records réels, pas les autres comptes.
+  assert.equal(await read('social/ida', listedAdmin), 200);
+  assert.equal(await read('pr_shares/ida', listedAdmin), 200);
+  assert.equal(await read('social/ida/friends', listedAdmin), 200);
+  assert.equal(await read('social/ida', kim), 403);
+  assert.equal(await read('social/ida/friends', jon), 403);
+  assert.equal(await query(listedAdmin, 'from', 'ida'), 200);
+
+  assert.equal(await batch(claimAdmin, [{ path: 'social_bans/ida',
+    fields: { reason: str('insult'), by: str('claim-admin') }, time: ['at'] }]), 200);
+
+  assert.equal(await batch(ida, [{ path: 'social/jon/friends/ida', fields: { pseudo: str('Nouveau') }, mask: ['pseudo'] }]), 403,
+    'plus de changement de pseudo chez ses amis');
+  assert.equal(await accept(kim, 'kim', 'ida'), 403, 'une demande en attente ne peut plus être acceptée');
+  assert.equal(await sendRequest(kim, 'kim', 'ida', 'JJJJJJJJJA'), 403, 'plus de demande vers un compte exclu');
+  assert.equal(await report(ida, 'ida', 'jon'), 403, 'un compte exclu ne signale plus');
+  assert.equal(await report(jon, 'jon', 'ida'), 200, 'il peut toujours être signalé');
+
+  // L'admin coupe tout : amitiés des deux côtés et demandes (l'admin listé passe par app_config/admins).
+  assert.equal(await batch(jon, [{ delete: 'friend_requests/ida_kim' }]), 403);
+  assert.equal(await batch(listedAdmin, [
+    { delete: 'social/ida/friends/jon' },
+    { delete: 'social/jon/friends/ida' },
+    { delete: 'friend_requests/ida_kim' },
+    { delete: 'pr_shares/ida' },
+    ...Array.from({ length: 40 }, (_, i) => ({ delete: `social/ida/friends/absent${i}` })),
+  ]), 200);
+  assert.equal(await read('social/jon/friends/ida', jon), 404);
+  assert.equal(await remove('social_bans/ida', claimAdmin), 200);
 });
 
 test('signalements : liste des signalements ouverts pour les admins seulement', async () => {

@@ -24,6 +24,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
@@ -46,8 +49,20 @@ internal data class SocialReport(
     val names: List<String>,
 )
 
+/**
+ * Ce que le compte signalé publie réellement, lu par l'administrateur : le pseudo et les noms
+ * d'un signalement viennent du signaleur et peuvent être inventés.
+ * [pseudo] null : plus de profil Amis ; [names] null : records non partagés.
+ */
+internal data class LiveProfile(val pseudo: String?, val names: List<String>?, val friends: Int)
+
 /** Signalements regroupés par compte signalé, le plus signalé d'abord. */
-internal data class ReportedAccount(val uid: String, val reports: List<SocialReport>, val banned: Boolean) {
+internal data class ReportedAccount(
+    val uid: String,
+    val reports: List<SocialReport>,
+    val banned: Boolean,
+    val live: LiveProfile? = null,
+) {
     val pseudo get() = reports.maxBy { it.at }.pseudo
     val names get() = reports.flatMap { it.names }.distinct()
     val lastAt get() = reports.maxOf { it.at }
@@ -111,7 +126,24 @@ internal object AdminModeration {
         val reports = db.collection("social_reports").whereIn("status", statuses).limit(300)
             .get(Source.SERVER).await().documents.mapNotNull { d -> d.data?.let { parseSocialReport(d.id, it) } }
         val banned = db.collection("social_bans").get(Source.SERVER).await().documents.map { it.id }.toSet()
-        return groupReports(reports, banned)
+        return coroutineScope {
+            groupReports(reports, banned).map { account ->
+                async { account.copy(live = runCatchingCancellable { live(account.uid) }.getOrNull()) }
+            }.awaitAll()
+        }
+    }
+
+    /** Profil, records publiés et nombre d'amis du compte, tels qu'ils sont dans Firestore. */
+    private suspend fun live(uid: String): LiveProfile = coroutineScope {
+        val profile = async { db.document("social/$uid").get(Source.SERVER).await() }
+        val share = async { db.document("pr_shares/$uid").get(Source.SERVER).await() }
+        val friends = async { db.collection("social/$uid/friends").get(Source.SERVER).await().size() }
+        val snapshot = profile.await()
+        LiveProfile(
+            pseudo = if (snapshot.exists()) snapshot.getString("pseudo").orEmpty().take(SOCIAL_PSEUDO_LENGTH) else null,
+            names = share.await().data?.let(::parseFriendShare)?.records?.map { it.name.take(SOCIAL_NAME_LENGTH) },
+            friends = friends.await(),
+        )
     }
 
     /** Classe les signalements sans suite. */
@@ -125,7 +157,10 @@ internal object AdminModeration {
 
     /**
      * Exclut le compte de la fonction Amis : il ne peut plus envoyer ni accepter de demande,
-     * publier ou lire des records ; ses records publiés sont retirés tout de suite.
+     * publier ou lire des records ; ses records publiés sont retirés tout de suite. Ensuite, ses
+     * amitiés (des deux côtés) et ses demandes en cours sont supprimées : son pseudo disparaît
+     * des listes de ses amis et une demande en attente ne peut plus être acceptée. Si cette
+     * seconde étape échoue, l'exclusion reste en place et « Exclure » peut être relancé.
      */
     suspend fun ban(account: ReportedAccount, reason: String) {
         val admin = FirebaseAuth.getInstance().currentUser?.uid ?: error(tr("Connecte-toi d'abord."))
@@ -137,6 +172,20 @@ internal object AdminModeration {
             batch.update(db.document("social_reports/${it.id}"), "status", "actioned")
         }
         batch.commit().await()
+        cutAll(account.uid)
+    }
+
+    private suspend fun cutAll(uid: String) {
+        val friends = db.collection("social/$uid/friends").get(Source.SERVER).await().documents.map { it.id }
+        val requests = listOf("from", "to").flatMap { field ->
+            db.collection("friend_requests").whereEqualTo(field, uid).get(Source.SERVER).await().documents.map { it.reference }
+        }
+        val refs = friends.flatMap { listOf(db.document("social/$uid/friends/$it"), db.document("social/$it/friends/$uid")) } + requests
+        refs.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(it) }
+            batch.commit().await()
+        }
     }
 
     suspend fun unban(account: ReportedAccount) {
@@ -200,6 +249,8 @@ internal fun AdminModerationScreen(onBack: () -> Unit) {
                         account = account,
                         pseudo = SocialModeration.displayName(context, account.pseudo, SOCIAL_PSEUDO_LENGTH),
                         names = account.names.take(30).map { SocialModeration.displayName(context, it, SOCIAL_NAME_LENGTH) },
+                        livePseudo = account.live?.pseudo?.let { SocialModeration.displayName(context, it, SOCIAL_PSEUDO_LENGTH) },
+                        liveNames = account.live?.names?.take(30)?.map { SocialModeration.displayName(context, it, SOCIAL_NAME_LENGTH) },
                         open = showOpen,
                         busy = busy,
                         onDismiss = { run { AdminModeration.dismiss(account) } },
@@ -217,7 +268,7 @@ internal fun AdminModerationScreen(onBack: () -> Unit) {
             containerColor = CardBgElevated,
             title = { Text(tr("Exclure ce compte ?"), color = TextWhite) },
             text = {
-                Text(tr("Il ne pourra plus envoyer ni accepter de demande, ni partager ou voir des records. Ses records publiés sont retirés. Tu pourras le réintégrer plus tard."),
+                Text(tr("Il ne pourra plus envoyer ni accepter de demande, ni partager ou voir des records. Ses records publiés, ses amitiés et ses demandes en cours sont supprimés. Tu pourras le réintégrer plus tard, sans ses amis."),
                     color = TextGray)
             },
             confirmButton = {
@@ -237,6 +288,8 @@ private fun ReportedAccountCard(
     account: ReportedAccount,
     pseudo: String,
     names: List<String>,
+    livePseudo: String?,
+    liveNames: List<String>?,
     open: Boolean,
     busy: Boolean,
     onDismiss: () -> Unit,
@@ -248,7 +301,8 @@ private fun ReportedAccountCard(
         border = BorderStroke(1.dp, if (account.banned) NeonRed.copy(alpha = 0.4f) else TextWhite.copy(alpha = 0.06f))) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(pseudo.ifBlank { tr("Sans pseudo") }, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                // Pseudo réel du profil ; sinon (plus de profil, lecture impossible) celui du signalement.
+                Text((livePseudo ?: pseudo).ifBlank { tr("Sans pseudo") }, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                     modifier = Modifier.weight(1f))
                 if (account.banned) Badge(tr("Exclu"), NeonRed)
                 Badge(tr("%s signalement(s)", account.reports.size), NeonOrange)
@@ -258,9 +312,23 @@ private fun ReportedAccountCard(
                 Text("${reportReasonLabel(report.reason)} · ${dateFormat.format(Date(report.at))}",
                     color = TextGray, fontSize = 13.sp)
             }
-            if (names.isNotEmpty()) {
-                Text(tr("Noms d'exercices publiés"), color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(names.joinToString(" · "), color = TextGray, fontSize = 12.sp, lineHeight = 17.sp)
+            // Ce que le compte publie réellement, lu dans Firestore.
+            val live = account.live
+            Text(tr("Publié actuellement"), color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    live == null -> tr("Lecture impossible.")
+                    live.pseudo == null -> tr("Plus de profil Amis.")
+                    else -> tr("%s ami(s) · ", live.friends) + (liveNames?.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                        ?: if (liveNames == null) tr("records non partagés") else tr("aucun record"))
+                },
+                color = TextGray, fontSize = 12.sp, lineHeight = 17.sp,
+            )
+            // Le pseudo et les noms d'un signalement sont écrits par le signaleur : à vérifier.
+            if (names.isNotEmpty() || (livePseudo != null && pseudo != livePseudo)) {
+                Text(tr("Selon les signalements (non vérifié)"), color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text((listOf(pseudo.ifBlank { tr("Sans pseudo") }) + names).joinToString(" · "),
+                    color = TextGray, fontSize = 12.sp, lineHeight = 17.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 if (open) OutlinedButton(onClick = onDismiss, enabled = !busy, border = BorderStroke(1.dp, TextDarkGray)) {
