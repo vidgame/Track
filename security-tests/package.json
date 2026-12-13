@@ -4,7 +4,7 @@
   "description": "Tests des règles Firestore de Track contre l'émulateur local",
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-track-audit --config ../firebase.json \"node --test firestore-rules.test.mjs\"",
-    "test:running-emulator": "node --test firestore-rules.test.mjs"
+    "test": "firebase emulators:exec --only firestore --project demo-track-audit --config ../firebase.json \"node --test --test-concurrency=1 firestore-rules.test.mjs firestore-rules-limits.test.mjs\"",
+    "test:running-emulator": "node --test --test-concurrency=1 firestore-rules.test.mjs firestore-rules-limits.test.mjs"
   }
 }

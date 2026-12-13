@@ -37,11 +37,16 @@ pub struct Options {
     pub category: Option<String>,
     pub exercise_id: Option<i64>,
     pub gap_minutes: i64,
+    /// Évolution récente : jours de calendrier comparés aux jours précédents (3, 7, 14 ou 30).
+    pub trend_days: i32,
 }
+
+/// Fenêtres proposées pour l'évolution récente.
+pub const TREND_WINDOWS: [i32; 4] = [3, 7, 14, 30];
 
 impl Default for Options {
     fn default() -> Self {
-        Options { from: None, to: None, category: None, exercise_id: None, gap_minutes: 120 }
+        Options { from: None, to: None, category: None, exercise_id: None, gap_minutes: 120, trend_days: 14 }
     }
 }
 
@@ -206,6 +211,8 @@ pub struct Quality {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Analysis {
+    /// Fenêtre de l'évolution récente, en jours de calendrier.
+    pub trend_days: i32,
     /// Séries filtrées, triées par date.
     pub records: Vec<u32>,
     pub sessions: Vec<Session>,
@@ -355,6 +362,8 @@ pub fn analyze(data: &Dataset, o: &Options) -> Analysis {
             *b = b.max(v);
         }
     }
+    // Fin de la comparaison récente : fin de la période, sinon dernier jour enregistré.
+    let end_day = o.to.map(|t| data.zone().day(t)).or_else(|| records.last().map(|&i| rec(i).day)).unwrap_or(0);
     let mut exercises: Vec<ExerciseStat> = data
         .exercises
         .iter()
@@ -362,7 +371,7 @@ pub fn analyze(data: &Dataset, o: &Options) -> Analysis {
         .filter(|(i, _)| ex_ok[*i])
         .map(|(ei, e)| {
             let rs = std::mem::take(&mut by_ex[ei]);
-            exercise_stat(data, e, ei as u32, rs, prior_best[ei])
+            exercise_stat(data, e, ei as u32, rs, prior_best[ei], end_day, o.trend_days)
         })
         .collect();
     exercises.sort_by_key(|e| std::cmp::Reverse(e.sets));
@@ -434,6 +443,7 @@ pub fn analyze(data: &Dataset, o: &Options) -> Analysis {
     prs.sort_by_key(|p| std::cmp::Reverse(rec(p.record).date));
 
     Analysis {
+        trend_days: o.trend_days,
         sets: records.len(),
         training_days: days.len(),
         frequency: if span > 0.0 { (days.len() as f64 / span) * 7.0 } else { 0.0 },
@@ -458,7 +468,7 @@ pub fn analyze(data: &Dataset, o: &Options) -> Analysis {
     }
 }
 
-fn exercise_stat(data: &Dataset, e: &Exercise, ei: u32, rs: Vec<u32>, prior: f64) -> ExerciseStat {
+fn exercise_stat(data: &Dataset, e: &Exercise, ei: u32, rs: Vec<u32>, prior: f64, end_day: i32, window: i32) -> ExerciseStat {
     let rec = |i: u32| &data.records[i as usize];
     let daily: Vec<DailyStat> = runs(&rs, |i| rec(i).day)
         .into_iter()
@@ -477,13 +487,15 @@ fn exercise_stat(data: &Dataset, e: &Exercise, ei: u32, rs: Vec<u32>, prior: f64
         .collect();
     let valid: Vec<&DailyStat> = daily.iter().filter(|d| d.best > 0.0).collect();
     let trend = regression(&valid.iter().map(|d| (d.date as f64, d.best)).collect::<Vec<_>>());
-    let n = valid.len();
-    let change = if n >= 6 {
-        let recent: Vec<f64> = valid[n - 3..].iter().map(|d| d.best).collect();
-        let previous: Vec<f64> = valid[n - 6..n - 3].iter().map(|d| d.best).collect();
-        pct(mean(&recent).unwrap_or(0.0), mean(&previous).unwrap_or(0.0))
-    } else {
-        None
+    // Évolution récente : moyenne des meilleurs 1RM journaliers sur les `window` derniers jours de
+    // calendrier, comparée aux `window` jours précédents. Il faut au moins un jour dans chaque bloc.
+    let window = window.max(1);
+    let block = |from: i32, to: i32| -> Vec<f64> { valid.iter().filter(|d| d.day > from && d.day <= to).map(|d| d.best).collect() };
+    let recent = block(end_day - window, end_day);
+    let previous = block(end_day - 2 * window, end_day - window);
+    let change = match (mean(&recent), mean(&previous)) {
+        (Some(r), Some(p)) => pct(r, p),
+        _ => None,
     };
     let mut rep_bests: Vec<(u16, f64)> = Vec::new();
     for &i in &rs {
@@ -700,7 +712,11 @@ pub fn insights(data: &Dataset, a: &Analysis) -> Vec<Insight> {
         out.push(Insight {
             kind: InsightKind::Good,
             title: format!("{} en progression", name(e)),
-            text: format!("+{} % de 1RM estimé moyen sur les 3 derniers jours d’entraînement, comparés aux 3 précédents.", fixed1(e.change.unwrap())),
+            text: format!(
+                "+{} % de 1RM estimé moyen sur les {w} derniers jours, comparés aux {w} jours précédents.",
+                fixed1(e.change.unwrap()),
+                w = a.trend_days
+            ),
         });
     }
     if let Some(e) = falling.first() {
@@ -708,8 +724,9 @@ pub fn insights(data: &Dataset, a: &Analysis) -> Vec<Insight> {
             kind: InsightKind::Attention,
             title: format!("{} : baisse observée", name(e)),
             text: format!(
-                "{} % entre les deux blocs de 3 jours. Vérifie les charges, répétitions et notes avant de conclure à une fatigue.",
-                fixed1(e.change.unwrap())
+                "{} % entre les deux blocs de {} jours. Vérifie les charges, répétitions et notes avant de conclure à une fatigue.",
+                fixed1(e.change.unwrap()),
+                a.trend_days
             ),
         });
     }
@@ -717,8 +734,10 @@ pub fn insights(data: &Dataset, a: &Analysis) -> Vec<Insight> {
         out.push(Insight {
             kind: InsightKind::Info,
             title: format!("{} : performance stable", name(e)),
-            text: "Variation de moins de 2 % entre les deux blocs de 3 jours. Le volume et les répétitions peuvent évoluer malgré un 1RM stable."
-                .into(),
+            text: format!(
+                "Variation de moins de 2 % entre les deux blocs de {} jours. Le volume et les répétitions peuvent évoluer malgré un 1RM stable.",
+                a.trend_days
+            ),
         });
     }
     if a.muscles.len() > 1 {

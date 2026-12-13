@@ -158,6 +158,7 @@ private fun enAdminUpdateTools(): Map<String, String> = mapOf(
     "Impossible de lire le fichier sélectionné." to "Couldn't read the selected file.",
     "Le fichier choisi n'est pas un APK valide." to "The chosen file isn't a valid APK.",
     "Cet APK n'est pas une version de Track." to "This APK isn't a version of Track.",
+    "Cet APK n'est pas signé avec la clé de release de Track (track-release.jks). Envoi bloqué." to "This APK isn't signed with Track's release key (track-release.jks). Upload blocked.",
     "L'APK contient la version %s alors que la version cible est %s." to "The APK contains version %s while the target version is %s.",
 )
 

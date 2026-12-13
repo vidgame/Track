@@ -8,16 +8,16 @@
 #
 # La version publiée est celle d'app\src\main\assets\app_version.json. Chaque publication : lit la dernière version
 # (release GitHub et annonce Firestore), refuse une version inférieure ou égale, compile avec la clé habituelle de
-# Track (Documents\TrackApkKey.jks, alias key0) et vérifie le certificat, crée la release en brouillon, y joint l'APK,
+# Track (%USERPROFILE%\.track\track-release.jks, alias track) et vérifie le certificat, crée la release en brouillon, y joint l'APK,
 # la rend publique (format lu par GitHubReleaseUpdates.kt), vérifie ce que voient les apps, met à jour l'annonce
-# Firestore lue par les téléphones encore en 1.1, puis supprime les anciennes releases.
+# Firestore lue par les téléphones encore en 1.1. Les anciennes releases restent sur GitHub.
 param(
     [string]$Apk,
     [switch]$Build,
     [string]$Notes = '',
     [switch]$Mandatory,
     [switch]$Publish,
-    [switch]$KeepOld,
+    [switch]$KeepOld, # sans effet : les anciennes releases ne sont plus supprimées
     [switch]$NoFirestore,
     [switch]$SkipTests,
     [string]$Repo,
@@ -37,10 +37,10 @@ if (!$env:JAVA_HOME) {
 $TrackHome = Join-Path $env:USERPROFILE '.track'
 $SettingsFile = Join-Path $TrackHome 'publisher.json'
 $DefaultSigning = if ($env:TRACK_RELEASE_PROPERTIES) { $env:TRACK_RELEASE_PROPERTIES } else { Join-Path $TrackHome 'release.properties' }
-# Certificat de la clé de release de Track (TrackApkKey.jks) : une APK signée par une autre clé ne s'installerait pas
+# Certificat de la clé de release de Track (%USERPROFILE%\.track\track-release.jks, créée le 2026-12-12) : une APK signée par une autre clé ne s'installerait pas
 # par-dessus l'app des utilisateurs, elle n'est donc jamais publiée.
-$ExpectedCertificate = 'fc3d365e90f30a2fc8e76e0cdb6c536b2aa3b78672801a597ad6d0fdcfc4c591'
-$Package = 'com.example.gymtracker'
+$ExpectedCertificate = '67bce6e930fb9beca32fb918e2c2c8c1753e3df962c334e3c9c44ed9947347cf'
+$Package = 'app.track.android'
 $FirestoreDoc = 'https://firestore.googleapis.com/v1/projects/track-44dc4/databases/(default)/documents/app_config/update'
 $Root = Split-Path -Parent $PSScriptRoot
 $Dist = Join-Path $Root 'dist'
@@ -118,7 +118,7 @@ function Save-Settings {
 # Premier lancement : crée release.properties avec la clé habituelle de Track (sans mot de passe).
 function Initialize-SigningProperties {
     if ($SigningProperties -ne $DefaultSigning -or (Test-Path -LiteralPath $SigningProperties)) { return }
-    $keystore = Join-Path $env:USERPROFILE 'Documents\TrackApkKey.jks'
+    $keystore = Join-Path $TrackHome 'track-release.jks'
     if (!(Test-Path -LiteralPath $keystore)) { return }
     New-Item -ItemType Directory -Force $TrackHome | Out-Null
     $text = @(
@@ -127,7 +127,7 @@ function Initialize-SigningProperties {
         '#   storePassword=…'
         '#   keyPassword=…'
         "storeFile=$($keystore -replace '\\', '/')"
-        'keyAlias=key0'
+        'keyAlias=track'
     ) -join "`r`n"
     [IO.File]::WriteAllText($SigningProperties, $text + "`r`n", (New-Object Text.UTF8Encoding $false))
 }
@@ -159,7 +159,7 @@ function Get-SigningConfig([switch]$NeedPasswords) {
     $path = $SigningProperties
     if (!(Test-Path -LiteralPath $path)) {
         Stop-Publish "Le réglage de la clé de signature de Track est introuvable ($path)." `
-            'Choisis un fichier release.properties dans « Clé de signature » (storeFile=…\TrackApkKey.jks, keyAlias=key0).'
+            'Choisis un fichier release.properties dans « Clé de signature » (storeFile=…/.track/track-release.jks, keyAlias=track).'
     }
     $config = @{}
     $raw = @{}
@@ -170,13 +170,13 @@ function Get-SigningConfig([switch]$NeedPasswords) {
         }
     }
     foreach ($key in 'storeFile', 'keyAlias') {
-        if (!$config[$key]) { Stop-Publish "release.properties est incomplet : « $key » manque." 'Ajoute storeFile=C:/Users/…/TrackApkKey.jks et keyAlias=key0.' }
+        if (!$config[$key]) { Stop-Publish "release.properties est incomplet : « $key » manque." 'Ajoute storeFile=C:/Users/…/.track/track-release.jks et keyAlias=track.' }
     }
     if (!(Test-Path -LiteralPath $config.storeFile)) {
         if ($raw.storeFile -and (Test-Path -LiteralPath $raw.storeFile)) {
             Stop-Publish "Chemin de clé illisible ($($raw.storeFile)) : dans release.properties, « \ » sert d'échappement." 'Utilise des « / » (C:/Users/…) ou double chaque « \ ».'
         }
-        Stop-Publish "Le fichier de clé est introuvable : $($config.storeFile)." 'Restaure TrackApkKey.jks depuis ta sauvegarde.'
+        Stop-Publish "Le fichier de clé est introuvable : $($config.storeFile)." 'Restaure le dossier %USERPROFILE%\.track (track-release.jks) depuis ta sauvegarde.'
     }
     if ($NeedPasswords -and !$config.storePassword) {
         $secret = Read-KeyPasswords $config
@@ -321,6 +321,11 @@ function Get-PublishedVersion {
     $result = Invoke-Tool 'gh' @('api', "repos/$Repo/releases/latest")
     if ($result.Code -eq 0) {
         $release = ($result.Output -join "`n") | ConvertFrom-Json
+        # Les releases de l'app PC (tag pc-…) partagent le dépôt : on prend alors la dernière release Android.
+        if ([string]$release.tag_name -like 'pc-*') {
+            $release = @(Invoke-GhApi @("repos/$Repo/releases?per_page=100") 'La lecture des releases' | ForEach-Object { $_ } |
+                Where-Object { !$_.draft -and !$_.prerelease -and [string]$_.tag_name -notlike 'pc-*' }) | Select-Object -First 1
+        }
         $tag = [string]$release.tag_name -replace '^[vV]', ''
         if ($tag -match '^\d+(\.\d+)*$') {
             $published.Name = $tag
@@ -443,7 +448,7 @@ function Invoke-Sign([string]$Path, $Info, $Tools) {
         -Environment @{ TRACK_KS_PASS = $config.storePassword; TRACK_KEY_PASS = $config.keyPassword }
     Remove-Item $aligned -ErrorAction SilentlyContinue
     if ($sign.Code -ne 0) {
-        Stop-Publish "La signature a échoué : $(($sign.Errors | Select-Object -First 2) -join ' ')" 'Vérifie le mot de passe et l''alias (key0) de TrackApkKey.jks.'
+        Stop-Publish "La signature a échoué : $(($sign.Errors | Select-Object -First 2) -join ' ')" 'Vérifie le mot de passe et l''alias (track) de track-release.jks.'
     }
     Remove-Item "$signed.idsig" -ErrorAction SilentlyContinue
     $check = Get-ApkInfo $signed $Tools
@@ -451,7 +456,7 @@ function Invoke-Sign([string]$Path, $Info, $Tools) {
     if ($check.Signer -ne $ExpectedCertificate) {
         Remove-Item $signed -ErrorAction SilentlyContinue
         Stop-Publish "L'APK est signée par une autre clé que celle de Track (certificat $($check.Signer))." `
-            'Les téléphones refuseraient cette mise à jour. Choisis TrackApkKey.jks (alias key0) dans « Clé de signature ».'
+            'Les téléphones refuseraient cette mise à jour. Choisis track-release.jks (alias track) dans « Clé de signature ».'
     }
     Write-Log "Signée avec la clé de Track : certificat SHA-256 $($check.Signer)"
     @{ Path = $signed; Signer = $check.Signer }
@@ -560,7 +565,7 @@ function Publish-Release($Signed, $Update, $Info, [string]$ReleaseNotes) {
         } catch { $seen = $null }
     }
     if (!$seen) {
-        Stop-Publish 'La release est publiée, mais GitHub ne la montre pas encore comme la dernière version.' 'Attends quelques minutes puis vérifie la page des releases ; l''annonce Firestore et les anciennes releases n''ont pas été modifiées.'
+        Stop-Publish 'La release est publiée, mais GitHub ne la montre pas encore comme la dernière version.' 'Attends quelques minutes puis vérifie la page des releases ; l''annonce Firestore n''a pas été modifiée.'
     }
     Write-Log "Publiée : https://github.com/$Repo/releases/tag/$tag"
     $release
@@ -591,23 +596,9 @@ function Publish-FirestoreAnnouncement($Update, $Published) {
     }
 }
 
-function Remove-OldReleases($Keep) {
-    $all = @(Invoke-GhApi @("repos/$Repo/releases?per_page=100") 'La lecture des releases' | ForEach-Object { $_ })
-    $old = @($all | Where-Object { $_.id -ne $Keep.id })
-    $index = 0
-    foreach ($release in $old) {
-        $index++
-        Set-Progress 'Suppression des anciennes versions' (100 * $index / $old.Count) $release.tag_name
-        $result = Invoke-Tool 'gh' @('release', 'delete', $release.tag_name, '--repo', $Repo, '--yes', '--cleanup-tag')
-        if ($result.Code -ne 0) { Write-Log "Impossible de supprimer $($release.tag_name) : $(($result.Errors | Select-Object -First 1) -join ' ')" }
-        else { Write-Log "Ancienne version supprimée : $($release.tag_name)" }
-    }
-    if (!$old.Count) { Write-Log 'Aucune ancienne version à supprimer.' }
-}
-
 # ---------- Enchaînement ----------
 function Invoke-Pipeline([string]$ApkPath, [bool]$FromSource, [string]$ReleaseNotes, [bool]$IsMandatory,
-    [bool]$Send, [bool]$DeleteOld, [bool]$Announce, [bool]$RunTests) {
+    [bool]$Send, [bool]$Announce, [bool]$RunTests) {
     $script:LastConsolePercent = -1
     Set-Progress 'Vérifications préalables' -1
     $tools = Get-BuildTools
@@ -638,7 +629,6 @@ function Invoke-Pipeline([string]$ApkPath, [bool]$FromSource, [string]$ReleaseNo
     $release = Publish-Release $signed $update $info $notesText
     if ($Announce) { Publish-FirestoreAnnouncement $update $published }
     else { Write-Log 'Annonce Firestore non modifiée : seuls les téléphones en 1.2 ou plus verront cette version.' }
-    if ($DeleteOld) { Remove-OldReleases $release }
     Set-Progress "Track $($info.Name) est publiée" 100
     @{ Info = $info; Url = "https://github.com/$Repo/releases/tag/v$($info.Name)" }
 }
@@ -651,7 +641,7 @@ function Format-Error($ErrorRecord) {
 
 if (!$Gui) {
     try {
-        $result = Invoke-Pipeline $Apk $Build.IsPresent $Notes $Mandatory.IsPresent $Publish.IsPresent (-not $KeepOld.IsPresent) (-not $NoFirestore.IsPresent) (-not $SkipTests.IsPresent)
+        $result = Invoke-Pipeline $Apk $Build.IsPresent $Notes $Mandatory.IsPresent $Publish.IsPresent (-not $NoFirestore.IsPresent) (-not $SkipTests.IsPresent)
         if ($result.Url) { Write-Host "Publiée : $($result.Url)" }
     } catch {
         $failure = Format-Error $_
@@ -741,9 +731,8 @@ $notesCard = New-Card 'Nouveautés (affichées dans l''app après la mise à jou
 $notesBox = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; ScrollBars = 'Vertical'; Height = 90; Dock = 'Top'; Text = $Notes; Margin = '0,0,0,0' }
 $mandatoryBox = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Mise à jour obligatoire (bloque l''app tant qu''elle n''est pas installée)'; AutoSize = $true; Checked = $Mandatory.IsPresent; Margin = '0,8,0,0' }
 $announceBox = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Annoncer aussi dans Firestore (nécessaire pour les téléphones en Track 1.1)'; AutoSize = $true; Checked = $true; Margin = '0,2,0,0' }
-$deleteOld = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Supprimer les anciennes releases GitHub après la publication'; AutoSize = $true; Checked = $true; Margin = '0,2,0,0' }
 $testOnly = New-Object System.Windows.Forms.CheckBox -Property @{ Text = 'Test : tout préparer (compilation, signature) sans publier'; AutoSize = $true; Margin = '0,2,0,0' }
-$notesCard.Controls.AddRange(@($notesBox, $mandatoryBox, $announceBox, $deleteOld, $testOnly))
+$notesCard.Controls.AddRange(@($notesBox, $mandatoryBox, $announceBox, $testOnly))
 
 $run = New-Card 'Publication'
 $go = New-Button 'Signer et publier' $true
@@ -772,7 +761,7 @@ $script:Project = $null
 function Show-Status([string]$Text, [System.Drawing.Color]$Color) { $status.Text = $Text; $status.ForeColor = $Color }
 
 function Set-Busy([bool]$Busy) {
-    foreach ($control in $choose, $buildButton, $go, $notesBox, $testOnly, $deleteOld, $announceBox, $mandatoryBox, $refresh, $repoBox, $repoSave, $keyBrowse, $runTests) { $control.Enabled = -not $Busy }
+    foreach ($control in $choose, $buildButton, $go, $notesBox, $testOnly, $announceBox, $mandatoryBox, $refresh, $repoBox, $repoSave, $keyBrowse, $runTests) { $control.Enabled = -not $Busy }
     if (-not $Busy) {
         $go.Enabled = [bool]($script:ChosenApk -or $script:FromSource)
         if ($bar.Style -eq 'Marquee') { $bar.Style = 'Continuous'; $bar.Value = 0 }
@@ -919,7 +908,6 @@ $go.Add_Click({
         $what = @(
             if ($mandatoryBox.Checked) { 'Elle sera OBLIGATOIRE : l''app sera bloquée tant qu''elle n''est pas installée.' }
             if ($announceBox.Checked) { 'L''annonce Firestore sera remplacée.' }
-            if ($deleteOld.Checked) { 'Les anciennes releases seront supprimées de GitHub.' }
         ) -join "`n"
         $answer = [System.Windows.Forms.MessageBox]::Show($form,
             "Publier cette version sur GitHub ? Elle sera proposée à toutes les apps installées.`n`n$what",
@@ -931,7 +919,7 @@ $go.Add_Click({
     $log.Clear()
     Set-Busy $true
     try {
-        $result = Invoke-Pipeline $script:ChosenApk $script:FromSource $notesBox.Text $mandatoryBox.Checked $send $deleteOld.Checked $announceBox.Checked $runTests.Checked
+        $result = Invoke-Pipeline $script:ChosenApk $script:FromSource $notesBox.Text $mandatoryBox.Checked $send $announceBox.Checked $runTests.Checked
         if ($result.Url) {
             $link.Text = $result.Url
             $link.Visible = $true

@@ -427,6 +427,13 @@ impl<'de> Deserialize<'de> for RawExport {
 }
 
 impl RawExport {
+    /// Aucun exercice, aucune série et aucun objectif.
+    pub fn is_empty(&self) -> bool {
+        self.exercises.as_ref().is_none_or(Vec::is_empty)
+            && self.records.as_ref().is_none_or(Vec::is_empty)
+            && self.goals.as_ref().is_none_or(Vec::is_empty)
+    }
+
     /// Lit un export depuis des octets JSON (BOM UTF-8 accepté).
     pub fn from_json(bytes: &[u8]) -> Result<RawExport, String> {
         let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);

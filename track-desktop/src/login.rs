@@ -104,13 +104,15 @@ fn verify(config: &CloudConfig, http: &dyn Http, body: &[u8], now: i64) -> Resul
         .and_then(|u| u.get("providerUserInfo"))
         .and_then(Value::as_array)
         .is_some_and(|p| p.iter().any(|x| x.get("providerId").and_then(Value::as_str) == Some("google.com")));
-    let (true, Some(user), true) = (r.ok(), user, google) else {
+    // Sans identifiant, la lecture viserait `users/` : compte refusé.
+    let uid = user.and_then(|u| u.get("localId")).and_then(Value::as_str).filter(|id| !id.is_empty());
+    let (true, Some(user), true, Some(uid)) = (r.ok(), user, google, uid) else {
         return Err("Compte Google Track non reconnu.".into());
     };
     Ok(Auth {
         id_token: id_token.to_owned(),
         refresh_token: refresh_token.to_owned(),
-        uid: user.get("localId").and_then(Value::as_str).unwrap_or_default().to_owned(),
+        uid: uid.to_owned(),
         email: user.get("email").and_then(Value::as_str).unwrap_or_default().to_owned(),
         expires_at: now + 3_500_000,
     })

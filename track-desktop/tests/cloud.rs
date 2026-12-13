@@ -274,6 +274,40 @@ fn token_refresh_uses_the_token_endpoint_and_preserves_account_identity() {
 }
 
 #[test]
+fn token_refresh_distinguishes_a_revoked_token_from_a_service_outage() {
+    const URL: &str = "https://securetoken.googleapis.com/v1/token?key=test-api-key";
+    let expired = Auth { expires_at: 0, ..auth() };
+    let err = refresh(&config(), &Fake::default().status(URL, 400), &expired, 1000).unwrap_err();
+    assert!(err.contains("expiré"), "{err}");
+    for status in [429, 503] {
+        let err = refresh(&config(), &Fake::default().status(URL, status), &expired, 1000).unwrap_err();
+        assert!(!err.contains("expiré") && err.contains(&status.to_string()), "{err}");
+    }
+}
+
+#[test]
+fn empty_historical_collections_are_not_offered_as_a_second_history() {
+    let legacy = json!({ "exercises": [], "records": [], "goals": [] });
+    let data = json!({ "exercises": [exercise()], "records": [record()], "goals": [] });
+    let fake = versioned(&data, &legacy, json!({ "fingerprint_v2": fp(&data, 2), "fingerprint": fp(&data, 1) }), "v2");
+    assert!(fresh(read(&fake)).alternative.is_none());
+}
+
+#[test]
+fn a_malformed_historical_document_does_not_block_the_verified_backup() {
+    let mut bad = record();
+    bad["date"] = json!("2023-11-14T22:13:20Z");
+    let legacy = json!({ "exercises": [exercise()], "records": [bad], "goals": [] });
+    let data = json!({ "exercises": [exercise()], "records": [record()], "goals": [] });
+    let fake = versioned(&data, &legacy, json!({ "fingerprint_v2": fp(&data, 2), "fingerprint": fp(&data, 1) }), "v2");
+    let result = fresh(read(&fake));
+    assert_eq!(result.data.records.as_ref().unwrap()[0].weight.num(), Some(40.0));
+    // Conservé à part : la série invalide sera exclue (et comptée) à la normalisation.
+    let alt = track_desktop::data::normalize(&result.alternative.unwrap()).unwrap();
+    assert_eq!((alt.records.len(), alt.rejected), (0, 1));
+}
+
+#[test]
 fn an_unchanged_backup_is_not_read_again() {
     let root = fields(&json!({ "active_backup": "v3", "last_sync": 1_700_000_000_000i64 }));
     let fake = Fake::default().route(ROOT, root.clone());
@@ -407,5 +441,56 @@ fn backend_sync_saves_then_skips_an_unchanged_backup_and_logout_clears_it() {
     assert!(!dir.join("snapshot.dat").exists());
     assert!(!dir.join("account.dat").exists());
     assert_eq!(backend.sync().unwrap_err(), "Connecte ton compte Google pour lire la sauvegarde Track.");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn google_services_json_of_the_android_app_is_accepted_as_configuration() {
+    let c = CloudConfig::parse(
+        r#"{"project_info":{"project_number":"1","project_id":"demo-track"},
+            "client":[{"client_info":{},"api_key":[]},{"api_key":[{"current_key":"AIza-test_key"}]}]}"#,
+    );
+    assert_eq!(c.api_key, "AIza-test_key");
+    assert_eq!(c.project_id, "demo-track");
+    assert_eq!(c.auth_domain, "demo-track.firebaseapp.com");
+    assert!(c.require().is_ok());
+    assert_eq!(CloudConfig::parse(&c.to_json()), c, "format firebase-config.json relu à l'identique");
+
+    // Valeurs inattendues (insérées dans des adresses et l'en-tête CSP) : refusées.
+    let bad = CloudConfig::parse(r#"{"apiKey":"k; script-src *","projectId":"demo-track"}"#);
+    assert_eq!(bad.require().unwrap_err(), "Configuration Firebase invalide.");
+    assert!(CloudConfig::parse(r#"{"project_info":{}}"#).require().is_err());
+    assert!(CloudConfig::parse("pas du json").require().is_err());
+}
+
+#[test]
+fn configuration_chosen_in_the_app_is_saved_in_the_profile_and_reused() {
+    use track_desktop::backend::Backend;
+    use track_desktop::storage::{MemoryKeyring, Storage};
+    let dir = std::env::temp_dir().join(format!("track-config-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let backend = Backend::new(
+        Storage::new(dir.join("profil"), Box::new(MemoryKeyring::default())),
+        CloudConfig::default(),
+        Arc::new(Fake::default()),
+        Box::new(|_| Err("pas de navigateur".into())),
+    );
+    assert!(!backend.has_config());
+
+    let wrong = dir.join("autre.json");
+    std::fs::write(&wrong, r#"{"exercises":[]}"#).unwrap();
+    assert!(backend.configure(&wrong).is_err());
+    assert!(!backend.has_config());
+
+    let file = dir.join("google-services.json");
+    std::fs::write(&file, r#"{"project_info":{"project_id":"demo-track"},"client":[{"api_key":[{"current_key":"test-api-key"}]}]}"#).unwrap();
+    backend.configure(&file).unwrap();
+    assert!(backend.has_config());
+    let saved = CloudConfig::load(Some(&dir.join("profil")));
+    assert_eq!(saved.project_id, "demo-track");
+    assert_eq!(saved.api_key, "test-api-key");
+    // La connexion part bien avec cette configuration (ici, sans navigateur disponible).
+    assert_eq!(backend.login().unwrap_err(), "pas de navigateur");
     let _ = std::fs::remove_dir_all(dir);
 }

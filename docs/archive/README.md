@@ -1,3 +1,3 @@
 # Archives
 
-Journaux de travail datés, conservés pour l'historique. Ils citent parfois des fichiers locaux non versionnés (journaux `output/`, rapports `app/build/`, AVD de test) et peuvent ne plus refléter le code. La documentation à jour est dans le [README](../../README.md) et dans [`docs/`](..).
+Dated work logs, kept for the record. They sometimes refer to unversioned local files (`output/` logs, `app/build/` reports, test AVDs) and may no longer reflect the code. Up-to-date documentation is in the [README](../../README.md) and in [`docs/`](..).

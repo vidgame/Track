@@ -144,7 +144,14 @@ fn filters_are_inclusive_and_isolate_exercises_and_categories() {
         json!({}),
     );
     let b = base();
-    let o = |from, to, category: Option<&str>, ex| Options { from, to, category: category.map(Into::into), exercise_id: ex, gap_minutes: 120 };
+    let o = |from, to, category: Option<&str>, ex| Options {
+        from,
+        to,
+        category: category.map(Into::into),
+        exercise_id: ex,
+        gap_minutes: 120,
+        trend_days: 14,
+    };
     assert_eq!(analyze(&d, &o(Some(b), Some(b), None, None)).sets, 1);
     assert_eq!(analyze(&d, &o(None, None, Some("Biceps"), None)).sets, 1);
     assert_eq!(analyze(&d, &o(None, None, None, Some(1))).sets, 2);
@@ -174,10 +181,24 @@ fn period_records_never_erase_an_earlier_all_time_reference() {
 }
 
 #[test]
-fn recent_comparison_uses_two_groups_of_three_training_days() {
+fn recent_comparison_uses_two_calendar_windows() {
+    // Jours 1 à 6 : 60 kg les trois premiers, 66 kg ensuite.
     let d = simple((0..6).map(|i| record(i + 1, json!({"weight": if i < 3 { 60 } else { 66 }, "reps": 1}))).collect());
-    let a = analyze(&d, &Options::default());
+    let a = analyze(&d, &Options { trend_days: 3, ..Options::default() });
     assert!((a.exercises[0].change.unwrap() - 10.0).abs() < 1e-8);
+    // Sur 14 jours, tout tombe dans le bloc récent : pas de comparaison possible.
+    let a = analyze(&d, &Options::default());
+    assert_eq!(a.trend_days, 14);
+    assert_eq!(a.exercises[0].change, None);
+}
+
+#[test]
+fn recent_comparison_over_fourteen_days_by_default() {
+    // Une séance par semaine sur 4 semaines : 60, 60, puis 63, 63 kg.
+    let d =
+        simple([1, 8, 15, 22].iter().enumerate().map(|(i, day)| record(*day, json!({"weight": if i < 2 { 60 } else { 63 }, "reps": 1}))).collect());
+    let a = analyze(&d, &Options::default());
+    assert!((a.exercises[0].change.unwrap() - 5.0).abs() < 1e-8);
 }
 
 #[test]

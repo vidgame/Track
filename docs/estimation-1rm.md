@@ -1,15 +1,15 @@
-# 1RM estimé : définition commune
+# Estimated 1RM: shared definition
 
-Le 1RM estimé compare des séries de charges et de répétitions différentes. Le score de progression Android et le laboratoire PC (`track-desktop`) utilisent la même définition :
+The estimated 1RM makes sets with different loads and reps comparable. The Android progression score and the PC lab (`track-desktop`) use the same definition:
 
-- **Formule d'Epley** : `charge × (1 + répétitions / 30)`. Une série d'une seule répétition vaut sa charge.
-- **1 à 12 répétitions seulement.** Au-delà, l'estimation devient trop imprécise : la série n'a pas de 1RM estimé.
-- **Exercices au poids du corps** : charge = poids du corps enregistré dans la série + lest (ou − assistance), minimum 0. Une série sans poids du corps enregistré n'a pas de 1RM estimé : le poids actuel du profil n'est jamais utilisé à la place.
+- **Epley formula**: `load × (1 + reps / 30)`. A single-rep set is worth its load.
+- **1 to 12 reps only.** Beyond that the estimate becomes too inaccurate: the set has no estimated 1RM.
+- **Bodyweight exercises**: load = bodyweight recorded in the set + added weight (or − assistance), minimum 0. A set with no recorded bodyweight has no estimated 1RM: the profile's current weight is never used instead.
 
-Implémentations : `estimatedOneRepMax` (`app/src/main/java/com/example/gymtracker/ProgressionScore.kt`) et `e1rm` (`track-desktop/src/analysis.rs`). Les deux sont testées sur les mêmes cas : [`e1rm-cases.json`](e1rm-cases.json).
+Implementations: `estimatedOneRepMax` (`app/src/main/java/com/example/gymtracker/ProgressionScore.kt`) and `e1rm` (`track-desktop/src/analysis.rs`). Both are tested against the same cases: [`e1rm-cases.json`](e1rm-cases.json).
 
-## Records de l'application
+## App records
 
-Les écrans Records, médailles et objectifs d'Android affichent la **performance** de la meilleure série (`calculatePerformance`). Elle applique Epley sans limite de répétitions, pour qu'un exercice fait uniquement en séries longues ait quand même un record. Ce n'est pas le 1RM estimé ci-dessus : un record Android peut donc venir d'une série que l'analyse PC ignore.
+The Android Records, medals and goals screens show the **performance** of the best set (`calculatePerformance`). It applies Epley with no rep limit, so that an exercise done only in long sets still has a record. This is not the estimated 1RM above: an Android record can therefore come from a set that the PC analysis ignores.
 
-Pour éviter la confusion, l'application appelle cette valeur **« Performance »** partout (records, historique, graphique, Rewind) et réserve « 1RM estimé » au score de progression. Le bouton ⓘ de l'écran Records explique les deux calculs et le cas des exercices au poids du corps (`EstimationMethods.kt`).
+To avoid confusion, the app calls this value **"Performance"** everywhere (records, history, chart, Rewind) and reserves "Estimated 1RM" for the progression score. The ⓘ button on the Records screen explains both calculations and the case of bodyweight exercises (`EstimationMethods.kt`).
