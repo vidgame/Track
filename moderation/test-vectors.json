@@ -1,0 +1,128 @@
+{
+ "_comment": "Cas de test de SocialModeration.kt (SocialModerationTest) : censure à l'affichage et nettoyage des noms avant publication.",
+ "censor": [
+  [
+   "Développé couché",
+   "Développé couché"
+  ],
+  [
+   "Tirage poulie haute",
+   "Tirage poulie haute"
+  ],
+  [
+   "Pompes déclinées",
+   "Pompes déclinées"
+  ],
+  [
+   "Dead hang",
+   "Dead hang"
+  ],
+  [
+   "Butt kicks",
+   "Butt kicks"
+  ],
+  [
+   "Assisted dip",
+   "Assisted dip"
+  ],
+  [
+   "Squat 100-120",
+   "Squat 100-120"
+  ],
+  [
+   "Dév. couché 21s",
+   "Dév. couché 21s"
+  ],
+  [
+   "Curl b1tch",
+   "Curl @@@@@"
+  ],
+  [
+   "ConNaRd",
+   "@@@@@@@"
+  ],
+  [
+   "enculé",
+   "@@@@@@"
+  ],
+  [
+   "fuuuuck you",
+   "@@@@@@@ @@@"
+  ],
+  [
+   "Superfuckingsquat",
+   "@@@@@@@@@@@@@@@@@"
+  ],
+  [
+   "f u c k",
+   "@ @ @ @"
+  ],
+  [
+   "F.U.C.K squat",
+   "@@@@@@@ squat"
+  ],
+  [
+   "Nique ta mère",
+   "@@@@@ @@ @@@@"
+  ],
+  [
+   "Je vais te tuer",
+   "@@ @@@@ @@ @@@@"
+  ],
+  [
+   "va te faire foutre",
+   "@@ @@ @@@@@ @@@@@@"
+  ],
+  [
+   "Kill yourself",
+   "@@@@ @@@@@@@@"
+  ],
+  [
+   "I know where you live",
+   "@ @@@@ @@@@@ @@@ @@@@"
+  ],
+  [
+   "Appelle 06 12 34 56 78",
+   "Appelle @@ @@ @@ @@ @@"
+  ],
+  [
+   "Rowing www.site.com",
+   "Rowing @@@.@@@@@@@@"
+  ],
+  [
+   "moi point fr",
+   "@@@ @@@@@ @@"
+  ],
+  [
+   "@@@@ squat",
+   "@@@@ squat"
+  ]
+ ],
+ "clean": [
+  [
+   "  Développé\ncouché\t ",
+   40,
+   "Développé couché"
+  ],
+  [
+   "Squat 🔥🔥 lourd",
+   40,
+   "Squat lourd"
+  ],
+  [
+   "<b>Curl</b>",
+   40,
+   "b Curl /b"
+  ],
+  [
+   "Rowing @insta",
+   40,
+   "Rowing insta"
+  ],
+  [
+   "Un nom vraiment beaucoup trop long pour être publié tel quel",
+   24,
+   "Un nom vraiment beaucoup"
+  ]
+ ]
+}

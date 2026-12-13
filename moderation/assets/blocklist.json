@@ -1,5 +1,5 @@
 {
- "_comment": "Liste de modération de Track (fonction Amis). Utilisée par les Cloud Functions et par l'application. Voir functions/MODERATION.md.",
+ "_comment": "Liste de modération de Track (fonction Amis), utilisée par l'application (SocialModeration.kt). Voir moderation/README.md.",
  "source": "https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words (listes fr et en), modifiée : termes retirés et ajouts menaces/insultes",
  "license": "CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/ — © Shutterstock, Inc. et contributeurs",
  "terms": [

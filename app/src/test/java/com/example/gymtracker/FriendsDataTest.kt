@@ -3,6 +3,7 @@ package com.example.gymtracker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FriendsDataTest {
@@ -31,22 +32,29 @@ class FriendsDataTest {
         assertEquals(listOf(40), payload.map { (it["n"] as String).length })
     }
 
-    @Test fun friendCodesAreFormattedAndInputCleaned() {
-        assertEquals("TRK-7QF4-M2XA", formatFriendCode("7QF4M2XA"))
-        assertEquals("TRK-7QF4-M2XA", cleanFriendCodeInput("trk-7qf4-m2xa  "))
-        assertEquals("ABC", cleanFriendCodeInput("a<b>c"))
+    @Test fun friendCodesAreRandomFormattedAndParsed() {
+        val code = newFriendCode()
+        assertTrue(code, Regex("^[A-HJ-NP-Z2-9]{10}$").matches(code))
+        assertEquals("TRK-7QF4M-2XA9B", formatFriendCode("7QF4M2XA9B"))
+        assertEquals("7QF4M2XA9B", parseFriendCode("trk-7qf4m-2xa9b"))
+        assertEquals("7QF4M2XA9B", parseFriendCode(" 7QF4M 2XA9B "))
+        assertNull(parseFriendCode("7QF4M2XA90"))
+        assertNull(parseFriendCode("court"))
+        assertEquals("TRK-7QF4M-2XA9B", cleanFriendCodeInput("trk-7qf4m-2xa9b  <>"))
     }
 
-    @Test fun serverDocumentsAreParsedDefensively() {
-        val profile = parseSocialProfile(mapOf("code" to "ABCDEFGH", "sharing" to true,
-            "friends" to mapOf("b" to mapOf("pseudo" to "Zoé", "since" to 5L), "a" to mapOf("pseudo" to "alex")),
-            "incoming" to "pas une map"))
-        assertEquals(listOf("alex", "Zoé"), profile.friends.map { it.pseudo })
-        assertEquals(emptyList<SocialPerson>(), profile.incoming)
-        val share = parseFriendShare(mapOf("pseudo" to "A", "records" to listOf(
-            mapOf("n" to "Squat", "c" to "Jambes", "w" to 100L, "r" to 5L, "d" to 9L), mapOf("n" to "Sans charge"), "x")))
+    @Test fun sharedNamesGoThroughModeration() {
+        val payload = friendSharePayload(listOf(Triple(bench.copy(name = "Curl connard"), Record(1, 1, 1L, 50f, 5), 1),
+            Triple(Exercise(9, "🔥", "Dos"), Record(2, 9, 1L, 50f, 5), 1))) { if (it == "🔥") "" else it.replace("connard", "@@@@@@@") }
+        assertEquals(listOf("Curl @@@@@@@"), payload.map { it["n"] })
+    }
+
+    @Test fun friendSharesAreParsedDefensively() {
+        val share = parseFriendShare(mapOf("pseudo" to "A", "updatedAt" to com.google.firebase.Timestamp(10, 0), "records" to listOf(
+            mapOf("n" to "Squat", "c" to "Jambes", "w" to 100L, "r" to 5L, "d" to 9L), mapOf("n" to "Sans charge"),
+            mapOf("n" to "Reps folles", "w" to 1L, "r" to 5000L), "x")))
         assertEquals(listOf(FriendRecord("Squat", "Jambes", false, 100f, 5, 9L)), share.records)
-        assertNull(share.records.firstOrNull { it.name == "Sans charge" })
+        assertEquals(10_000L, share.updatedAt)
     }
 
     @Test fun friendRecordsAreGroupedLikeMyRecords() {

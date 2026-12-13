@@ -167,8 +167,8 @@ android {
     sourceSets {
         // Schémas Room exportés, utilisés par MigrationTestHelper dans les tests instrumentés.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
-        // Liste de modération de la fonction Amis, partagée avec les Cloud Functions.
-        getByName("main").assets.srcDir("$rootDir/functions/moderation")
+        // Liste de modération de la fonction Amis (moderation/assets/blocklist.json).
+        getByName("main").assets.srcDir("$rootDir/moderation/assets")
     }
 }
 
@@ -218,8 +218,6 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
-    // Fonction Amis : toutes les écritures passent par des Cloud Functions (functions/social.js).
-    implementation(libs.firebase.functions)
     // Connexion Google : Credential Manager (GoogleSignIn est déprécié). play-services-auth
     // reste pour l'autorisation Google Drive (Identity.getAuthorizationClient).
     implementation(libs.androidx.credentials)

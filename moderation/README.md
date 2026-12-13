@@ -1,8 +1,17 @@
 # Moderation list (Friends feature)
 
-`moderation/blocklist.json` is used by the server (`moderation.js`) and by the app
-(`SocialModeration.kt`, which reads it from its assets: `app/build.gradle.kts` adds this folder
-to the assets). Both implementations pass the same cases: `test/moderation-vectors.json`.
+`assets/blocklist.json` is read by the app (`SocialModeration.kt`): `app/build.gradle.kts` adds
+`moderation/assets` to the app's assets. `test-vectors.json` holds the cases checked by
+`SocialModerationTest`.
+
+Without Cloud Functions, moderation runs in the app, twice:
+
+- **before publishing**: the nickname and exercise names are cleaned (allowed characters,
+  24 or 40 characters) and censored;
+- **when displaying** a friend's nickname, requests and records: the text is cleaned and
+  censored again. Every viewer uses the Track app, so a text written by a modified client
+  is still shown censored. The Firestore rules also cap the length and the allowed
+  characters of every published text.
 
 ## Origin and license
 
@@ -26,5 +35,5 @@ Each word is lowercased, stripped of accents, with common substitutions
 (`fuuuck`). Multi-word phrases, spaced letters (`f u c k`), links and numbers of 7 digits or
 more are hidden too. Each hidden character becomes `@`.
 
-To change the list: edit `blocklist.json`, add a case to `test/moderation-vectors.json`,
-then run `npm test` here and `gradlew :app:testDebugUnitTest --tests "*SocialModerationTest"`.
+To change the list: edit `assets/blocklist.json`, add a case to `test-vectors.json`, then run
+`gradlew :app:testDebugUnitTest --tests "*SocialModerationTest"`.

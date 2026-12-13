@@ -10,10 +10,10 @@ import java.util.Locale
  * (insultes, menaces, termes obscènes en français et en anglais), les liens et les numéros
  * de téléphone sont remplacés par des arobases.
  *
- * Le serveur modère déjà tout ce qui est publié (functions/moderation.js) ; l'application
- * applique le même algorithme à l'affichage, ce qui couvre aussi les textes publiés avant
- * un enrichissement de la liste. Les deux implémentations partagent leurs cas de test
- * (functions/test/moderation-vectors.json) et leur liste (functions/moderation/blocklist.json).
+ * Appliquée avant la publication ([cleanName]) et de nouveau à l'affichage ([displayName]) :
+ * tous les lecteurs passent par l'application, donc un texte écrit par un client modifié
+ * reste affiché censuré. Liste : moderation/assets/blocklist.json ; cas de test :
+ * moderation/test-vectors.json.
  */
 internal class TextModerator(blocklistJson: String) {
     private val single = HashSet<String>()
@@ -79,7 +79,23 @@ internal class TextModerator(blocklistJson: String) {
         }
     }
 
+    /** Texte prêt à publier : caractères admis, espaces réduits, [maxLength] caractères, censuré. */
+    fun cleanName(value: String?, maxLength: Int): String = censor(plain(value, maxLength, PUBLISH_DISALLOWED))
+
+    /** Texte reçu d'un ami, prêt à afficher : mêmes bornes, « @ » (texte déjà masqué) conservé. */
+    fun displayName(value: String?, maxLength: Int): String = censor(plain(value, maxLength, DISPLAY_DISALLOWED))
+
+    private fun plain(value: String?, maxLength: Int, disallowed: Regex): String {
+        if (value == null) return ""
+        val spaced = SPACES.replace(disallowed.replace(Normalizer.normalize(value, Normalizer.Form.NFC), " "), " ").trim()
+        val points = spaced.codePoints().limit(maxLength.toLong()).toArray()
+        return String(points, 0, points.size).trim()
+    }
+
     internal companion object {
+        private val PUBLISH_DISALLOWED = Regex("[^\\p{L}\\p{M}\\p{N} \\-'.,()/+&]")
+        private val DISPLAY_DISALLOWED = Regex("[^\\p{L}\\p{M}\\p{N} \\-'.,()/+&@]")
+        private val SPACES = Regex("\\s+")
         private const val CENSOR = '@'
         private const val MIN_HIDDEN_DIGITS = 7
         private val TOKEN = Regex("[\\p{L}\\p{M}\\p{N}@$]+")
@@ -118,6 +134,9 @@ internal object SocialModeration {
         }.getOrNull()?.also { moderator = it }
     }
 
-    fun censor(context: Context, text: String?): String =
-        get(context)?.censor(text) ?: "@".repeat(text?.length ?: 0)
+    /** Sans liste lisible, rien n'est affiché en clair. */
+    fun displayName(context: Context, text: String?, maxLength: Int): String =
+        get(context)?.displayName(text, maxLength) ?: "@".repeat(minOf(text?.length ?: 0, maxLength))
+
+    fun cleanName(context: Context, text: String?, maxLength: Int): String? = get(context)?.cleanName(text, maxLength)
 }

@@ -124,7 +124,7 @@ class GymViewModel internal constructor(
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** Fonction Amis (FriendsData.kt) : créée au premier usage, jamais dans les tests JVM. */
-    internal val friends by lazy { FriendsController(viewModelScope, exerciseRecords, sharedPrefs) }
+    internal val friends by lazy { FriendsController(viewModelScope, exerciseRecords, sharedPrefs, mediaContext) }
     /** Compte Google actif pour la fonction Amis ; null en mode invité. */
     internal val socialUid: String? get() = if (isRealAccount) auth.currentUid else null
 

@@ -3,24 +3,50 @@ package com.example.gymtracker
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Mêmes cas que functions/test/moderation.test.js : l'application et le serveur censurent pareil. */
+/** Cas de moderation/test-vectors.json et liste moderation/assets/blocklist.json. */
 class SocialModerationTest {
-    private val functions = listOf(File("../functions"), File("functions")).first { it.isDirectory }
-    private val moderator = TextModerator(File(functions, "moderation/blocklist.json").readText())
+    private val folder = listOf(File("../moderation"), File("moderation")).first { it.isDirectory }
+    private val moderator = TextModerator(File(folder, "assets/blocklist.json").readText())
+    private val vectors = JSONObject(File(folder, "test-vectors.json").readText())
 
-    @Test fun sharedVectorsMatchTheServer() {
-        val vectors = JSONObject(File(functions, "test/moderation-vectors.json").readText()).getJSONArray("censor")
-        for (i in 0 until vectors.length()) {
-            val case = vectors.getJSONArray(i)
+    @Test fun censorVectors() {
+        val cases = vectors.getJSONArray("censor")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONArray(i)
             assertEquals(case.getString(0), case.getString(1), moderator.censor(case.getString(0)))
         }
     }
 
+    @Test fun cleanVectors() {
+        val cases = vectors.getJSONArray("clean")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONArray(i)
+            assertEquals(case.getString(0), case.getString(2), moderator.cleanName(case.getString(0), case.getInt(1)))
+        }
+    }
+
+    @Test fun publishedTextsMatchTheFirestoreRules() {
+        // Même jeu de caractères que validSocialText (firestore.rules).
+        val allowed = Regex("^[\\p{L}\\p{M}\\p{N} .,()/+&'@-]*$")
+        listOf("Développé <couché> 🔥", "Curl connard\nwww.site.com", "@john #1 \"x\" ; DROP").forEach {
+            val clean = moderator.cleanName(it, 40)
+            assertTrue(clean, allowed.matches(clean))
+            assertTrue(clean, clean.length <= 40)
+        }
+    }
+
+    @Test fun displayKeepsMaskedTextAndCutsLongNames() {
+        assertEquals("Squat @@@@@@@", moderator.displayName("Squat @@@@@@@", 40))
+        assertEquals("Curl @@@@@@@", moderator.displayName("Curl connard <script>", 12))
+        assertEquals("a".repeat(24), moderator.displayName("a".repeat(500), 24))
+    }
+
     @Test fun everyListedTermIsHiddenOnItsOwn() {
-        val terms = JSONObject(File(functions, "moderation/blocklist.json").readText()).getJSONArray("terms")
+        val terms = JSONObject(File(folder, "assets/blocklist.json").readText()).getJSONArray("terms")
         for (i in 0 until terms.length()) {
             val term = terms.getString(i)
             assertFalse(term, moderator.censor(term).any { it.isLetterOrDigit() })

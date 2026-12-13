@@ -19,28 +19,7 @@ fake('firebase-functions/v2/firestore', {
     return fn;
   },
 });
-fake('firebase-functions', {
-  logger: {
-    info: (message, data) => calls.logs.push({ message, data }),
-    error: (message, data) => calls.logs.push({ message, data }),
-  },
-});
-const callables = {};
-class FakeHttpsError extends Error {
-  constructor(code, message, details) {
-    super(message);
-    this.code = code;
-    this.details = details;
-  }
-}
-fake('firebase-functions/v2/https', {
-  HttpsError: FakeHttpsError,
-  onCall(options, fn) {
-    const callable = (request) => fn(request);
-    callable.options = options;
-    return callable;
-  },
-});
+fake('firebase-functions', { logger: { info: (message, data) => calls.logs.push({ message, data }) } });
 fake('firebase-admin/app', { initializeApp: () => {} });
 fake('firebase-admin/firestore', {
   FieldValue: { arrayRemove: (...ids) => ({ arrayRemove: ids }) },
@@ -73,7 +52,7 @@ function reset(root) {
   currentRoot = root;
 }
 
-const functionsModule = require('../index.js');
+require('../index.js');
 
 test('le déclencheur écoute users/{uid} en Europe, sans nouvelle tentative', () => {
   assert.equal(calls.options.document, 'users/{uid}');
@@ -121,17 +100,4 @@ test('rien à effacer : aucune écriture', async () => {
   await handler(event({ active_backup: 'a', retired_backups: ['a'] }));
   assert.deepEqual(calls.deleted, []);
   assert.deepEqual(calls.updates, []);
-});
-
-test('fonctions Amis : connexion non anonyme exigée, erreurs traduites', async () => {
-  const names = Object.keys(functionsModule).filter((name) => name.startsWith('social'));
-  assert.deepEqual(names.sort(), ['socialLeave', 'socialPublish', 'socialRegenerateCode', 'socialRemove',
-    'socialReport', 'socialRespond', 'socialSendRequest', 'socialSetup']);
-  for (const name of names) assert.equal(functionsModule[name].options.region, 'europe-west1');
-  const call = functionsModule.socialRemove;
-  await assert.rejects(call({ data: { uid: 'x' } }), (e) => e.code === 'unauthenticated');
-  await assert.rejects(call({ auth: { uid: 'g', token: { firebase: { sign_in_provider: 'anonymous' } } }, data: { uid: 'x' } }),
-    (e) => e.code === 'unauthenticated');
-  await assert.rejects(call({ auth: { uid: 'a', token: { firebase: { sign_in_provider: 'google.com' } } }, data: { uid: 'a/b' } }),
-    (e) => e.code === 'invalid-argument' && e.details.reason === 'invalid-user');
 });

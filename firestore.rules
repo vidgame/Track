@@ -164,36 +164,140 @@ service cloud.firestore {
     }
 
     // --- Fonction Amis --------------------------------------------------------------
-    // Toutes les écritures passent par les Cloud Functions (functions/social.js) : elles
-    // vérifient les demandes d'ami et modèrent les textes. Aucun client n'écrit ici.
+    // Sans Cloud Functions : l'application écrit directement, et ces règles vérifient
+    // chaque écriture. Une amitié n'existe que si l'autre l'a demandée avec le code ami ;
+    // les records partagés ne sont lisibles que par les amis ; les textes sont bornés
+    // (24 ou 40 caractères, lettres, chiffres et ponctuation simple). La modération des
+    // mots (SocialModeration.kt) est appliquée par l'application à l'envoi et à l'affichage.
 
-    // Profil social privé : code ami, amis, demandes. Lu par son seul propriétaire.
+    function realUser() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function validFriendCode(code) {
+      return code is string && code.matches('^[A-HJ-NP-Z2-9]{10}$');
+    }
+
+    // Même jeu de caractères que cleanName (SocialModeration.kt), plus « @ » (texte masqué).
+    function validSocialText(value, max) {
+      return value is string && value.size() <= max
+        && value.matches("^[\\p{L}\\p{M}\\p{N} .,()/+&'@-]*$");
+    }
+
+    function validFriendEntry(data) {
+      return data.keys().hasOnly(['pseudo', 'since'])
+        && validSocialText(data.get('pseudo', ''), 24) && data.since == request.time;
+    }
+
+    // Profil social : code ami actif et pseudo. Lu et écrit par son seul propriétaire.
     match /social/{userId} {
-      allow get: if trackOwner(userId);
-      allow list, write: if false;
+      allow get, delete: if trackOwner(userId);
+      allow create, update: if trackOwner(userId)
+        && request.resource.data.keys().hasOnly(['code', 'pseudo'])
+        && validFriendCode(request.resource.data.get('code', ''))
+        && validSocialText(request.resource.data.get('pseudo', ''), 24);
+
+      // Amis. Une entrée se crée seulement en acceptant une demande :
+      //  - le propriétaire ajoute friendId qui lui a envoyé une demande ;
+      //  - friendId s'ajoute chez le propriétaire en acceptant la demande de celui-ci.
+      // Chacun des deux peut retirer l'entrée (retrait des deux côtés), et l'ami peut
+      // y mettre à jour son propre pseudo.
+      match /friends/{friendId} {
+        allow get, list: if trackOwner(userId);
+        allow create: if realUser() && friendId != userId && validFriendEntry(request.resource.data)
+          && ((request.auth.uid == userId && exists(/databases/$(database)/documents/friend_requests/$(friendId + '_' + userId)))
+            || (request.auth.uid == friendId && exists(/databases/$(database)/documents/friend_requests/$(userId + '_' + friendId))));
+        allow update: if realUser() && request.auth.uid == friendId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pseudo'])
+          && validSocialText(request.resource.data.get('pseudo', ''), 24);
+        allow delete: if realUser() && (request.auth.uid == userId || request.auth.uid == friendId);
+      }
+
+      // Comptes bloqués : ils ne peuvent plus envoyer de demande à userId.
+      match /blocked/{blockedId} {
+        allow get, list, delete: if trackOwner(userId);
+        allow create: if trackOwner(userId) && blockedId != userId
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+      }
     }
 
-    // Code ami → compte : jamais lisible, sinon on pourrait énumérer les codes.
+    // Code ami → compte. Lecture d'un code précis seulement (pas de parcours) ; un code
+    // ne se crée que s'il est le code actif du profil écrit dans le même lot.
     match /friend_codes/{code} {
-      allow read, write: if false;
+      allow get: if realUser();
+      allow list, update: if false;
+      allow create: if realUser() && validFriendCode(code)
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/social/$(request.auth.uid)).data.code == code;
+      allow delete: if realUser() && resource.data.uid == request.auth.uid;
     }
 
-    // Records partagés : lisibles par le propriétaire et par ses amis (readers, tenu à jour
-    // par les fonctions). Pas de list : on ne peut pas parcourir les partages des autres.
+    // Demande d'ami {from}_{to} : on doit connaître le code ami du destinataire, ne pas
+    // être bloqué par lui ni déjà son ami. Lue et supprimée par les deux personnes.
+    match /friend_requests/{requestId} {
+      allow get, list: if realUser()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow delete: if realUser()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow update: if false;
+      allow create: if realUser()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'code', 'pseudo', 'at'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && requestId == request.auth.uid + '_' + request.resource.data.to
+        && validFriendCode(request.resource.data.code)
+        && validSocialText(request.resource.data.get('pseudo', ''), 24)
+        && request.resource.data.at == request.time
+        && get(/databases/$(database)/documents/friend_codes/$(request.resource.data.code)).data.uid == request.resource.data.to
+        && !exists(/databases/$(database)/documents/social/$(request.resource.data.to)/blocked/$(request.auth.uid))
+        && !exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(request.resource.data.to));
+    }
+
+    // Records partagés : écrits par le propriétaire (taille bornée), lus par lui et par
+    // ses amis. L'application ne lit que les champs attendus et borne chaque nom à l'affichage.
     match /pr_shares/{userId} {
       allow get: if trackOwner(userId)
-        || (signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'
-            && resource != null && request.auth.uid in resource.data.get('readers', []));
-      allow list, write: if false;
+        || (realUser() && exists(/databases/$(database)/documents/social/$(userId)/friends/$(request.auth.uid)));
+      allow list: if false;
+      allow delete: if trackOwner(userId);
+      allow create, update: if trackOwner(userId)
+        && request.resource.data.keys().hasOnly(['pseudo', 'updatedAt', 'records'])
+        && validSocialText(request.resource.data.get('pseudo', ''), 24)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.records is list && request.resource.data.records.size() <= 300;
     }
 
-    // Signalements : lus par les administrateurs, écrits par la fonction socialReport.
+    // Signalements {signaleur}_{signalé} : raison dans une liste fermée, seulement pour un
+    // profil connu (ami, auteur d'une demande reçue, ou bloqué). Lus par les administrateurs.
+    function validReport(data) {
+      return data.keys().hasOnly(['reporter', 'reported', 'reason', 'at', 'status', 'pseudo', 'names'])
+        && data.reporter == request.auth.uid && data.reported is string && data.reported != request.auth.uid
+        && data.reason in ['insult', 'threat', 'inappropriate_name', 'spam', 'other']
+        && data.at == request.time && data.status == 'open'
+        && data.pseudo is string && data.pseudo.size() <= 24
+        && data.names is list && data.names.size() <= 300;
+    }
+
+    function knows(other) {
+      return exists(/databases/$(database)/documents/social/$(request.auth.uid)/friends/$(other))
+        || exists(/databases/$(database)/documents/friend_requests/$(other + '_' + request.auth.uid))
+        || exists(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other))
+        || existsAfter(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other));
+    }
+
     match /social_reports/{reportId} {
       allow read: if isAdmin();
+      allow create: if realUser() && validReport(request.resource.data)
+        && reportId == request.auth.uid + '_' + request.resource.data.reported
+        && knows(request.resource.data.reported);
+      allow update: if realUser() && resource.data.reporter == request.auth.uid
+        && validReport(request.resource.data)
+        && reportId == request.auth.uid + '_' + request.resource.data.reported
+        && knows(request.resource.data.reported);
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['open', 'reviewed', 'actioned'];
-      allow create, delete: if false;
+      allow delete: if false;
     }
 
     // Configuration lue par les versions qui ne passent pas encore par les releases GitHub.

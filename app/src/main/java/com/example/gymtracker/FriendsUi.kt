@@ -124,7 +124,7 @@ internal fun FriendsTab(vm: GymViewModel) {
 @Composable
 private fun censored(text: String): String {
     val context = LocalContext.current
-    return remember(text) { SocialModeration.censor(context, text) }
+    return remember(text) { SocialModeration.displayName(context, text, SOCIAL_PSEUDO_LENGTH) }
 }
 
 private fun copyFriendCode(context: Context, code: String) {
@@ -316,7 +316,7 @@ private fun FriendAvatar(name: String, size: Int = 40) {
 @Composable
 private fun AddFriendDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
-    val example = formatFriendCode("XXXXXXXX")
+    val example = formatFriendCode("XXXXXXXXXX")
     val digits = code.count { it != '-' }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -338,7 +338,7 @@ private fun AddFriendDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSend(code) }, enabled = digits >= 8) { Text(tr("Envoyer la demande"), color = NeonPurple) }
+            TextButton(onClick = { onSend(code) }, enabled = digits >= 10) { Text(tr("Envoyer la demande"), color = NeonPurple) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler"), color = TextGray) } },
     )
@@ -408,8 +408,9 @@ private fun FriendRecordsScreen(
         state = null
         state = friends.loadShare(person.uid).map { share ->
             share?.copy(
-                pseudo = SocialModeration.censor(context, share.pseudo),
-                records = share.records.map { it.copy(name = SocialModeration.censor(context, it.name)) },
+                pseudo = SocialModeration.displayName(context, share.pseudo, SOCIAL_PSEUDO_LENGTH),
+                records = share.records.map { it.copy(name = SocialModeration.displayName(context, it.name, SOCIAL_NAME_LENGTH),
+                    category = it.category.take(SOCIAL_NAME_LENGTH)) },
             )
         }
     }

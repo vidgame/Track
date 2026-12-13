@@ -1,13 +1,17 @@
 package com.example.gymtracker
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.WriteBatch
 import com.google.firebase.firestore.firestore
-import com.google.firebase.functions.FirebaseFunctionsException
-import com.google.firebase.functions.functions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -19,15 +23,28 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.security.SecureRandom
 
-// Fonction Amis : voir functions/social.js pour le modèle et les garanties côté serveur.
-// L'application lit son profil social et les records de ses amis dans Firestore, et passe
-// par les Cloud Functions pour toute écriture. Aucun texte libre n'est échangé.
+// Fonction Amis, sans serveur : l'application écrit directement dans Firestore et les règles
+// (firestore.rules, section « Fonction Amis ») vérifient chaque lot d'écritures :
+//
+//   social/{uid}                       code ami actif et pseudo (propriétaire seul)
+//   social/{uid}/friends/{ami}         amis ; créés seulement en acceptant une demande
+//   social/{uid}/blocked/{compte}      comptes bloqués
+//   friend_codes/{code}                code ami → uid (lu un par un, jamais parcouru)
+//   friend_requests/{de}_{à}           demandes ; exigent le code ami du destinataire
+//   pr_shares/{uid}                    records partagés, lisibles par les seuls amis
+//   social_reports/{de}_{signalé}      signalements, lus par les administrateurs
+//
+// Aucun texte libre n'est échangé : un pseudo et des noms d'exercices, nettoyés et censurés
+// avant l'envoi puis de nouveau à l'affichage (SocialModeration.kt).
 
 internal const val SOCIAL_MAX_FRIENDS = 50
+internal const val SOCIAL_PSEUDO_LENGTH = 24
+internal const val SOCIAL_NAME_LENGTH = 40
 private const val SOCIAL_MAX_RECORDS = 300
-private const val SOCIAL_NAME_LENGTH = 40
-private const val FUNCTIONS_REGION = "europe-west1"
+private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+private const val CODE_LENGTH = 10
 
 internal data class SocialPerson(val uid: String, val pseudo: String, val since: Long)
 
@@ -64,37 +81,40 @@ internal enum class ReportReason(val key: String, val label: String) {
     Other("other", trKey("Autre raison")),
 }
 
+/** Erreur métier, traduite par [socialErrorMessage]. */
+internal class SocialException(val reason: String) : Exception(reason)
+
+private val random = SecureRandom()
+
+internal fun newFriendCode(): String = buildString { repeat(CODE_LENGTH) { append(CODE_ALPHABET[random.nextInt(CODE_ALPHABET.length)]) } }
+
 internal fun formatFriendCode(code: String): String =
-    if (code.length == 8) "TRK-${code.take(4)}-${code.drop(4)}" else code
+    if (code.length == CODE_LENGTH) "TRK-${code.take(5)}-${code.drop(5)}" else code
 
 /** Saisie d'un code ami : majuscules, lettres, chiffres et tirets seulement. */
 internal fun cleanFriendCodeInput(input: String): String =
-    input.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '-' }.take(13)
+    input.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '-' }.take(CODE_LENGTH + 5)
 
-private fun persons(value: Any?): List<SocialPerson> =
-    (value as? Map<*, *>).orEmpty().mapNotNull { (key, entry) ->
-        val uid = key as? String ?: return@mapNotNull null
-        val data = entry as? Map<*, *>
-        SocialPerson(uid, data?.get("pseudo") as? String ?: "",
-            ((data?.get("since") ?: data?.get("at")) as? Number)?.toLong() ?: 0L)
-    }.sortedBy { it.pseudo.lowercase() }
+/** « trk-7qf4m-2xa9b » → « 7QF4M2XA9B » ; null si ce n'est pas un code valide. */
+internal fun parseFriendCode(input: String): String? {
+    var code = input.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+    if (code.length == CODE_LENGTH + 3 && code.startsWith("TRK")) code = code.drop(3)
+    return code.takeIf { it.length == CODE_LENGTH && it.all { c -> c in CODE_ALPHABET } }
+}
 
-internal fun parseSocialProfile(data: Map<String, Any?>): SocialProfile = SocialProfile(
-    code = data["code"] as? String ?: "",
-    pseudo = data["pseudo"] as? String ?: "",
-    sharing = data["sharing"] == true,
-    friends = persons(data["friends"]),
-    incoming = persons(data["incoming"]),
-    outgoing = persons(data["outgoing"]),
-)
+private fun millis(value: Any?): Long = when (value) {
+    is com.google.firebase.Timestamp -> value.toDate().time
+    is Number -> value.toLong()
+    else -> 0L
+}
 
 internal fun parseFriendShare(data: Map<String, Any?>): FriendShare = FriendShare(
     pseudo = data["pseudo"] as? String ?: "",
-    updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L,
-    records = (data["records"] as? List<*>).orEmpty().mapNotNull { raw ->
+    updatedAt = millis(data["updatedAt"]),
+    records = (data["records"] as? List<*>).orEmpty().take(SOCIAL_MAX_RECORDS).mapNotNull { raw ->
         val r = raw as? Map<*, *> ?: return@mapNotNull null
-        val weight = (r["w"] as? Number)?.toFloat() ?: return@mapNotNull null
-        val reps = (r["r"] as? Number)?.toInt() ?: return@mapNotNull null
+        val weight = (r["w"] as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: return@mapNotNull null
+        val reps = (r["r"] as? Number)?.toInt()?.takeIf { it in 1..1000 } ?: return@mapNotNull null
         FriendRecord(
             name = r["n"] as? String ?: return@mapNotNull null,
             category = r["c"] as? String ?: "",
@@ -109,18 +129,23 @@ internal fun parseFriendShare(data: Map<String, Any?>): FriendShare = FriendShar
 /**
  * Ce qui est publié pour les amis : le meilleur record de chaque exercice, réduit au nom,
  * à la catégorie, à la charge, aux répétitions et à la date. Ni note, ni média, ni poids
- * de corps (la charge d'un exercice au poids du corps est le lest seul).
+ * de corps (la charge d'un exercice au poids du corps est le lest seul). [clean] nettoie
+ * et censure chaque nom (SocialModeration) ; les noms vides après nettoyage sont omis.
  */
-internal fun friendSharePayload(exerciseRecords: List<Triple<Exercise, Record?, Int>>): List<Map<String, Any>> =
+internal fun friendSharePayload(
+    exerciseRecords: List<Triple<Exercise, Record?, Int>>,
+    clean: (String) -> String = { it.trim().take(SOCIAL_NAME_LENGTH) },
+): List<Map<String, Any>> =
     exerciseRecords.mapNotNull { (exercise, record, _) ->
         if (record == null || record.reps < 1 || !record.weight.isFinite()) null else exercise to record
     }
         .sortedByDescending { (exercise, record) -> calculatePerformance(exercise, record) }
         .take(SOCIAL_MAX_RECORDS)
-        .map { (exercise, record) ->
+        .mapNotNull { (exercise, record) ->
+            val name = clean(exercise.name).ifBlank { return@mapNotNull null }
             mapOf(
-                "n" to exercise.name.trim().take(SOCIAL_NAME_LENGTH),
-                "c" to exercise.category,
+                "n" to name,
+                "c" to exercise.category.take(SOCIAL_NAME_LENGTH),
                 "b" to exercise.isBodyweight,
                 "w" to record.weight.toDouble(),
                 "r" to record.reps,
@@ -134,27 +159,26 @@ internal fun groupFriendRecords(records: List<FriendRecord>): List<Pair<String, 
         .sortedBy { entry -> CATEGORIES.indexOfFirst { it.name == entry.key }.let { if (it == -1) Int.MAX_VALUE else it } }
         .map { (category, list) -> category to list.sortedByDescending { calculatePerformance(it.asExercise(), it.asRecord()) } }
 
-/** Message d'erreur pour une raison renvoyée par les fonctions (details.reason). */
 internal fun socialErrorMessage(reason: String?): String = when (reason) {
     "invalid-code" -> tr("Code ami introuvable. Vérifie-le et réessaie.")
     "self" -> tr("C'est ton propre code ami.")
     "already-friends" -> tr("Vous êtes déjà amis.")
-    "rate-limited" -> tr("Trop d'essais. Réessaie plus tard.")
     "friends-full" -> tr("Tu as atteint la limite de %s amis.", SOCIAL_MAX_FRIENDS)
-    "target-full" -> tr("La liste d'amis de cette personne est pleine.")
-    "outgoing-full" -> tr("Trop de demandes en attente. Annule-en une d'abord.")
-    "no-request" -> tr("Cette demande n'existe plus.")
+    "refused" -> tr("Impossible d'envoyer une demande à ce compte.")
     "no-profile" -> tr("Active d'abord la fonction Amis.")
-    "no-relation" -> tr("Ce profil n'est plus dans ta liste.")
     "signed-out" -> tr("Connecte-toi avec ton compte Google.")
     else -> tr("Action impossible pour le moment. Vérifie ta connexion et réessaie.")
 }
 
-private fun reasonOf(error: Throwable): String? = when (error) {
-    is FirebaseFunctionsException -> ((error.details as? Map<*, *>)?.get("reason") as? String)
-        ?: error.message?.takeIf { it.matches(Regex("[a-z-]+")) }
-    else -> null
-}
+private class ProfileParts(
+    val code: String? = null,
+    val pseudo: String = "",
+    val exists: Boolean = false,
+    val sharing: Boolean = false,
+    val friends: List<SocialPerson> = emptyList(),
+    val incoming: List<SocialPerson> = emptyList(),
+    val outgoing: List<SocialPerson> = emptyList(),
+)
 
 /**
  * État de la fonction Amis pour le compte connecté. Branché par l'interface sur le compte
@@ -165,9 +189,9 @@ internal class FriendsController(
     private val scope: CoroutineScope,
     private val exerciseRecords: StateFlow<List<Triple<Exercise, Record?, Int>>>,
     private val prefs: SharedPreferences,
+    private val context: Context?,
 ) {
-    private val functions by lazy { Firebase.functions(FUNCTIONS_REGION) }
-    private val firestore by lazy { Firebase.firestore }
+    private val db: FirebaseFirestore by lazy { Firebase.firestore }
 
     private val _uid = MutableStateFlow<String?>(null)
     val uid: StateFlow<String?> = _uid.asStateFlow()
@@ -181,64 +205,118 @@ internal class FriendsController(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    private var listener: ListenerRegistration? = null
+    private var parts = ProfileParts()
+    private val listeners = mutableListOf<ListenerRegistration>()
     private var publishJob: Job? = null
 
     fun consumeMessage() { _message.value = null }
 
+    private fun profileRef(uid: String) = db.document("social/$uid")
+    private fun friendRef(owner: String, friend: String) = db.document("social/$owner/friends/$friend")
+    private fun requestRef(from: String, to: String) = db.document("friend_requests/${from}_$to")
+    private fun shareRef(uid: String) = db.document("pr_shares/$uid")
+
+    private fun cleanName(text: String, max: Int): String =
+        context?.let { SocialModeration.cleanName(it, text, max) } ?: ""
+
+    private fun myPseudo(): String =
+        cleanName(prefs.getString("local_pseudo", "").orEmpty(), SOCIAL_PSEUDO_LENGTH)
+            .ifBlank { cleanName(tr("Athlète"), SOCIAL_PSEUDO_LENGTH) }.ifBlank { "Athlete" }
+
+    private fun payload() = friendSharePayload(exerciseRecords.value) { cleanName(it, SOCIAL_NAME_LENGTH) }
+
     /** uid du compte Google connecté, ou null en mode invité. */
     fun attach(uid: String?) {
         if (uid == _uid.value) return
-        listener?.remove()
-        listener = null
+        listeners.forEach { it.remove() }
+        listeners.clear()
         publishJob?.cancel()
         _uid.value = uid
+        parts = ProfileParts()
         _profile.value = null
         _loaded.value = uid == null
         if (uid == null) return
-        listener = firestore.document("social/$uid").addSnapshotListener { snapshot, error ->
-            if (_uid.value != uid) return@addSnapshotListener
-            if (error == null) _profile.value = snapshot?.data?.let(::parseSocialProfile)
-            _loaded.value = true
+
+        fun update(change: (ProfileParts) -> ProfileParts) {
+            if (_uid.value != uid) return
+            parts = change(parts)
+            val p = parts
+            _profile.value = if (!p.exists || p.code == null) null else SocialProfile(
+                p.code, p.pseudo, p.sharing, p.friends, p.incoming, p.outgoing)
         }
+        fun people(query: Query, person: (com.google.firebase.firestore.DocumentSnapshot) -> SocialPerson?, set: (ProfileParts, List<SocialPerson>) -> ProfileParts) {
+            listeners += query.addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                update { set(it, snapshot.documents.mapNotNull(person).sortedBy { p -> p.pseudo.lowercase() }) }
+            }
+        }
+
+        listeners += profileRef(uid).addSnapshotListener { snapshot, error ->
+            if (error == null && snapshot != null) update {
+                ProfileParts(snapshot.getString("code"), snapshot.getString("pseudo").orEmpty(), snapshot.exists(),
+                    it.sharing, it.friends, it.incoming, it.outgoing)
+            }
+            if (_uid.value == uid) _loaded.value = true
+        }
+        listeners += shareRef(uid).addSnapshotListener { snapshot, error ->
+            if (error == null && snapshot != null) update {
+                ProfileParts(it.code, it.pseudo, it.exists, snapshot.exists(), it.friends, it.incoming, it.outgoing)
+            }
+        }
+        people(db.collection("social/$uid/friends"), { d ->
+            SocialPerson(d.id, d.getString("pseudo").orEmpty(), millis(d.get("since")))
+        }) { p, list -> ProfileParts(p.code, p.pseudo, p.exists, p.sharing, list, p.incoming, p.outgoing) }
+        people(db.collection("friend_requests").whereEqualTo("to", uid), { d ->
+            d.getString("from")?.let { SocialPerson(it, d.getString("pseudo").orEmpty(), millis(d.get("at"))) }
+        }) { p, list -> ProfileParts(p.code, p.pseudo, p.exists, p.sharing, p.friends, list, p.outgoing) }
+        people(db.collection("friend_requests").whereEqualTo("from", uid), { d ->
+            // Le pseudo du destinataire n'est pas lisible avant qu'il accepte : on montre son code.
+            d.getString("to")?.let { SocialPerson(it, formatFriendCode(d.getString("code").orEmpty()), millis(d.get("at"))) }
+        }) { p, list -> ProfileParts(p.code, p.pseudo, p.exists, p.sharing, p.friends, p.incoming, list) }
+
         publishJob = scope.launch {
-            combine(exerciseRecords, _profile) { records, profile -> if (profile?.sharing == true) friendSharePayload(records) else null }
+            combine(exerciseRecords, _profile) { _, profile -> if (profile?.sharing == true) payload() else null }
                 .distinctUntilChanged()
                 .debounce(5_000)
-                .collect { payload ->
-                    if (payload != null && _uid.value == uid && fingerprint(payload) != prefs.getString(publishedKey(uid), null)) {
-                        runCatching { publish(uid, true, payload) }
+                .collect { records ->
+                    if (records != null && _uid.value == uid && fingerprint(records) != prefs.getString(publishedKey(uid), null)) {
+                        runCatching { publish(uid, records) }
                     }
                 }
         }
-        scope.launch { syncPseudo(uid) }
+        scope.launch {
+            _profile.collect { profile -> if (profile != null && _uid.value == uid) syncPseudo(uid, profile) }
+        }
     }
 
     private fun publishedKey(uid: String) = "social_published_$uid"
-    private fun pseudoKey(uid: String) = "social_pseudo_$uid"
-    private fun fingerprint(payload: List<Map<String, Any>>) = payload.toString().hashCode().toString()
-    private fun localPseudo() = prefs.getString("local_pseudo", "")?.trim().orEmpty()
+    private fun fingerprint(payload: List<Map<String, Any>>) = (myPseudo() + payload.toString()).hashCode().toString()
 
-    private suspend fun call(name: String, data: Map<String, Any?> = emptyMap()): Map<*, *> =
-        functions.getHttpsCallable(name).call(data).await().getData() as? Map<*, *> ?: emptyMap<String, Any>()
-
-    private suspend fun publish(uid: String, enabled: Boolean, payload: List<Map<String, Any>>) {
-        call("socialPublish", mapOf("enabled" to enabled, "records" to payload))
-        prefs.edit { if (enabled) putString(publishedKey(uid), fingerprint(payload)) else remove(publishedKey(uid)) }
+    private suspend fun publish(uid: String, records: List<Map<String, Any>>) {
+        shareRef(uid).set(mapOf("pseudo" to myPseudo(), "records" to records, "updatedAt" to FieldValue.serverTimestamp())).await()
+        prefs.edit { putString(publishedKey(uid), fingerprint(records)) }
     }
 
-    /** Le pseudo du profil suit celui de l'application (modéré par le serveur). */
-    private suspend fun syncPseudo(uid: String) {
-        val pseudo = localPseudo()
-        if (prefs.getString(pseudoKey(uid), null) == pseudo) return
-        // Sans profil social, rien à mettre à jour : socialSetup le créerait.
-        val exists = runCatching { firestore.document("social/$uid").get().await().exists() }.getOrDefault(false)
-        if (!exists || _uid.value != uid) return
-        runCatching { call("socialSetup", mapOf("pseudo" to pseudo)) }
-            .onSuccess { prefs.edit { putString(pseudoKey(uid), pseudo) } }
+    /** Le pseudo suit celui de l'application : profil, listes de mes amis et records partagés. */
+    private var syncingPseudo = false
+    private suspend fun syncPseudo(uid: String, profile: SocialProfile) {
+        val pseudo = myPseudo()
+        if (profile.pseudo == pseudo || syncingPseudo) return
+        syncingPseudo = true
+        try {
+            runCatching {
+                val batch = db.batch()
+                batch.update(profileRef(uid), "pseudo", pseudo)
+                profile.friends.forEach { batch.update(friendRef(it.uid, uid), "pseudo", pseudo) }
+                if (profile.sharing) batch.update(shareRef(uid), mapOf("pseudo" to pseudo, "updatedAt" to FieldValue.serverTimestamp()))
+                batch.commit().await()
+            }
+        } finally {
+            syncingPseudo = false
+        }
     }
 
-    private fun action(success: ((Map<*, *>) -> String?)? = null, block: suspend (String) -> Map<*, *>) {
+    private fun action(success: ((Map<String, Any?>) -> String?)? = null, block: suspend (String) -> Map<String, Any?>) {
         val uid = _uid.value ?: run { _message.value = socialErrorMessage("signed-out"); return }
         if (_busy.value) return
         _busy.value = true
@@ -248,66 +326,208 @@ internal class FriendsController(
                 success?.invoke(result)?.let { _message.value = it }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: SocialException) {
+                _message.value = socialErrorMessage(e.reason)
             } catch (e: Exception) {
-                _message.value = socialErrorMessage(reasonOf(e))
+                _message.value = socialErrorMessage(null)
             } finally {
                 _busy.value = false
             }
         }
     }
 
-    fun enable() = action({ tr("Fonction Amis activée. Partage ton code à tes amis.") }) { uid ->
-        val pseudo = localPseudo()
-        call("socialSetup", mapOf("pseudo" to pseudo)).also { prefs.edit { putString(pseudoKey(uid), pseudo) } }
+    private suspend fun commit(build: (WriteBatch) -> Unit) {
+        val batch = db.batch()
+        build(batch)
+        batch.commit().await()
     }
 
-    /** Désactive tout : profil, code, amis, demandes et records publiés sont effacés. */
+    /** Crée le profil et un code ami ; un code déjà pris est refusé par les règles : on en tire un autre. */
+    fun enable() = action({ tr("Fonction Amis activée. Partage ton code à tes amis.") }) { uid ->
+        writeNewCode(uid, oldCode = null)
+        emptyMap()
+    }
+
+    fun regenerateCode() = action({ tr("Nouveau code créé. L'ancien ne fonctionne plus.") }) { uid ->
+        val old = _profile.value?.code ?: throw SocialException("no-profile")
+        writeNewCode(uid, old)
+        emptyMap()
+    }
+
+    private suspend fun writeNewCode(uid: String, oldCode: String?) {
+        var lastError: Exception? = null
+        repeat(3) {
+            val code = newFriendCode()
+            try {
+                commit { batch ->
+                    batch.set(profileRef(uid), mapOf("code" to code, "pseudo" to myPseudo()))
+                    batch.set(db.document("friend_codes/$code"), mapOf("uid" to uid))
+                    if (oldCode != null) batch.delete(db.document("friend_codes/$oldCode"))
+                }
+                return
+            } catch (e: FirebaseFirestoreException) {
+                if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+                lastError = e
+            }
+        }
+        throw lastError ?: SocialException("internal")
+    }
+
+    /** Désactive tout : profil, code, amis (des deux côtés), demandes, blocages, records publiés. */
     fun disable() = action({ tr("Fonction Amis désactivée. Tes données sociales sont effacées.") }) { uid ->
-        call("socialLeave").also { prefs.edit { remove(publishedKey(uid)); remove(pseudoKey(uid)) } }
+        leaveAll(uid)
+        emptyMap()
     }
 
     fun setSharing(enabled: Boolean) = action({
         if (enabled) tr("Tes records sont visibles par tes amis.") else tr("Tes records ne sont plus partagés.")
     }) { uid ->
-        publish(uid, enabled, if (enabled) friendSharePayload(exerciseRecords.value) else emptyList())
-        emptyMap<String, Any>()
+        if (enabled) publish(uid, payload()) else {
+            shareRef(uid).delete().await()
+            prefs.edit { remove(publishedKey(uid)) }
+        }
+        emptyMap()
     }
 
-    fun regenerateCode() = action({ tr("Nouveau code créé. L'ancien ne fonctionne plus.") }) { call("socialRegenerateCode") }
-
-    fun sendRequest(code: String) = action({ result ->
+    fun sendRequest(input: String) = action({ result ->
         if (result["status"] == "friends") tr("Vous êtes maintenant amis !") else tr("Demande envoyée.")
-    }) { call("socialSendRequest", mapOf("code" to code)) }
+    }) { uid ->
+        val profile = _profile.value ?: throw SocialException("no-profile")
+        val code = parseFriendCode(input) ?: throw SocialException("invalid-code")
+        if (code == profile.code) throw SocialException("self")
+        val target = try {
+            db.document("friend_codes/$code").get().await().getString("uid")
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) null else throw e
+        } ?: throw SocialException("invalid-code")
+        if (target == uid) throw SocialException("self")
+        if (profile.friends.any { it.uid == target }) throw SocialException("already-friends")
+        profile.incoming.firstOrNull { it.uid == target }?.let { request ->
+            accept(uid, profile, request)
+            return@action mapOf("status" to "friends")
+        }
+        if (profile.outgoing.any { it.uid == target }) return@action mapOf("status" to "pending")
+        if (profile.friends.size >= SOCIAL_MAX_FRIENDS) throw SocialException("friends-full")
+        try {
+            requestRef(uid, target).set(mapOf("from" to uid, "to" to target, "code" to code, "pseudo" to myPseudo(),
+                "at" to FieldValue.serverTimestamp())).await()
+        } catch (e: FirebaseFirestoreException) {
+            // Refus des règles : ce compte nous a bloqués.
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) throw SocialException("refused") else throw e
+        }
+        mapOf("status" to "pending")
+    }
+
+    private suspend fun accept(uid: String, profile: SocialProfile, person: SocialPerson) {
+        if (profile.friends.size >= SOCIAL_MAX_FRIENDS) throw SocialException("friends-full")
+        commit { batch ->
+            batch.set(friendRef(uid, person.uid), mapOf("pseudo" to cleanName(person.pseudo, SOCIAL_PSEUDO_LENGTH),
+                "since" to FieldValue.serverTimestamp()))
+            batch.set(friendRef(person.uid, uid), mapOf("pseudo" to myPseudo(), "since" to FieldValue.serverTimestamp()))
+            batch.delete(requestRef(person.uid, uid))
+            if (profile.outgoing.any { it.uid == person.uid }) batch.delete(requestRef(uid, person.uid))
+        }
+    }
 
     fun respond(person: SocialPerson, accept: Boolean) = action({
-        if (accept) tr("%s fait maintenant partie de tes amis.", person.pseudo) else null
-    }) { call("socialRespond", mapOf("uid" to person.uid, "accept" to accept)) }
+        if (accept) tr("%s fait maintenant partie de tes amis.", context?.let { SocialModeration.displayName(it, person.pseudo, SOCIAL_PSEUDO_LENGTH) } ?: person.pseudo) else null
+    }) { uid ->
+        val profile = _profile.value ?: throw SocialException("no-profile")
+        if (accept) accept(uid, profile, person) else requestRef(person.uid, uid).delete().await()
+        emptyMap()
+    }
+
+    /** Écritures qui rompent toute relation avec [other] (amitié des deux côtés, demandes). */
+    private fun cut(batch: WriteBatch, uid: String, profile: SocialProfile, other: String) {
+        if (profile.friends.any { it.uid == other }) {
+            batch.delete(friendRef(uid, other))
+            batch.delete(friendRef(other, uid))
+        }
+        if (profile.incoming.any { it.uid == other }) batch.delete(requestRef(other, uid))
+        if (profile.outgoing.any { it.uid == other }) batch.delete(requestRef(uid, other))
+    }
 
     /** Retire un ami, annule une demande envoyée ou refuse une demande reçue. */
-    fun remove(person: SocialPerson) = action { call("socialRemove", mapOf("uid" to person.uid)) }
+    fun remove(person: SocialPerson) = action { uid ->
+        val profile = _profile.value ?: throw SocialException("no-profile")
+        commit { cut(it, uid, profile, person.uid) }
+        emptyMap()
+    }
 
     fun report(person: SocialPerson, reason: ReportReason, block: Boolean) = action({
         if (block) tr("Signalement envoyé. Ce profil est bloqué et retiré.") else tr("Signalement envoyé. Merci.")
-    }) { call("socialReport", mapOf("uid" to person.uid, "reason" to reason.key, "block" to block)) }
+    }) { uid ->
+        val profile = _profile.value ?: throw SocialException("no-profile")
+        val names = if (profile.friends.any { it.uid == person.uid }) {
+            loadShare(person.uid).getOrNull()?.records?.map { it.name.take(SOCIAL_NAME_LENGTH) }.orEmpty()
+        } else emptyList()
+        commit { batch ->
+            batch.set(db.document("social_reports/${uid}_${person.uid}"), mapOf(
+                "reporter" to uid,
+                "reported" to person.uid,
+                "reason" to reason.key,
+                "at" to FieldValue.serverTimestamp(),
+                "status" to "open",
+                "pseudo" to person.pseudo.take(SOCIAL_PSEUDO_LENGTH),
+                "names" to names.take(SOCIAL_MAX_RECORDS),
+            ))
+            if (block) {
+                cut(batch, uid, profile, person.uid)
+                batch.set(db.document("social/$uid/blocked/${person.uid}"), mapOf("at" to FieldValue.serverTimestamp()))
+            }
+        }
+        emptyMap()
+    }
 
     /** Records partagés par un ami ; null s'il ne partage pas (ou plus) avec nous. */
     suspend fun loadShare(friendUid: String): Result<FriendShare?> = runCatching {
         try {
-            firestore.document("pr_shares/$friendUid").get().await().data?.let(::parseFriendShare)
+            shareRef(friendUid).get().await().data?.let(::parseFriendShare)
         } catch (e: FirebaseFirestoreException) {
-            // Les règles refusent la lecture d'un partage absent ou dont on n'est pas lecteur.
+            // Les règles refusent la lecture si l'on n'est plus dans la liste d'amis.
             if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) null else throw e
         }
     }
 
     /**
-     * Avant la suppression du compte : efface toute trace sociale. Lève une exception si le
-     * compte a un profil social et que l'effacement échoue (la suppression est alors annulée).
+     * Efface toute trace sociale du compte, relue depuis Firestore : amis (des deux côtés),
+     * demandes, blocages, code, records partagés et profil. Sans profil social, ne fait rien.
+     */
+    private suspend fun leaveAll(uid: String) {
+        val profile = profileRef(uid).get().await()
+        if (!profile.exists()) {
+            // Records publiés sans profil (cas improbable) : on les retire quand même.
+            runCatching { shareRef(uid).delete().await() }
+            return
+        }
+        val friends = db.collection("social/$uid/friends").get().await().documents.map { it.id }
+        val blocked = db.collection("social/$uid/blocked").get().await().documents.map { it.id }
+        val incoming = db.collection("friend_requests").whereEqualTo("to", uid).get().await().documents.map { it.reference }
+        val outgoing = db.collection("friend_requests").whereEqualTo("from", uid).get().await().documents.map { it.reference }
+        val writes = buildList<(WriteBatch) -> Unit> {
+            friends.forEach { other ->
+                add { it.delete(friendRef(uid, other)) }
+                add { it.delete(friendRef(other, uid)) }
+            }
+            blocked.forEach { other -> add { it.delete(db.document("social/$uid/blocked/$other")) } }
+            (incoming + outgoing).forEach { ref: DocumentReference -> add { it.delete(ref) } }
+        }
+        // Lots de 400 écritures au plus (limite Firestore : 500).
+        writes.chunked(400).forEach { chunk -> commit { batch -> chunk.forEach { it(batch) } } }
+        commit { batch ->
+            batch.delete(shareRef(uid))
+            profile.getString("code")?.let { batch.delete(db.document("friend_codes/$it")) }
+            batch.delete(profileRef(uid))
+        }
+        prefs.edit { remove(publishedKey(uid)) }
+    }
+
+    /**
+     * Avant la suppression du compte : efface toute trace sociale. Lève une exception en cas
+     * d'échec (la suppression du compte est alors annulée).
      */
     suspend fun leaveBeforeAccountDeletion(uid: String) {
-        val exists = firestore.document("social/$uid").get().await().exists()
-        if (exists) functions.getHttpsCallable("socialLeave").call(emptyMap<String, Any>()).await()
-        prefs.edit { remove(publishedKey(uid)); remove(pseudoKey(uid)) }
+        leaveAll(uid)
         if (_uid.value == uid) attach(null)
     }
 }
