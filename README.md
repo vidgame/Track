@@ -2,13 +2,13 @@
 
 > [!WARNING]
 > **Branche `gymtracker-depreciated` — ne pas merger.** Elle part du tag `v1.2` (code de la release 1.2) et
-> contient uniquement la dernière mise à jour (v1.2.1) de l'ancienne application `com.example.gymtracker`.
+> contient uniquement la dernière mise à jour (v1.2.2) de l'ancienne application `com.example.gymtracker`.
 > Aucune nouveauté de `main` n'y entre.
 >
 > Track est désormais publiée sous l'identifiant `app.track.android` (PR #86). Android la voit comme une autre
 > application : la mise à jour intégrée ne peut pas remplacer l'ancienne.
 >
-> **Fonctionnement.** La v1.2.1 marche comme la 1.2. Elle lit à chaque lancement (et au retour au premier plan,
+> **Fonctionnement.** La v1.2.2 marche comme la 1.2. Elle lit à chaque lancement (et au retour au premier plan,
 > au plus toutes les 5 min) l'interrupteur en ligne `config/gymtracker-migration.json` sur la branche `main`, par
 > l'API GitHub (à jour en une minute au plus), ou par raw.githubusercontent.com en secours (cache de 5 min) :
 >
@@ -21,7 +21,7 @@
 >   nouvelle application), bandeau permanent, logo grisé, et plus aucune recherche de mise à jour. L'état est
 >   retenu sur le téléphone (hors ligne compris) ;
 > - l'installation se fait depuis l'app : elle télécharge l'APK de la release Android la plus récente du dépôt
->   (plus récente que la 1.2.1), ou `apkUrl` s'il est donné, et ne l'installe que si c'est `app.track.android`
+>   (plus récente que la 1.2.2), ou `apkUrl` s'il est donné, et ne l'installe que si c'est `app.track.android`
 >   signée par `track-release.jks`. En cas d'échec, un lien ouvre `downloadUrl` (ou `releases/latest`) dans le
 >   navigateur. `apkUrl` et `downloadUrl` sont facultatifs (https) ;
 > - `migrationRequired: false` : annule un déclenchement par erreur ;
@@ -33,9 +33,9 @@
 >   Le fichier peut donc être supprimé de `main` après cette date sans bloquer les anciens téléphones.
 >
 > **Ordre de publication.**
-> 1. Publier la v1.2.1 depuis cette branche, signée avec l'ancienne clé :
+> 1. Publier la v1.2.2 depuis cette branche, signée avec l'ancienne clé :
 >    `$env:TRACK_RELEASE_PROPERTIES = "$env:USERPROFILE\.track\gymtracker-release.properties"` avant `tools/TrackPublisher.ps1`.
-> 2. Laisser quelques jours aux téléphones pour passer en 1.2.1.
+> 2. Laisser quelques jours aux téléphones pour passer en 1.2.2.
 > 3. Quand la release de Track est prête, poser l'interrupteur sur `main` (`migrationRequired: true`). Les
 >    téléphones le voient au lancement suivant, ou au retour dans l'app (5 min au plus).
 > 4. Publier Track (`app.track.android`, v1.4 au moins) sur GitHub.
@@ -95,7 +95,7 @@ L'APK téléchargé n'est installé que s'il porte le même nom de paquet, la ve
 
 - **Depuis l'app** (compte admin, Profil → « Configurer la prochaine maj ») : renseigner un jeton GitHub *fine-grained* limité au dépôt, avec la permission *Contents : Read and write*. « Envoyer » crée la release en brouillon et y joint l'APK ; « Publier » la rend visible. Le mode bloquant, le rappel et le message sont enregistrés dans un commentaire invisible de la description.
 - **Depuis le PC** : double-clic sur `Publier-Track.cmd` (ou `tools\TrackPublisher.ps1 -Build -Notes "…" -Publish`). L'outil prend la version d'`app_version.json`, refuse une version déjà publiée, lance les tests unitaires, compile la release avec la clé de Track (`keystore.properties`, sinon `%USERPROFILE%\.track\release.properties` ; mots de passe demandés s'ils n'y figurent pas) et vérifie que le certificat est bien celui de Track. Il crée ensuite la release `vX.Y` avec l'APK, la rend publique, contrôle ce que voient les apps, remplace l'annonce Firestore `app_config/update` (lue par les téléphones encore en 1.1, via le compte `firebase login` du PC) et supprime les anciennes releases. Prérequis : `gh auth login`, Android SDK, `firebase login` pour l'annonce Firestore. L'option « Test » prépare tout dans `dist\` sans rien publier.
-- **Depuis GitHub** : *Releases → Draft a new release*, tag `v1.2.1`, joindre l'APK signé, puis *Publish release*. En ligne de commande : `gh release create v1.2.1 app-release.apk --title "Track 1.2.1" --notes "- Nouveautés"`.
+- **Depuis GitHub** : *Releases → Draft a new release*, tag `v1.2.2`, joindre l'APK signé, puis *Publish release*. En ligne de commande : `gh release create v1.2.2 app-release.apk --title "Track 1.2.2" --notes "- Nouveautés"`.
 
 Supprimer une release fait revenir à la précédente : les utilisateurs déjà à jour ne voient plus rien.
 

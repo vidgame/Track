@@ -45,3 +45,9 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 **Nouveautés de la version 1.2.1**
 
 - Track se prépare à passer dans une nouvelle application. Le moment venu, l'app te préviendra et t'expliquera comment y retrouver tes données.
+
+## Version 1.2.2
+
+**Nouveautés de la version 1.2.2**
+
+- En mode invité, l'écran de passage à la nouvelle application propose de te connecter avec Google pour sauvegarder tes données dans le cloud, ou de les exporter.
