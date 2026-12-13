@@ -21,6 +21,7 @@ internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
         putAll(enEstimationMethods())
         putAll(enExerciseDetailScreen())
         putAll(enExerciseDialogs())
+        putAll(enExerciseCatalog())
         putAll(enExerciseSearchDialog())
         putAll(enGitHubReleaseUpdates())
         putAll(enGoalDialogs())
@@ -390,6 +391,12 @@ private fun enExerciseDialogs(): Map<String, String> = mapOf(
     "Enregistrement…" to "Saving…",
     "Créer" to "Create",
     "Mettre à jour" to "Update",
+    "Catalogue" to "Catalog",
+    "Saisie libre" to "Custom",
+    "Créer un exercice personnalisé" to "Create a custom exercise",
+    "Déjà ajouté" to "Already added",
+    "Choisis un muscle" to "Pick a muscle",
+    "Résultats par muscle" to "Results by muscle",
 )
 
 // --- ExerciseSearchDialog.kt ---
@@ -1360,4 +1367,61 @@ private fun enFriendsUi(): Map<String, String> = mapOf(
     "Aucun record" to "No records",
     "%s n'a pas encore de record enregistré." to "%s hasn't logged any records yet.",
     "Autres" to "Others",
+)
+
+private fun enExerciseCatalog(): Map<String, String> = mapOf(
+    "Développé couché" to "Bench press",
+    "Développé incliné" to "Incline bench press",
+    "Développé décliné" to "Decline bench press",
+    "Développé couché haltères" to "Dumbbell bench press",
+    "Développé incliné haltères" to "Incline dumbbell press",
+    "Écarté haltères" to "Dumbbell fly",
+    "Écarté à la poulie" to "Cable fly",
+    "Pec deck" to "Pec deck",
+    "Pompes" to "Push-ups",
+    "Dips" to "Dips",
+    "Tractions" to "Pull-ups",
+    "Tractions supination" to "Chin-ups",
+    "Tirage vertical" to "Lat pulldown",
+    "Tirage horizontal" to "Seated cable row",
+    "Rowing barre" to "Barbell row",
+    "Rowing haltère" to "Dumbbell row",
+    "Rowing T-bar" to "T-bar row",
+    "Soulevé de terre" to "Deadlift",
+    "Pull-over à la poulie" to "Cable pullover",
+    "Shrug" to "Shrug",
+    "Curl barre" to "Barbell curl",
+    "Curl haltères" to "Dumbbell curl",
+    "Curl marteau" to "Hammer curl",
+    "Curl pupitre" to "Preacher curl",
+    "Curl à la poulie" to "Cable curl",
+    "Barre au front" to "Skull crusher",
+    "Extension triceps à la poulie" to "Triceps pushdown",
+    "Extension triceps au-dessus de la tête" to "Overhead triceps extension",
+    "Développé couché prise serrée" to "Close-grip bench press",
+    "Dips entre deux bancs" to "Bench dips",
+    "Squat" to "Squat",
+    "Squat avant" to "Front squat",
+    "Presse à cuisses" to "Leg press",
+    "Fentes" to "Lunges",
+    "Squat bulgare" to "Bulgarian split squat",
+    "Soulevé de terre jambes tendues" to "Romanian deadlift",
+    "Leg extension" to "Leg extension",
+    "Leg curl" to "Leg curl",
+    "Hip thrust" to "Hip thrust",
+    "Mollets debout" to "Standing calf raise",
+    "Développé militaire" to "Overhead press",
+    "Développé haltères assis" to "Seated dumbbell press",
+    "Développé Arnold" to "Arnold press",
+    "Élévations latérales" to "Lateral raises",
+    "Élévations frontales" to "Front raises",
+    "Oiseau" to "Reverse fly",
+    "Face pull" to "Face pull",
+    "Rowing menton" to "Upright row",
+    "Crunch" to "Crunch",
+    "Crunch à la poulie" to "Cable crunch",
+    "Relevés de jambes suspendu" to "Hanging leg raises",
+    "Gainage" to "Plank",
+    "Roue abdominale" to "Ab wheel rollout",
+    "Russian twist" to "Russian twist",
 )

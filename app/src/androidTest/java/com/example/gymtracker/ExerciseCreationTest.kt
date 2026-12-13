@@ -62,8 +62,9 @@ class ExerciseCreationTest {
 
     private fun openCreation(name: String) {
         compose.onNodeWithContentDescription("Ajouter").performClick()
+        compose.onNodeWithText("Saisie libre").performClick()
         compose.onNodeWithText("Nom").performTextInput(name)
-        compose.onNodeWithText("Créer").performScrollTo().performClick()
+        compose.onNodeWithText("Créer").performClick()
     }
 
     @Test fun createsAndShowsExerciseDespiteAnActiveCategoryFilter() {
@@ -92,7 +93,7 @@ class ExerciseCreationTest {
         compose.onNodeWithText("Nouvel Exercice").assertIsDisplayed()
         compose.onNodeWithText("À conserver").assertExists()
         db.openHelper.writableDatabase.execSQL("DROP TRIGGER reject_new_exercise")
-        compose.onNodeWithText("Créer").performScrollTo().performClick()
+        compose.onNodeWithText("Créer").performClick()
         compose.waitUntil(10_000L) {
             compose.onAllNodesWithText("Nouvel Exercice").fetchSemanticsNodes().isEmpty()
         }
