@@ -484,6 +484,9 @@ class GymViewModel internal constructor(
                 FirebaseAuth.getInstance().signOut()
             }
             _sessionReady.value = accountDataReady
+            // Amis détachés avant la suite de la suppression : si elle échoue alors que le compte
+            // est toujours connecté, on les rattache (GymApp ne le refait pas, socialUid n'a pas changé).
+            if (result.isFailure && mediaContext != null) friends.attach(socialUid)
             onFinished(result.map { })
         }
     }

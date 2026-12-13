@@ -265,9 +265,44 @@ test('signalement : profil connu seulement, raison fermée, lu par les admins', 
   assert.equal(await read('social_reports/bob_alice', claimAdmin), 200);
   assert.equal(await batch(claimAdmin, [{ path: 'social_reports/bob_alice', fields: { status: str('reviewed') }, mask: ['status'] }]), 200);
   assert.equal(await report(bob, 'bob', 'alice', [], { reason: str('spam'), names: str('') }), 403,
-    'un signalement traité ne peut être ni rouvert ni réécrit par le signaleur');
+    'un signalement traité ne peut pas être rouvert ni réécrit dans les 24 heures');
   assert.equal(await batch(claimAdmin, [{ path: 'social_reports/bob_alice', fields: { reason: str('spam') }, mask: ['reason'] }]), 403);
   assert.equal(await remove('social_reports/bob_alice', claimAdmin), 403);
+
+  // Plus de 24 heures après : de nouveaux faits peuvent être signalés, le signalement est rouvert.
+  assert.equal(await batch(OWNER, [{ path: 'social_reports/bob_alice',
+    fields: { at: { timestampValue: '2020-01-01T00:00:00Z' } }, mask: ['at'] }]), 200);
+  assert.equal(await report(bob, 'bob', 'alice', [], { reason: str('threat'), names: str('') }), 200,
+    'un signalement traité peut être rouvert après 24 heures');
+  assert.equal(await report(bob, 'bob', 'alice', [], { status: str('reviewed') }), 403, 'rouvert, jamais déjà traité');
+});
+
+test('signalement : le signaleur retrouve et efface les siens, jamais ceux qui le visent', async () => {
+  const listReports = async (auth, reporter) => {
+    const response = await fetch(base.replace(/documents\/$/, 'documents:runQuery'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'social_reports' }],
+        where: { fieldFilter: { field: { fieldPath: 'reporter' }, op: 'EQUAL', value: str(reporter) } } } }),
+    });
+    await response.text();
+    return response.status;
+  };
+  const lea = token('lea');
+  const max = token('max');
+  assert.equal(await setup(lea, 'lea', 'Lea', 'LLLLLLLLLL'), 200);
+  assert.equal(await setup(max, 'max', 'Max', 'MMMMMMMMMM'), 200);
+  assert.equal(await sendRequest(lea, 'lea', 'max', 'MMMMMMMMMM'), 200);
+  assert.equal(await report(max, 'max', 'lea'), 200);
+  assert.equal(await report(lea, 'lea', 'max'), 200);
+
+  assert.equal(await listReports(lea, 'lea'), 200, 'ses propres signalements');
+  assert.equal(await listReports(lea, 'max'), 403, 'pas ceux des autres');
+  assert.equal(await remove('social_reports/max_lea', lea), 403, 'le compte visé n\'efface pas les preuves');
+  assert.equal(await remove('social_reports/lea_max', max), 403);
+  assert.equal(await remove('social_reports/lea_max', lea), 200, 'le signaleur efface le sien');
+  assert.equal(await read('social_reports/max_lea', claimAdmin), 200, 'le signalement qui vise Lea reste');
+  assert.equal(await remove('friend_requests/lea_max', lea), 200);
 });
 
 test('signalement : une demande envoyée suffit', async () => {

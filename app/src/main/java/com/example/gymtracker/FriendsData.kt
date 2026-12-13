@@ -531,8 +531,8 @@ internal class FriendsController(
 
     fun report(person: SocialPerson, reason: ReportReason, block: Boolean) = action({ result ->
         when {
-            result["status"] == "already-reviewed" && block -> tr("Ce profil a déjà été signalé et examiné. Il est bloqué et retiré.")
-            result["status"] == "already-reviewed" -> tr("Ce profil a déjà été signalé et examiné par l'équipe Track.")
+            result["status"] == "already-reviewed" && block -> tr("Ce profil vient d'être signalé et examiné. Il est bloqué et retiré.")
+            result["status"] == "already-reviewed" -> tr("Ce profil vient d'être examiné par l'équipe Track. Si le problème continue, signale-le de nouveau demain.")
             block -> tr("Signalement envoyé. Ce profil est bloqué et retiré.")
             else -> tr("Signalement envoyé. Merci.")
         }
@@ -560,8 +560,8 @@ internal class FriendsController(
             }
         } catch (e: FirebaseFirestoreException) {
             if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-            // Un signalement déjà traité par un administrateur ne peut pas être rouvert. Tout autre
-            // refus (relation rompue entre-temps, compte exclu) est une vraie erreur.
+            // Un signalement traité par un administrateur ne peut être rouvert que 24 heures après
+            // le précédent. Tout autre refus (relation rompue entre-temps, compte exclu) est une vraie erreur.
             if (!alreadyReviewed(uid, person.uid)) throw e
             if (block) commit(::blockWrites)
             return@action mapOf("status" to "already-reviewed")
@@ -626,11 +626,17 @@ internal class FriendsController(
     }
 
     /**
-     * Avant la suppression du compte : efface toute trace sociale. Lève une exception en cas
-     * d'échec (la suppression du compte est alors annulée).
+     * Avant la suppression du compte : efface toute trace sociale, et les signalements envoyés
+     * par ce compte (même sans profil Amis). Les signalements qui le visent et une éventuelle
+     * exclusion restent, pour la modération. Lève une exception en cas d'échec (la suppression
+     * du compte est alors annulée). Le compte est détaché pour que rien ne soit republié : en
+     * cas d'échec de la suite de la suppression, l'appelant le rattache avec [attach].
      */
     suspend fun leaveBeforeAccountDeletion(uid: String) {
         leaveAll(uid)
+        val reports = db.collection("social_reports").whereEqualTo("reporter", uid).get(Source.SERVER).await()
+            .documents.map { it.reference }
+        reports.chunked(400).forEach { chunk -> commit { batch -> chunk.forEach { batch.delete(it) } } }
         if (_uid.value == uid) attach(null)
     }
 }

@@ -846,7 +846,7 @@ private fun enProfileDialog(): Map<String, String> = mapOf(
     "Êtes-vous sûr de vouloir vous déconnecter ? Vous ne pourrez plus synchroniser vos données avec le cloud." to "Are you sure you want to sign out? You won't be able to sync your data with the cloud anymore.",
     "Déconnexion" to "Sign out",
     "Supprimer mon compte" to "Delete my account",
-    "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux et ton compte de connexion Track.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone." to "This action is permanent. The following will be deleted: your cloud backups (exercises, sets, goals), this account's data on this device, its local media and your Track sign-in account.\n\nThe “Track - Media” folder in your Google Drive isn't changed: delete it from Drive if you want. Remember to export your data first if you want to keep it.\n\nTo confirm your identity, Track will ask for your phone's lock code.",
+    "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux, tes données Amis (profil, amis, records partagés, signalements envoyés) et ton compte de connexion Track. Les signalements qui visent ce compte et une éventuelle exclusion sont conservés pour la modération.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone." to "This action is permanent. The following will be deleted: your cloud backups (exercises, sets, goals), this account's data on this device, its local media, your Friends data (profile, friends, shared records, reports you sent) and your Track sign-in account. Reports about this account and any exclusion are kept for moderation.\n\nThe “Track - Media” folder in your Google Drive isn't changed: delete it from Drive if you want. Remember to export your data first if you want to keep it.\n\nTo confirm your identity, Track will ask for your phone's lock code.",
     "Supprimer définitivement" to "Delete permanently",
     "Fermer" to "Close",
     "Impossible d'enregistrer la photo. Vérifie l'espace disponible et réessaie." to "Couldn't save the photo. Check the available space and try again.",
@@ -1272,8 +1272,8 @@ private fun enFriendsData(): Map<String, String> = mapOf(
     "%s fait maintenant partie de tes amis." to "%s is now your friend.",
     "Signalement envoyé. Ce profil est bloqué et retiré." to "Report sent. This profile has been blocked and removed.",
     "Signalement envoyé. Merci." to "Report sent. Thank you.",
-    "Ce profil a déjà été signalé et examiné. Il est bloqué et retiré." to "This profile was already reported and reviewed. It has been blocked and removed.",
-    "Ce profil a déjà été signalé et examiné par l'équipe Track." to "This profile was already reported and reviewed by the Track team.",
+    "Ce profil vient d'être signalé et examiné. Il est bloqué et retiré." to "This profile was just reported and reviewed. It has been blocked and removed.",
+    "Ce profil vient d'être examiné par l'équipe Track. Si le problème continue, signale-le de nouveau demain." to "This profile was just reviewed by the Track team. If the problem continues, report it again tomorrow.",
 )
 
 private fun enAdminModeration(): Map<String, String> = mapOf(

@@ -338,23 +338,27 @@ service cloud.firestore {
     }
 
     match /social_reports/{reportId} {
-      allow list: if isAdmin();
-      // Le signaleur lit son propre signalement : l'application sait ainsi s'il a déjà été traité.
+      // Le signaleur lit et liste ses propres signalements : l'application sait ainsi s'il a déjà
+      // été traité, et les retrouve pour les effacer quand il supprime son compte.
+      allow list: if isAdmin() || (realUser() && resource.data.reporter == request.auth.uid);
       allow get: if isAdmin() || (realUser() && resource.data.reporter == request.auth.uid);
       allow create: if realUser() && notBanned() && validReport(request.resource.data)
         && reportId == request.auth.uid + '_' + request.resource.data.reported
         && knows(request.resource.data.reported);
-      // Le signaleur complète un signalement encore ouvert ; une fois traité par un
-      // administrateur, il ne peut plus le rouvrir ni en remplacer le contenu.
+      // Le signaleur complète un signalement encore ouvert. Une fois traité par un administrateur,
+      // il peut le rouvrir avec un nouveau signalement (nouveaux faits), au plus tôt 24 heures
+      // après le précédent : sinon un profil déjà examiné ne pourrait plus jamais être signalé.
       allow update: if realUser() && notBanned() && resource.data.reporter == request.auth.uid
-        && resource.data.status == 'open'
+        && (resource.data.status == 'open' || request.time > resource.data.at + duration.value(1, 'd'))
         && validReport(request.resource.data)
         && reportId == request.auth.uid + '_' + request.resource.data.reported
         && knows(request.resource.data.reported);
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['open', 'reviewed', 'actioned'];
-      allow delete: if false;
+      // Le signaleur efface ses signalements en supprimant son compte. Les signalements qui
+      // visent un compte restent, pour la modération (sinon il pourrait effacer les preuves).
+      allow delete: if realUser() && resource.data.reporter == request.auth.uid;
     }
 
     // Configuration lue par les versions qui ne passent pas encore par les releases GitHub.
