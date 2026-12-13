@@ -36,33 +36,12 @@ class ApprovedSecurityTest {
         } }
     }
 
-    @Test fun legacyTokenMigratesOnlyAfterVerifiedEncryptionAndReloads() {
-        val name = "approved-token-${UUID.randomUUID()}"
-        val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-        val alias = "approved-${UUID.randomUUID()}"
-        try {
-            prefs.edit().putString("github_token", "synthetic-token").commit()
-            val first = AdminTokenStore(context, prefs, alias).load()
-            assertEquals("synthetic-token", first.token)
-            assertNull(first.warning)
-            assertFalse(prefs.contains("github_token"))
-            assertFalse(prefs.getString(ENCRYPTED_ADMIN_TOKEN, "")!!.contains("synthetic-token"))
-            assertEquals("synthetic-token", AdminTokenStore(context, prefs, alias).load().token)
-        } finally {
-            prefs.edit().clear().commit()
-            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
-        }
-    }
-
-    @Test fun damagedCiphertextIsKeptAndReportedWithoutGeneratingReplacementKey() {
-        val prefs = context.getSharedPreferences("approved-corrupt-${UUID.randomUUID()}", Context.MODE_PRIVATE)
-        try {
-            prefs.edit().putString(ENCRYPTED_ADMIN_TOKEN, "damaged").commit()
-            val loaded = AdminTokenStore(context, prefs, "missing-${UUID.randomUUID()}").load()
-            assertEquals("", loaded.token)
-            assertNotNull(loaded.warning)
-            assertEquals("damaged", prefs.getString(ENCRYPTED_ADMIN_TOKEN, null))
-        } finally { prefs.edit().clear().commit() }
+    @Test fun leftoverAdminGithubTokenIsErased() {
+        val prefs = context.getSharedPreferences("admin_github_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString("github_token", "synthetic-token").putString("github_token_encrypted_v1", "x").commit()
+        forgetAdminGithubToken(context)
+        assertTrue(context.getSharedPreferences("admin_github_prefs", Context.MODE_PRIVATE).all.isEmpty())
+        assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias("track_admin_github_v1"))
     }
 
     @Test fun installedCertificateIsAcceptedAndNonApkIsRejected() {

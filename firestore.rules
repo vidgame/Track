@@ -174,6 +174,12 @@ service cloud.firestore {
       return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
+    // Compte exclu de la fonction Amis par un administrateur (écran de modération) :
+    // plus de demande, plus d'acceptation, plus de publication ni de lecture de records.
+    function notBanned() {
+      return !exists(/databases/$(database)/documents/social_bans/$(request.auth.uid));
+    }
+
     function validFriendCode(code) {
       return code is string && code.matches('^[A-HJ-NP-Z2-9]{10}$');
     }
@@ -204,7 +210,7 @@ service cloud.firestore {
       // y mettre à jour son propre pseudo.
       match /friends/{friendId} {
         allow get, list: if trackOwner(userId);
-        allow create: if realUser() && friendId != userId && validFriendEntry(request.resource.data)
+        allow create: if realUser() && notBanned() && friendId != userId && validFriendEntry(request.resource.data)
           && ((request.auth.uid == userId && exists(/databases/$(database)/documents/friend_requests/$(friendId + '_' + userId)))
             || (request.auth.uid == friendId && exists(/databases/$(database)/documents/friend_requests/$(userId + '_' + friendId))));
         allow update: if realUser() && request.auth.uid == friendId
@@ -240,7 +246,7 @@ service cloud.firestore {
       allow delete: if realUser()
         && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
       allow update: if false;
-      allow create: if realUser()
+      allow create: if realUser() && notBanned()
         && request.resource.data.keys().hasOnly(['from', 'to', 'code', 'pseudo', 'at'])
         && request.resource.data.from == request.auth.uid
         && request.resource.data.to is string && request.resource.data.to != request.auth.uid
@@ -257,10 +263,11 @@ service cloud.firestore {
     // ses amis. L'application ne lit que les champs attendus et borne chaque nom à l'affichage.
     match /pr_shares/{userId} {
       allow get: if trackOwner(userId)
-        || (realUser() && exists(/databases/$(database)/documents/social/$(userId)/friends/$(request.auth.uid)));
+        || (realUser() && notBanned() && exists(/databases/$(database)/documents/social/$(userId)/friends/$(request.auth.uid)));
       allow list: if false;
-      allow delete: if trackOwner(userId);
-      allow create, update: if trackOwner(userId)
+      // Un administrateur peut retirer des records publiés (modération).
+      allow delete: if trackOwner(userId) || isAdmin();
+      allow create, update: if trackOwner(userId) && notBanned()
         && request.resource.data.keys().hasOnly(['pseudo', 'updatedAt', 'records'])
         && validSocialText(request.resource.data.get('pseudo', ''), 24)
         && request.resource.data.updatedAt == request.time
@@ -283,6 +290,18 @@ service cloud.firestore {
         || exists(/databases/$(database)/documents/friend_requests/$(other + '_' + request.auth.uid))
         || exists(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other))
         || existsAfter(/databases/$(database)/documents/social/$(request.auth.uid)/blocked/$(other));
+    }
+
+    // Exclusions : écrites par les administrateurs ; le compte concerné peut lire la sienne
+    // (l'application lui explique pourquoi la fonction Amis est indisponible).
+    match /social_bans/{userId} {
+      allow get: if trackOwner(userId) || isAdmin();
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['at', 'reason', 'by'])
+        && request.resource.data.at == request.time
+        && request.resource.data.reason in ['insult', 'threat', 'inappropriate_name', 'spam', 'other']
+        && request.resource.data.by == request.auth.uid;
     }
 
     match /social_reports/{reportId} {

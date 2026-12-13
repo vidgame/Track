@@ -2,7 +2,6 @@ package com.example.gymtracker
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -16,7 +15,7 @@ import java.nio.charset.StandardCharsets
  *   - tag      → version cible
  *   - titre    → titre de la fenêtre de mise à jour
  *   - texte    → « Quoi de neuf ? »
- *   - un commentaire HTML invisible sur GitHub, ajouté par l'écran admin, porte les réglages :
+ *   - un commentaire HTML invisible sur GitHub porte les réglages (facultatif) :
  *       <!-- track-update {"mandatory":true,"reminderDays":3,"message":"…"} -->
  *     Sans ce commentaire, la mise à jour est recommandée (rappel tous les 3 jours).
  *     « [obligatoire] » dans le titre rend aussi la mise à jour bloquante.
@@ -25,7 +24,6 @@ import java.nio.charset.StandardCharsets
  */
 
 private const val GITHUB_API = "https://api.github.com"
-private const val GITHUB_UPLOADS = "https://uploads.github.com"
 private const val GITHUB_API_VERSION_HEADER = "2022-11-28"
 private const val METADATA_PREFIX = "<!-- track-update "
 private const val METADATA_SUFFIX = " -->"
@@ -90,18 +88,6 @@ internal fun splitReleaseBody(body: String): Pair<String, ReleaseUpdateSettings>
     return notes to settings
 }
 
-internal fun buildReleaseBody(notes: String, settings: ReleaseUpdateSettings): String {
-    val json = JSONObject()
-        .put("mandatory", settings.mandatory)
-        .put("reminderDays", settings.reminderDays.coerceAtLeast(1))
-    if (settings.message.isNotBlank()) json.put("message", settings.message.trim())
-    if (settings.downloadUrl.isNotBlank()) json.put("downloadUrl", settings.downloadUrl.trim())
-    // "--" est interdit dans un commentaire HTML : on l'échappe pour ne jamais le fermer trop tôt.
-    val encoded = json.toString().replace("--", "-\\u002d")
-    val trimmedNotes = notes.trim()
-    return (if (trimmedNotes.isEmpty()) "" else "$trimmedNotes\n\n") + METADATA_PREFIX + encoded + METADATA_SUFFIX
-}
-
 internal fun parseGitHubRelease(json: JSONObject): GitHubRelease {
     val (notes, settings) = splitReleaseBody(if (json.isNull("body")) "" else json.optString("body"))
     val assets = json.optJSONArray("assets") ?: JSONArray()
@@ -138,12 +124,13 @@ internal fun GitHubRelease.toAppUpdateInfo(): AppUpdateInfo? {
 
 internal class GitHubHttpException(val code: Int, message: String) : IllegalStateException(message)
 
-/** Client GitHub minimal. [token] vide = accès anonyme (suffisant pour lire un dépôt public). */
+/**
+ * Client GitHub en lecture seule et anonyme : l'application lit les releases publiques, elle
+ * n'en publie jamais (publication : tools/TrackPublisher.ps1 ou GitHub, voir le README).
+ */
 internal class GitHubReleasesClient(
     repo: String,
-    private val token: String = "",
     private val apiBase: String = GITHUB_API,
-    private val uploadsBase: String = GITHUB_UPLOADS
 ) {
     private val owner: String
     private val name: String
@@ -169,68 +156,16 @@ internal class GitHubReleasesClient(
             .maxWithOrNull { a, b -> compareAppVersionLabels(a.tag, b.tag) }
     }
 
-    /** Releases récentes, brouillons compris quand le jeton y a accès. */
+    /** Releases publiques récentes. */
     fun releases(): List<GitHubRelease> {
         val body = request("GET", "$repoUrl/releases?per_page=50") ?: return emptyList()
         val array = JSONArray(body)
         return (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(::parseGitHubRelease) }
     }
 
-    fun releaseForTag(tag: String): GitHubRelease? = releases().firstOrNull { it.tag == tag }
-
-    fun createRelease(tag: String, title: String, body: String, draft: Boolean): GitHubRelease {
-        val payload = JSONObject().put("tag_name", tag).put("name", title).put("body", body).put("draft", draft)
-        return parseGitHubRelease(JSONObject(request("POST", "$repoUrl/releases", payload) ?: error(tr("Réponse GitHub vide."))))
-    }
-
-    fun updateRelease(id: Long, title: String, body: String, publish: Boolean): GitHubRelease {
-        val payload = JSONObject().put("name", title).put("body", body)
-        if (publish) payload.put("draft", false).put("prerelease", false).put("make_latest", "true")
-        return parseGitHubRelease(JSONObject(request("PATCH", "$repoUrl/releases/$id", payload) ?: error(tr("Réponse GitHub vide."))))
-    }
-
-    fun deleteRelease(release: GitHubRelease) {
-        request("DELETE", "$repoUrl/releases/${release.id}", allowNotFound = true)
-        // Le tag n'existe pas encore pour un brouillon : un 404/422 ici est attendu.
-        runCatchingCancellable { request("DELETE", "$repoUrl/git/refs/tags/${enc(release.tag)}", allowNotFound = true) }
-    }
-
-    fun deleteAsset(assetId: Long) {
-        request("DELETE", "$repoUrl/releases/assets/$assetId", allowNotFound = true)
-    }
-
-    fun uploadApk(release: GitHubRelease, assetName: String, file: File): GitHubReleaseApk {
-        release.apks.filter { it.name == assetName }.forEach { deleteAsset(it.id) }
-        val url = "$uploadsBase/repos/${enc(owner)}/${enc(name)}/releases/${release.id}/assets?name=${enc(assetName)}"
-        val connection = open(url).apply {
-            requestMethod = "POST"
-            doOutput = true
-            readTimeout = 120_000
-            setRequestProperty("Content-Type", "application/vnd.android.package-archive")
-            setFixedLengthStreamingMode(file.length())
-        }
+    private fun request(method: String, url: String, allowNotFound: Boolean = false): String? {
+        val connection = open(url).apply { requestMethod = method }
         try {
-            connection.outputStream.use { output -> file.inputStream().use { it.copyTo(output) } }
-            val code = connection.responseCode
-            val body = connection.readBody(code)
-            if (code !in 200..299) throw GitHubHttpException(code, describeError(code, body))
-            val json = JSONObject(body)
-            return GitHubReleaseApk(json.optLong("id"), json.optString("name"), json.optString("browser_download_url"))
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun request(method: String, url: String, body: JSONObject? = null, allowNotFound: Boolean = false): String? {
-        val connection = open(url).apply {
-            setMethod(method)
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-        }
-        try {
-            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
             val code = connection.responseCode
             val response = connection.readBody(code)
             return when {
@@ -243,19 +178,6 @@ internal class GitHubReleasesClient(
         }
     }
 
-    /**
-     * Android accepte PATCH nativement. Le HttpURLConnection de la JVM le refuse : on passe alors
-     * par POST + X-HTTP-Method-Override, également compris par l'API GitHub.
-     */
-    private fun HttpURLConnection.setMethod(method: String) {
-        try {
-            requestMethod = method
-        } catch (_: java.net.ProtocolException) {
-            requestMethod = "POST"
-            setRequestProperty("X-HTTP-Method-Override", method)
-        }
-    }
-
     private fun open(url: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
@@ -263,7 +185,6 @@ internal class GitHubReleasesClient(
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version", GITHUB_API_VERSION_HEADER)
             setRequestProperty("User-Agent", "Track-Update")
-            if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer ${token.trim()}")
         }
 
     private fun HttpURLConnection.readBody(code: Int): String {
@@ -274,7 +195,7 @@ internal class GitHubReleasesClient(
     private fun describeError(code: Int, body: String): String {
         val message = runCatchingCancellable { JSONObject(body).optString("message") }.getOrNull().orEmpty()
         return when {
-            code == 404 && token.isBlank() -> tr("GitHub (404) : dépôt introuvable ou privé.")
+            code == 404 -> tr("GitHub (404) : dépôt introuvable ou privé.")
             message.isNotBlank() -> tr("GitHub (%s) : %s", code, message)
             else -> "GitHub ($code)"
         }

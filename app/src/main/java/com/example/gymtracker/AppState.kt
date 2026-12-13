@@ -68,4 +68,4 @@ internal sealed interface SyncStatus {
 internal enum class MainTab { Home, Performance, Timer }
 
 /** Pages de la fiche profil. */
-internal enum class ProfileRoute { Main, Settings, Notifications, AdminUpdate }
+internal enum class ProfileRoute { Main, Settings, Notifications, AdminModeration }

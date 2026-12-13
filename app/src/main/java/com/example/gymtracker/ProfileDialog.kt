@@ -107,17 +107,17 @@ internal fun ProfileDialog(
     }
 
     var currentState by rememberSaveable { mutableStateOf(ProfileRoute.Main) }
-    var canManageUpdateConfig by remember { mutableStateOf(false) }
+    var isAdmin by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentState, isRealAccount, userEmail) {
-        if (currentState == ProfileRoute.AdminUpdate) {
+        if (currentState == ProfileRoute.AdminModeration) {
             return@LaunchedEffect
         }
         if (currentState != ProfileRoute.Settings || !isRealAccount || userEmail.isNullOrBlank()) {
-            canManageUpdateConfig = false
+            isAdmin = false
             return@LaunchedEffect
         }
-        canManageUpdateConfig = runCatchingCancellable { AdminUpdateManager.isAdminEmail(userEmail) }.getOrDefault(false)
+        isAdmin = runCatchingCancellable { AdminAccess.isAdminEmail(userEmail) }.getOrDefault(false)
     }
     val avatarBitmap by produceState<Bitmap?>(initialValue = null, localPfpPath, localPfpUri) {
         value = loadProfileBitmap(context, localPfpPath, localPfpUri)
@@ -182,14 +182,14 @@ internal fun ProfileDialog(
                         isAutoSync = isAutoSync,
                         lastBackup = tr(lastBackup),
                         canExport = userEmail != null,
-                        canManageUpdate = canManageUpdateConfig,
+                        isAdmin = isAdmin,
                         onBack = { currentState = ProfileRoute.Main },
                         onNotifications = { currentState = ProfileRoute.Notifications },
                         onToggleSync = onToggleSync,
                         onBackup = onManualSync,
                         onRestore = { showRestoreConfirmDialog = true },
                         onExport = onExportClick,
-                        onAdminUpdate = { currentState = ProfileRoute.AdminUpdate },
+                        onAdminModeration = { currentState = ProfileRoute.AdminModeration },
                         exportBusy = exportBusy
                     )
                 } else if (currentState == ProfileRoute.Notifications) {
@@ -419,11 +419,8 @@ internal fun ProfileDialog(
                             Text(tr("Enregistrer le rappel"), color = if (canSave) Color.Black else TextDarkGray, fontWeight = FontWeight.Bold)
                         }
                     }
-                } else if (currentState == ProfileRoute.AdminUpdate && !userEmail.isNullOrBlank() && canManageUpdateConfig) {
-                    AdminUpdateConfigScreen(
-                        adminEmail = userEmail,
-                        onBack = { currentState = ProfileRoute.Settings }
-                    )
+                } else if (currentState == ProfileRoute.AdminModeration && !userEmail.isNullOrBlank() && isAdmin) {
+                    AdminModerationScreen(onBack = { currentState = ProfileRoute.Settings })
                 }
                 SnackbarHost(
                     hostState = reminderSnackbarHostState,

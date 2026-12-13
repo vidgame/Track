@@ -35,6 +35,7 @@ import java.security.SecureRandom
 //   friend_requests/{de}_{à}           demandes ; exigent le code ami du destinataire
 //   pr_shares/{uid}                    records partagés, lisibles par les seuls amis
 //   social_reports/{de}_{signalé}      signalements, lus par les administrateurs
+//   social_bans/{uid}                  exclusions décidées par un administrateur (AdminModeration.kt)
 //
 // Aucun texte libre n'est échangé : un pseudo et des noms d'exercices, nettoyés et censurés
 // avant l'envoi puis de nouveau à l'affichage (SocialModeration.kt).
@@ -102,7 +103,7 @@ internal fun parseFriendCode(input: String): String? {
     return code.takeIf { it.length == CODE_LENGTH && it.all { c -> c in CODE_ALPHABET } }
 }
 
-private fun millis(value: Any?): Long = when (value) {
+internal fun millis(value: Any?): Long = when (value) {
     is com.google.firebase.Timestamp -> value.toDate().time
     is Number -> value.toLong()
     else -> 0L
@@ -200,6 +201,9 @@ internal class FriendsController(
     private val _loaded = MutableStateFlow(true)
     /** Faux tant que le premier état du profil n'est pas arrivé. */
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+    private val _banned = MutableStateFlow(false)
+    /** Vrai si un administrateur a exclu ce compte de la fonction Amis. */
+    val banned: StateFlow<Boolean> = _banned.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
@@ -234,6 +238,7 @@ internal class FriendsController(
         _uid.value = uid
         parts = ProfileParts()
         _profile.value = null
+        _banned.value = false
         _loaded.value = uid == null
         if (uid == null) return
 
@@ -258,6 +263,9 @@ internal class FriendsController(
             }
             if (_uid.value == uid) _loaded.value = true
         }
+        listeners += db.document("social_bans/$uid").addSnapshotListener { snapshot, error ->
+            if (error == null && snapshot != null && _uid.value == uid) _banned.value = snapshot.exists()
+        }
         listeners += shareRef(uid).addSnapshotListener { snapshot, error ->
             if (error == null && snapshot != null) update {
                 ProfileParts(it.code, it.pseudo, it.exists, snapshot.exists(), it.friends, it.incoming, it.outgoing)
@@ -279,7 +287,7 @@ internal class FriendsController(
                 .distinctUntilChanged()
                 .debounce(5_000)
                 .collect { records ->
-                    if (records != null && _uid.value == uid && fingerprint(records) != prefs.getString(publishedKey(uid), null)) {
+                    if (records != null && _uid.value == uid && !_banned.value && fingerprint(records) != prefs.getString(publishedKey(uid), null)) {
                         runCatching { publish(uid, records) }
                     }
                 }

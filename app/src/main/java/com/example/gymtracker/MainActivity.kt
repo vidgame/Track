@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Lit le choix de l'utilisateur hors du fil principal ; la collecte reste coupée d'ici là.
         lifecycleScope.launch(Dispatchers.IO) { CrashReporting.applySavedChoice(applicationContext) }
+        lifecycleScope.launch(Dispatchers.IO) { forgetAdminGithubToken(applicationContext) }
         if (BuildConfig.DEBUG) {
             // Debug builds log disk access on the main thread (reads during composition, commits…).
             android.os.StrictMode.setThreadPolicy(

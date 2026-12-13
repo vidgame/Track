@@ -208,6 +208,55 @@ test('signalement : profil connu seulement, raison fermée, lu par les admins', 
   assert.equal(await remove('social_reports/bob_alice', claimAdmin), 403);
 });
 
+// --- Modération ----------------------------------------------------------------------
+
+test('exclusion par un admin : plus de demande, d\'acceptation, de publication ni de lecture', async () => {
+  const erin = token('erin');
+  const frank = token('frank');
+  assert.equal(await setup(erin, 'erin', 'Erin', 'EEEEEEEEEE'), 200);
+  assert.equal(await setup(frank, 'frank', 'Frank', 'FFFFFFFFFF'), 200);
+  assert.equal(await sendRequest(erin, 'erin', 'frank', 'FFFFFFFFFF'), 200);
+  assert.equal(await accept(frank, 'frank', 'erin'), 200);
+  assert.equal(await share(frank, 'frank'), 200);
+  assert.equal(await share(erin, 'erin'), 200);
+  assert.equal(await read('pr_shares/frank', erin), 200);
+
+  const ban = (auth, fields = {}) => batch(auth, [{ path: 'social_bans/erin',
+    fields: { reason: str('threat'), by: str('claim-admin'), ...fields }, time: ['at'] }]);
+  assert.equal(await ban(frank, { by: str('frank') }), 403, 'seul un admin exclut');
+  assert.equal(await ban(claimAdmin, { reason: str('texte libre') }), 403);
+  assert.equal(await ban(claimAdmin, { by: str('quelqu-un') }), 403);
+  assert.equal(await ban(claimAdmin), 200);
+  assert.equal(await read('social_bans/erin', erin), 200, 'le compte voit son exclusion');
+  assert.equal(await read('social_bans/erin', frank), 403);
+
+  assert.equal(await read('pr_shares/frank', erin), 403);
+  assert.equal(await share(erin, 'erin'), 403);
+  assert.equal(await sendRequest(erin, 'erin', 'carol'), 403);
+  assert.equal(await remove('pr_shares/erin', frank), 403);
+  assert.equal(await remove('pr_shares/erin', claimAdmin), 200, 'un admin retire les records publiés');
+  assert.equal(await remove('pr_shares/erin', erin), 200, 'le compte peut toujours effacer ses données');
+
+  assert.equal(await remove('social_bans/erin', erin), 403);
+  assert.equal(await remove('social_bans/erin', claimAdmin), 200);
+  assert.equal(await share(erin, 'erin'), 200);
+});
+
+test('signalements : liste des signalements ouverts pour les admins seulement', async () => {
+  const listReports = async (auth) => {
+    const response = await fetch(base.replace(/documents\/$/, 'documents:runQuery'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'social_reports' }],
+        where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: str('open') } } } }),
+    });
+    await response.text();
+    return response.status;
+  };
+  assert.equal(await listReports(claimAdmin), 200);
+  assert.equal(await listReports(alice), 403);
+});
+
 // --- Départ ------------------------------------------------------------------------------
 
 test('départ : le propriétaire efface tout ce qui le concerne', async () => {

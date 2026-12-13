@@ -46,6 +46,7 @@ internal fun FriendsTab(vm: GymViewModel) {
     val profile by friends.profile.collectAsState()
     val loaded by friends.loaded.collectAsState()
     val busy by friends.busy.collectAsState()
+    val banned by friends.banned.collectAsState()
     val message by friends.message.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -64,6 +65,8 @@ internal fun FriendsTab(vm: GymViewModel) {
         when {
             uid == null -> FriendsMessage(Icons.Rounded.Lock, tr("Connecte-toi avec Google"),
                 tr("La fonction Amis a besoin d'un compte Google. En mode invité, tes données restent sur ce téléphone."))
+            banned -> FriendsMessage(Icons.Rounded.Block, tr("Fonction Amis indisponible"),
+                tr("Ce compte a été exclu de la fonction Amis après des signalements. Tes séances et tes records ne sont pas touchés."))
             !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = NeonPurple) }
             profile == null -> FriendsIntro(busy, onEnable = friends::enable)
             else -> FriendsContent(

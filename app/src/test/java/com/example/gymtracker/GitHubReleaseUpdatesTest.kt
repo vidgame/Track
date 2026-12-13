@@ -10,7 +10,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
-import java.io.File
+
+/** Corps de release au format lu par l'app (écrit hors de l'app, par TrackPublisher ou à la main). */
+private fun buildReleaseBody(notes: String, settings: ReleaseUpdateSettings): String {
+    val json = JSONObject().put("mandatory", settings.mandatory).put("reminderDays", settings.reminderDays)
+    if (settings.message.isNotBlank()) json.put("message", settings.message)
+    if (settings.downloadUrl.isNotBlank()) json.put("downloadUrl", settings.downloadUrl)
+    val encoded = json.toString().replace("--", "-\\u002d")
+    return (if (notes.isBlank()) "" else "${notes.trim()}\n\n") + "<!-- track-update " + encoded + " -->"
+}
 
 class GitHubReleaseUpdatesTest {
     private fun releaseJson(
@@ -99,44 +107,18 @@ class GitHubReleaseUpdatesTest {
     private lateinit var server: TinyHttpServer
     private val requests = mutableListOf<String>()
     private val releases = mutableListOf<JSONObject>()
-    private var nextId = 1
 
     private val base get() = "http://127.0.0.1:${server.port}"
 
     @Before fun startServer() {
         server = TinyHttpServer { exchange ->
             val path = exchange.uri.path
-            val method = exchange.header("X-HTTP-Method-Override") ?: exchange.method
-            val body = exchange.body
+            val method = exchange.method
             requests += "$method ${exchange.uri} auth=${exchange.header("Authorization") ?: "-"}"
             when {
                 method == "GET" && path == "/repos/o/r/releases/latest" ->
                     releases.lastOrNull { !it.getBoolean("draft") }?.let { 200 to it.toString() } ?: (404 to """{"message":"Not Found"}""")
                 method == "GET" && path == "/repos/o/r/releases" -> 200 to JSONArray(releases.reversed()).toString()
-                method == "POST" && path == "/repos/o/r/releases" -> {
-                    val input = JSONObject(String(body))
-                    val release = JSONObject().put("id", nextId++).put("tag_name", input.getString("tag_name"))
-                        .put("name", input.getString("name")).put("body", input.getString("body"))
-                        .put("draft", input.getBoolean("draft")).put("prerelease", false).put("assets", JSONArray())
-                    releases += release
-                    201 to release.toString()
-                }
-                method == "PATCH" && path.startsWith("/repos/o/r/releases/") &&
-                    releases.any { it.getInt("id") == path.substringAfterLast('/').toInt() } -> {
-                    val release = releases.first { it.getInt("id") == path.substringAfterLast('/').toInt() }
-                    val input = JSONObject(String(body))
-                    for (key in listOf("name", "body", "draft")) if (input.has(key)) release.put(key, input.get(key))
-                    200 to release.toString()
-                }
-                method == "POST" && path.startsWith("/upload/repos/o/r/releases/") -> {
-                    val id = path.split('/')[6].toInt()
-                    val name = exchange.uri.query.substringAfter("name=")
-                    val release = releases.first { it.getInt("id") == id }
-                    val asset = JSONObject().put("id", 500 + body.size).put("name", name)
-                        .put("browser_download_url", "https://github.com/o/r/releases/download/${release.getString("tag_name")}/$name")
-                    release.getJSONArray("assets").put(asset)
-                    201 to asset.toString()
-                }
                 else -> 404 to """{"message":"Not Found"}"""
             }
         }
@@ -144,32 +126,30 @@ class GitHubReleaseUpdatesTest {
 
     @After fun stopServer() = server.close()
 
-    private fun client(token: String = "") = GitHubReleasesClient("o/r", token, base, "$base/upload")
+    private fun client() = GitHubReleasesClient("o/r", base)
 
     @Test fun repositoryWithoutReleaseMeansNoUpdate() {
         assertNull(client().latestRelease())
         assertEquals("GET /repos/o/r/releases/latest auth=-", requests.single())
     }
 
-    @Test fun draftUploadThenPublishIsWhatTheAppSees() {
-        val admin = client("secret-token")
-        val draft = admin.createRelease("v2.0", DEFAULT_UPDATE_TITLE, buildReleaseBody("", ReleaseUpdateSettings()), draft = true)
-        val apk = File.createTempFile("track", ".apk").apply { writeBytes(ByteArray(1234) { it.toByte() }); deleteOnExit() }
-        admin.uploadApk(draft, "Track-v2.0.apk", apk)
-        assertNull("un brouillon n'est jamais proposé", client().latestRelease())
-
-        val withApk = admin.releaseForTag("v2.0")!!
-        assertEquals(listOf("Track-v2.0.apk"), withApk.apks.map { it.name })
-        admin.updateRelease(withApk.id, "Track 2", buildReleaseBody("- Nouveautés", ReleaseUpdateSettings(mandatory = true)), publish = true)
-
-        val info = client().latestRelease()!!.toAppUpdateInfo()!!
+    @Test fun publishedReleaseIsWhatTheAppSeesWithoutAnyToken() {
+        releases += releaseJson(tag = "v2.0", name = "Track 2", body = buildReleaseBody("- Nouveautés", ReleaseUpdateSettings(mandatory = true)),
+            assets = listOf("Track-v2.0.apk"))
+        val release = client().latestRelease()!!
+        val info = release.toAppUpdateInfo()!!
         assertEquals("v2.0", info.targetVersion)
         assertEquals("Track 2", info.title)
         assertEquals("- Nouveautés", info.whatsNew)
-        assertTrue(client().latestRelease()!!.mandatory)
+        assertTrue(release.mandatory)
         assertTrue(info.downloadUrl.endsWith("/v2.0/Track-v2.0.apk"))
-        assertTrue(requests.filter { it.contains("auth=Bearer secret-token") }.size >= 4)
-        assertTrue("l'app ne transmet jamais de jeton", requests.filter { it.contains("latest") }.all { it.endsWith("auth=-") })
+        assertTrue("l'app ne transmet jamais de jeton", requests.all { it.endsWith("auth=-") })
+        assertTrue("l'app ne fait que lire", requests.all { it.startsWith("GET ") })
+    }
+
+    @Test fun draftIsNeverOffered() {
+        releases += releaseJson(tag = "v2.0", draft = true)
+        assertNull(client().latestRelease())
     }
 
     @Test fun desktopReleaseMarkedLatestDoesNotHideAndroidRelease() {
@@ -190,11 +170,11 @@ class GitHubReleaseUpdatesTest {
 
     @Test fun errorsAreReportedWithGitHubStatus() {
         try {
-            client("t").updateRelease(999, "x", "y", publish = true)
+            GitHubReleasesClient("o/absent", base).releases()
             fail("expected error")
         } catch (error: GitHubHttpException) {
             assertEquals(404, error.code)
-            assertEquals("GitHub (404) : Not Found", error.message)
+            assertEquals("GitHub (404) : dépôt introuvable ou privé.", error.message)
         }
     }
 }
