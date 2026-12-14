@@ -64,6 +64,22 @@ class SetEffortSyncTest {
         workouts.copy(records = listOf(record(1, rir = -1))).validate()
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rirAboveTheMaximumIsRejected() {
+        workouts.copy(records = listOf(record(1, rir = MAX_RIR + 1))).validate()
+    }
+
+    @Test fun inPlacePublishByAnOlderVersionStillRestores() {
+        // The older version adds set 3 and rewrites only that row: set 1 keeps its RIR in the
+        // cloud, while the metadata it replaces has no fingerprint_v5.
+        val olderLocal = withRir.withoutEffort().copy(records = withRir.withoutEffort().records + record(3))
+        val olderFields = olderLocal.profileBackupFields()
+        assertNull(olderFields["fingerprint_v5"])
+        val cloudRows = withRir.copy(records = withRir.records + record(3))
+        assertTrue(cloudRows.hasEffort)
+        assertTrue(cloudRows.matchesStoredFingerprint(olderFields["fingerprint_v4"] as String))
+    }
+
     @Test fun rpeIsCoveredByV5AndHiddenFromOlderReaders() {
         assertTrue(withRpe.fingerprint().startsWith("v5:"))
         assertEquals(workouts.fingerprint(), withRpe.withoutEffort().fingerprint())

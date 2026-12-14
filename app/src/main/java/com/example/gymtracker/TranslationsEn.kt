@@ -143,7 +143,6 @@ private fun enCloudBackupStore(): Map<String, String> = mapOf(
     "La sauvegarde cloud a changé. Relance la synchronisation." to "The cloud backup changed. Start the sync again.",
     "Sauvegarde cloud du profil incomplète." to "Incomplete cloud backup of the profile.",
     "Sauvegarde cloud des favoris incomplète." to "Incomplete cloud backup of favorites.",
-    "Sauvegarde cloud des RIR / RPE incomplète." to "Incomplete cloud backup of RIR / RPE.",
     "Sauvegarde cloud incomplète." to "Incomplete cloud backup.",
 )
 

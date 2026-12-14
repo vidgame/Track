@@ -92,7 +92,9 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
             val snapshot = workouts.withCloudProfile(metadata.data.orEmpty())
             check(snapshot.currentBodyweightKg == null || metadata.getString("fingerprint_v3") != null) { tr("Sauvegarde cloud du profil incomplète.") }
             check(snapshot.favoriteRecordIds.isNullOrEmpty() || metadata.getString("fingerprint_v4") != null) { tr("Sauvegarde cloud des favoris incomplète.") }
-            check(!snapshot.hasEffort || metadata.getString("fingerprint_v5") != null) { tr("Sauvegarde cloud des RIR / RPE incomplète.") }
+            // Pas de contrôle « RIR / RPE sans fingerprint_v5 » : une ancienne version qui publie en place
+            // garde les séries qu'elle n'a pas modifiées (avec leur RIR / RPE) mais remplace les métadonnées
+            // sans fingerprint_v5. Les empreintes v4/v3/v2 ignorent le RIR / RPE et vérifient le reste.
             check(snapshot.matchesStoredFingerprint(metadata.getString("fingerprint_v5") ?: metadata.getString("fingerprint_v4") ?: metadata.getString("fingerprint_v3") ?: metadata.getString("fingerprint_v2") ?: metadata.getString("fingerprint"))) { tr("Sauvegarde cloud incomplète.") }
             savedLegacyFingerprint = metadata.getString("legacy_fingerprint_v2") ?: metadata.getString("legacy_fingerprint")
             snapshot

@@ -40,7 +40,7 @@ internal data class WorkoutSnapshot(
         records.forEach { record ->
             require(record.id > 0) { tr("Sauvegarde : identifiant invalide pour une série de l'exercice %s.", record.exerciseId) }
             require(record.weight.isFinite() && record.bodyweightKg.isFinite()) { tr("Sauvegarde : poids invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
-            require(record.rir == null || record.rir >= 0) { tr("Sauvegarde : RIR invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
+            require(record.rir == null || record.rir in 0..MAX_RIR) { tr("Sauvegarde : RIR invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
             require(record.rpe == null || isValidRpe(record.rpe)) { tr("Sauvegarde : RPE invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
             require(record.rir == null || record.rpe == null) { tr("Sauvegarde : RIR et RPE à la fois dans la série %s (exercice %s).", record.id, record.exerciseId) }
         }
