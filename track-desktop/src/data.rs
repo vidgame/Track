@@ -208,9 +208,7 @@ impl Dataset {
         let n = self.exercises.len() as u32;
         let notes = self.notes.len() as u32;
         // `contains` est faux pour NaN : une réserve non finie est rejetée aussi.
-        if self.records.iter().any(|r| {
-            r.ex >= n || r.note > notes || r.reps == 0 || r.reps > 1000 || !(0.0..=10.0).contains(&r.reserve)
-        })
+        if self.records.iter().any(|r| r.ex >= n || r.note > notes || r.reps == 0 || r.reps > 1000 || !(0.0..=10.0).contains(&r.reserve))
             || self.records.windows(2).any(|w| (w[0].date, w[0].id) > (w[1].date, w[1].id))
         {
             return bad();
