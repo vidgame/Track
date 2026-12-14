@@ -36,6 +36,23 @@ test('identifiant de ligne : 200 caractères au plus', async () => {
   assert.equal(await write(`users/limits-ivy/records/${'1'.repeat(201)}`, ivy, record(1)), 403);
 });
 
+test('RIR / RPE : mêmes bornes que l\'app, jamais les deux', async () => {
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(0) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(10) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(11) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(-1) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: dbl(2.5) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(8.5) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(10) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: int(7) })), 200, 'un entier est un nombre');
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(8.3) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(0.5) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(10.5) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(2), rpe: dbl(8) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: nul(), rpe: nul() })), 200, 'champs nuls');
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(2), rpe: nul() })), 200);
+});
+
 test('note : 5000 caractères au plus', async () => {
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5000)) })), 200);
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5001)) })), 403);

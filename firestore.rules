@@ -41,6 +41,19 @@ service cloud.firestore {
       return !(key in data) || data[key] == null || data[key] is int;
     }
 
+    // RIR (mode pro) : entier de 0 à 10, comme dans l'app.
+    function optRir(data, key) {
+      return !(key in data) || data[key] == null
+        || (data[key] is int && data[key] >= 0 && data[key] <= 10);
+    }
+
+    // RPE (mode pro) : de 1 à 10 par pas de 0,5, comme dans l'app.
+    function optRpe(data, key) {
+      return !(key in data) || data[key] == null
+        || (data[key] is number && data[key] >= 1 && data[key] <= 10
+            && math.floor(data[key] * 2) == data[key] * 2);
+    }
+
     function optBool(data, key) {
       return !(key in data) || data[key] == null || data[key] is bool;
     }
@@ -58,7 +71,8 @@ service cloud.firestore {
         && data.get('id', 0) is int && data.get('exerciseId', 0) is int
         && data.get('date', 0) is int
         && optNumber(data, 'weight') && optInt(data, 'reps') && optNumber(data, 'bodyweightKg')
-        && optString(data, 'note', 5000) && optInt(data, 'rir') && optNumber(data, 'rpe');
+        && optString(data, 'note', 5000) && optRir(data, 'rir') && optRpe(data, 'rpe')
+        && (data.get('rir', null) == null || data.get('rpe', null) == null);
     }
 
     function validGoal(data) {

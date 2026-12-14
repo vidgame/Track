@@ -337,3 +337,18 @@ fn estimated_1rm_matches_the_shared_android_pc_reference_cases() {
         }
     }
 }
+
+/// Mêmes règles que l'app : RPE par pas de 0,5, jamais RIR et RPE à la fois. L'effort invalide est
+/// ignoré (la série reste estimée sans réserve), au lieu d'être compté différemment de l'Android.
+#[test]
+fn invalid_or_conflicting_effort_is_ignored_in_the_estimated_1rm() {
+    for effort in [json!({"rpe": 8.3}), json!({"rir": 2, "rpe": 8}), json!({"rir": 11}), json!({"rpe": 0.5})] {
+        let mut r = json!({"id": 1, "exerciseId": 1, "date": base(), "weight": 100, "reps": 10});
+        for (k, v) in effort.as_object().unwrap() {
+            r[k] = v.clone();
+        }
+        let d = data(vec![r], vec![json!({"id": 1, "name": "x", "category": "y"})], json!({}));
+        let (e, rec) = first_record(&d);
+        assert!((e1rm(e, rec).unwrap() - 133.3333).abs() < 0.001, "{effort}");
+    }
+}

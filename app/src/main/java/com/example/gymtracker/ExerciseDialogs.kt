@@ -242,6 +242,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
     val context = LocalContext.current
     val hasSavedEffort = existingRecord?.rir != null || existingRecord?.rpe != null
     // Mode pro mémorisé sur l'appareil ; affiché aussi pour modifier une série qui a déjà un RIR / RPE.
+    // Dans ce cas, l'interrupteur et l'échelle viennent de la série : ils ne changent pas les préférences.
     var proMode by remember { mutableStateOf(EffortPreferences.proMode(context) || hasSavedEffort) }
     var effortScale by remember {
         mutableStateOf(when {
@@ -315,12 +316,14 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     onProModeChange = { enabled ->
                         proMode = enabled
                         effortError = false
-                        EffortPreferences.setProMode(context, enabled)
+                        if (!hasSavedEffort) EffortPreferences.setProMode(context, enabled)
                     },
                     scale = effortScale,
                     onScaleChange = { scale ->
-                        if (scale != effortScale) { effortScale = scale; effortInput = ""; effortError = false }
-                        EffortPreferences.setScale(context, scale)
+                        if (scale != effortScale) {
+                            effortScale = scale; effortInput = ""; effortError = false
+                            if (!hasSavedEffort) EffortPreferences.setScale(context, scale)
+                        }
                     },
                     input = effortInput,
                     onInputChange = { effortInput = it; effortError = false },
@@ -357,8 +360,9 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     val recordBodyweight = if (isBodyweight) {
                         parseWeight(bodyweightInput)
                     } else 0f
-                    // Mode normal : la série garde son éventuel RIR / RPE, rien d'autre ne change.
-                    val effort = if (proMode) parseSetEffort(effortScale, effortInput) else SetEffort(existingRecord?.rir, existingRecord?.rpe)
+                    // Mode normal : aucun RIR / RPE. Une série qui en a un s'ouvre en mode pro,
+                    // donc le couper ici retire la valeur, comme le montre l'écran.
+                    val effort = if (proMode) parseSetEffort(effortScale, effortInput) else SetEffort()
                     effortError = effort == null
                     validationError = !(finalWeight != null && r != null && r > 0 && recordBodyweight != null && (!isBodyweight || recordBodyweight > 0f))
                     if (!validationError && effort != null && finalWeight != null && r != null && recordBodyweight != null) {

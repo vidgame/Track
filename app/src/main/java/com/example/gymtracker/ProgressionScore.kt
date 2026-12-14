@@ -63,16 +63,21 @@ internal fun calculateProgressionScore(
  * 1RM estimé commun à Android et au PC (voir docs/estimation-1rm.md) : Epley sur 1 à 12
  * répétitions ; au poids du corps, il faut le poids enregistré dans la série.
  * Avec un RIR ou un RPE (mode pro), les répétitions en réserve s'ajoutent aux répétitions
- * faites : 100 kg × 5 à RIR 2 compte comme 100 kg × 7 menés à l'échec.
+ * faites : 100 kg × 5 à RIR 2 compte comme 100 kg × 7 menés à l'échec. Le total est plafonné
+ * à 12 répétitions : 50 kg × 12 à RPE 1 compte comme 50 kg × 12.
  * Null quand la série ne permet pas d'estimation.
  */
+/** Répétitions maximales (faites + en réserve) prises en compte par le 1RM estimé. */
+internal const val MAX_ESTIMATED_REPS = 12
+
 internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
-    if (record.reps !in 1..12 || !record.weight.isFinite()) return null
+    if (record.reps !in 1..MAX_ESTIMATED_REPS || !record.weight.isFinite()) return null
     val load = if (exercise.isBodyweight) {
         if (!record.bodyweightKg.isFinite() || record.bodyweightKg <= 0f) return null
         maxOf(0.0, record.bodyweightKg.toDouble() + record.weight)
     } else record.weight.toDouble()
+    // Plafonné à 12 au total : au-delà, Epley n'est plus fiable (même raison que la limite des répétitions).
     val reserve = record.repsInReserve?.toDouble()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
-    val reps = record.reps + reserve
+    val reps = minOf(record.reps + reserve, MAX_ESTIMATED_REPS.toDouble())
     return if (reps == 1.0) load else load * (1 + reps / 30.0)
 }

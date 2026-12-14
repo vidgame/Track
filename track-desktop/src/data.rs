@@ -299,10 +299,15 @@ pub fn normalize_at(raw: &RawExport, now: i64) -> Result<Dataset, String> {
             }
             _ => 0,
         };
-        // RIR (0 à 10) ou RPE (1 à 10) : une valeur hors limites est ignorée, pas la série.
+        // RIR (0 à 10) ou RPE (1 à 10 par pas de 0,5), mêmes règles que l'app : une valeur
+        // invalide, ou un RIR et un RPE à la fois, est ignorée, pas la série.
         let rir = r.rir.integer().filter(|v| (0.0..=10.0).contains(v));
-        let rpe = r.rpe.num().filter(|v| (1.0..=10.0).contains(v));
-        let reserve = rir.or(rpe.map(|v| 10.0 - v)).unwrap_or(0.0) as f32;
+        let rpe = r.rpe.num().filter(|v| (1.0..=10.0).contains(v) && (v * 2.0).fract() == 0.0);
+        let reserve = match (rir, rpe) {
+            (Some(v), None) => v,
+            (None, Some(v)) => 10.0 - v,
+            _ => 0.0,
+        } as f32;
         records.push(Record {
             id: id as i64,
             date: date as i64,
@@ -366,11 +371,13 @@ pub fn load_for(e: &Exercise, r: &Record) -> Option<f64> {
 }
 
 /// 1RM estimé (Epley), de 1 à 12 répétitions ; une répétition sans réserve garde sa charge réelle.
-/// Les répétitions en réserve (RIR / RPE du mode pro) s'ajoutent aux répétitions faites.
+/// Les répétitions en réserve (RIR / RPE du mode pro) s'ajoutent aux répétitions faites,
+/// dans la limite de 12 au total.
 #[inline]
 pub fn e1rm(e: &Exercise, r: &Record) -> Option<f64> {
     let w = load_for(e, r)?;
-    let reps = f64::from(r.reps) + f64::from(r.reserve);
+    // Total plafonné à 12 : au-delà, Epley n'est plus fiable.
+    let reps = (f64::from(r.reps) + f64::from(r.reserve)).min(12.0);
     if r.reps > 12 {
         None
     } else if reps == 1.0 {
