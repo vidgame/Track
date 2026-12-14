@@ -59,6 +59,9 @@ internal fun calculateProgressionScore(
     return ProgressionScore(floor(progressions.sumOf { it.points } + 0.00001).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt(), progressions)
 }
 
+/** Répétitions maximales (faites + en réserve) prises en compte par le 1RM estimé. */
+internal const val MAX_ESTIMATED_REPS = 12
+
 /**
  * 1RM estimé commun à Android et au PC (voir docs/estimation-1rm.md) : Epley sur 1 à 12
  * répétitions ; au poids du corps, il faut le poids enregistré dans la série.
@@ -67,9 +70,6 @@ internal fun calculateProgressionScore(
  * à 12 répétitions : 50 kg × 12 à RPE 1 compte comme 50 kg × 12.
  * Null quand la série ne permet pas d'estimation.
  */
-/** Répétitions maximales (faites + en réserve) prises en compte par le 1RM estimé. */
-internal const val MAX_ESTIMATED_REPS = 12
-
 internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
     if (record.reps !in 1..MAX_ESTIMATED_REPS || !record.weight.isFinite()) return null
     val load = if (exercise.isBodyweight) {
