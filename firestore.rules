@@ -91,7 +91,7 @@ service cloud.firestore {
 
     function validBackupMetadata(data) {
       return data.keys().hasOnly(['fingerprint', 'fingerprint_v2', 'fingerprint_v3', 'fingerprint_v4', 'fingerprint_v5', 'created_at',
-          'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg', 'favorite_record_ids'])
+          'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg', 'favorite_record_ids', 'effort_aware'])
         && optString(data, 'fingerprint', 100) && optString(data, 'fingerprint_v2', 100)
         && optString(data, 'fingerprint_v3', 100) && optString(data, 'fingerprint_v4', 100)
         && optString(data, 'fingerprint_v5', 100)
@@ -99,7 +99,21 @@ service cloud.firestore {
         && (!('favorite_record_ids' in data)
             || (data.favorite_record_ids is list && data.favorite_record_ids.size() <= 20000))
         && optString(data, 'legacy_fingerprint_v2', 100)
-        && optInt(data, 'created_at') && optNumber(data, 'currentBodyweightKg');
+        && optInt(data, 'created_at') && optNumber(data, 'currentBodyweightKg')
+        && optBool(data, 'effort_aware');
+    }
+
+    // Version minimale du mode pro : dès qu'un compte a publié un RIR / RPE, le document racine
+    // porte pro_mode_sync. Les versions qui ne connaissent pas ces champs effaceraient le RIR / RPE
+    // des séries qu'elles réécrivent : leurs sauvegardes (sans effort_aware) sont alors refusées.
+    function proModeAccount(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.get('pro_mode_sync', false) == true;
+    }
+
+    // Le marqueur ne se retire pas : seule la suppression du document racine l'efface.
+    function proModeKept(before) {
+      return before.get('pro_mode_sync', false) != true
+        || request.resource.data.get('pro_mode_sync', false) == true;
     }
 
     // Version des conditions acceptée (issue #40). Seul le propriétaire l'écrit, et
@@ -130,7 +144,7 @@ service cloud.firestore {
       return data.keys().size() <= 20
         && optString(data, 'active_backup', 64) && optInt(data, 'last_sync')
         && optBool(data, 'has_data') && optString(data, 'timezone', 64)
-        && optString(data, 'email', 320)
+        && optString(data, 'email', 320) && optBool(data, 'pro_mode_sync')
         && (!('counts' in data) || data.counts is map)
         && (!('retired_backups' in data) || (data.retired_backups is list && data.retired_backups.size() <= 200))
         && (!('pending_backups' in data) || (data.pending_backups is list && data.pending_backups.size() <= 200));
@@ -143,13 +157,14 @@ service cloud.firestore {
       allow create: if trackOwner(userId) && validUserRoot(request.resource.data)
         && legalAcceptanceKeptOrValid({});
       allow update: if trackOwner(userId) && validUserRoot(request.resource.data)
-        && legalAcceptanceKeptOrValid(resource.data);
+        && legalAcceptanceKeptOrValid(resource.data) && proModeKept(resource.data);
 
       // Sauvegardes versionnées.
       match /backups/{backupId} {
         allow read, delete: if trackOwner(userId);
         allow create, update: if trackOwner(userId) && backupId.size() <= 64
-          && validBackupMetadata(request.resource.data);
+          && validBackupMetadata(request.resource.data)
+          && (request.resource.data.get('effort_aware', false) == true || !proModeAccount(userId));
 
         match /{collection}/{rowId} {
           allow read, delete: if trackOwner(userId);
@@ -163,7 +178,8 @@ service cloud.firestore {
         allow read, delete: if trackOwner(userId);
         allow create, update: if trackOwner(userId)
           && collection in ['exercises', 'records', 'goals'] && rowId.size() <= 200
-          && validRow(collection, request.resource.data);
+          && validRow(collection, request.resource.data)
+          && !proModeAccount(userId);
       }
 
       // Intégration ChatGPT retirée : le propriétaire peut encore lire et supprimer

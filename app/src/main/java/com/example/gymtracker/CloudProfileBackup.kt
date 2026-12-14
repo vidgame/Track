@@ -39,3 +39,14 @@ internal fun WorkoutSnapshot.existingFavorites(ids: Collection<Int>): Set<Int> {
     val recordIds = records.mapTo(HashSet()) { it.id }
     return ids.filterTo(sortedSetOf()) { it in recordIds }
 }
+
+/** Marqueur du document racine : posé dès qu'un RIR / RPE est publié, jamais retiré par l'app. */
+internal const val PRO_MODE_SYNC_FIELD = "pro_mode_sync"
+
+/**
+ * Version minimale du mode pro : une fois le marqueur posé, les règles Firestore refusent les
+ * sauvegardes des versions qui ne conservent pas le RIR / RPE. Sans effort, rien n'est écrit,
+ * pour ne pas bloquer les anciennes versions d'un compte qui n'utilise pas le mode pro.
+ */
+internal fun proModeRootFields(data: WorkoutSnapshot): Map<String, Any> =
+    if (data.hasEffort) mapOf(PRO_MODE_SYNC_FIELD to true) else emptyMap()

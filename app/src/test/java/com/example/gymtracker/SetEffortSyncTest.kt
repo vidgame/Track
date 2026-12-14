@@ -132,4 +132,11 @@ class SetEffortSyncTest {
         assertNull(parseSetEffort(EffortScale.RPE, "7.2"))
         assertNull(parseSetEffort(EffortScale.RPE, "0"))
     }
+
+    @Test fun proModeMarkerOnlyOnceEffortIsPublished() {
+        // Sans RIR / RPE, rien n'est posé : les anciennes versions du compte peuvent encore synchroniser.
+        assertTrue(proModeRootFields(workouts).isEmpty())
+        assertEquals(mapOf(PRO_MODE_SYNC_FIELD to true), proModeRootFields(withRir))
+        assertEquals(mapOf(PRO_MODE_SYNC_FIELD to true), proModeRootFields(withRpe))
+    }
 }

@@ -53,6 +53,26 @@ test('RIR / RPE : mêmes bornes que l\'app, jamais les deux', async () => {
   assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(2), rpe: nul() })), 200);
 });
 
+test('mode pro : version minimale une fois un RIR / RPE publié', async () => {
+  // Sans marqueur, une ancienne version (sans effort_aware) synchronise comme avant.
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x') })), 200);
+  assert.equal(await write('users/limits-ivy/records/1', ivy, record(1)), 200);
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x'), effort_aware: str('oui') })), 403, 'booléen attendu');
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1'), pro_mode_sync: str('oui') })), 403);
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1'), pro_mode_sync: bool(true) })), 200);
+  // Compte en mode pro : les sauvegardes d'une ancienne version sont refusées.
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x') })), 403);
+  assert.equal(await write('users/limits-ivy/backups/b2', ivy, doc({ fingerprint: str('x') })), 403);
+  assert.equal(await write('users/limits-ivy/records/1', ivy, record(1)), 403, 'collections historiques');
+  // Cette version, elle, publie.
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x'), effort_aware: bool(true) })), 200);
+  assert.equal(await write('users/limits-ivy/backups/b2', ivy, doc({ fingerprint: str('x'), effort_aware: bool(true) })), 200);
+  // Le marqueur ne se retire pas.
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1') })), 403);
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1'), pro_mode_sync: bool(false) })), 403);
+  assert.equal(await remove('users/limits-ivy', ivy), 200, 'la suppression du compte l\'efface');
+});
+
 test('note : 5000 caractères au plus', async () => {
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5000)) })), 200);
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5001)) })), 403);

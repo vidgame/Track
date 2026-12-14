@@ -203,7 +203,9 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
         "fingerprint_v2" to data.withoutEffort().withoutFavorites().copy(currentBodyweightKg = null).fingerprint(),
         "created_at" to updatedAt,
         "legacy_fingerprint" to expected.legacyFingerprint,
-        "legacy_fingerprint_v2" to expected.legacyFingerprintV2
+        "legacy_fingerprint_v2" to expected.legacyFingerprintV2,
+        // Cette version conserve le RIR / RPE : les règles n'acceptent qu'elle sur un compte en mode pro.
+        "effort_aware" to true
     ) + data.profileBackupFields()
 
     // The e-mail is not needed in Firestore (it stays in Firebase Auth): remove old copies.
@@ -213,7 +215,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
         "timezone" to java.time.ZoneId.systemDefault().id,
         "last_sync" to publishedAt, "has_data" to !data.isEmpty,
         "counts" to mapOf("exercises" to data.exercises.size, "records" to data.records.size, "goals" to data.goals.size)
-    )
+    ) + proModeRootFields(data)
 
     /**
      * Deletes every document of the account: Firestore never deletes subcollections with
