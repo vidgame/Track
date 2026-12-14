@@ -287,9 +287,9 @@ private fun HistorySetRow(
             Spacer(modifier = Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("$weightDisplay x ${record.reps}", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
-                record.rir?.let {
+                record.effortLabel()?.let {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(tr("RIR %s", it), color = TextGray, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(it, color = TextGray, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
                 if (medalText != null && medalColor != null) {
                     Spacer(modifier = Modifier.width(8.dp))

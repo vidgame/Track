@@ -62,6 +62,8 @@ internal fun calculateProgressionScore(
 /**
  * 1RM estimé commun à Android et au PC (voir docs/estimation-1rm.md) : Epley sur 1 à 12
  * répétitions ; au poids du corps, il faut le poids enregistré dans la série.
+ * Avec un RIR ou un RPE (mode pro), les répétitions en réserve s'ajoutent aux répétitions
+ * faites : 100 kg × 5 à RIR 2 compte comme 100 kg × 7 menés à l'échec.
  * Null quand la série ne permet pas d'estimation.
  */
 internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
@@ -70,5 +72,7 @@ internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
         if (!record.bodyweightKg.isFinite() || record.bodyweightKg <= 0f) return null
         maxOf(0.0, record.bodyweightKg.toDouble() + record.weight)
     } else record.weight.toDouble()
-    return if (record.reps == 1) load else load * (1 + record.reps / 30.0)
+    val reserve = record.repsInReserve?.toDouble()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+    val reps = record.reps + reserve
+    return if (reps == 1.0) load else load * (1 + reps / 30.0)
 }

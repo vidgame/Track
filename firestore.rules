@@ -58,7 +58,7 @@ service cloud.firestore {
         && data.get('id', 0) is int && data.get('exerciseId', 0) is int
         && data.get('date', 0) is int
         && optNumber(data, 'weight') && optInt(data, 'reps') && optNumber(data, 'bodyweightKg')
-        && optString(data, 'note', 5000) && optInt(data, 'rir');
+        && optString(data, 'note', 5000) && optInt(data, 'rir') && optNumber(data, 'rpe');
     }
 
     function validGoal(data) {

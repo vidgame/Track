@@ -322,6 +322,11 @@ fn estimated_1rm_matches_the_shared_android_pc_reference_cases() {
         if !c["bodyweightKg"].is_null() {
             r["bodyweightKg"] = c["bodyweightKg"].clone();
         }
+        for key in ["rir", "rpe"] {
+            if !c[key].is_null() {
+                r[key] = c[key].clone();
+            }
+        }
         let d = data(vec![r], vec![ex], json!({}));
         let (e, rec) = first_record(&d);
         let actual = e1rm(e, rec);

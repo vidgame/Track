@@ -25,6 +25,13 @@ internal val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+/** RPE (effort perçu) facultatif, alternative au RIR en mode pro. */
+internal val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE records ADD COLUMN rpe REAL")
+    }
+}
+
 @Volatile
 private var workoutDatabase: AppDatabase? = null
 private val workoutDatabaseLock = Any()
@@ -44,5 +51,5 @@ private fun buildWorkoutDatabase(context: Context): AppDatabase =
         object : Migration(3, 4) { override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE records ADD COLUMN bodyweightKg REAL NOT NULL DEFAULT 0")
             db.execSQL("UPDATE records SET bodyweightKg = COALESCE((SELECT bodyweightKg FROM exercises WHERE exercises.id = records.exerciseId), 0.0) WHERE bodyweightKg = 0 AND exerciseId IN (SELECT id FROM exercises WHERE isBodyweight = 1)")
-        } }, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+        } }, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
     ).build()

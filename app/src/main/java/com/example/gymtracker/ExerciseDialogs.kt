@@ -203,7 +203,7 @@ fun RecordActionDialog(
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$weightDisplay x ${record.reps}", color = TextWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                record.rir?.let { Text(tr("RIR %s", it), color = NeonBlue, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                record.effortLabel()?.let { Text(it, color = NeonBlue, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(record.date)), color = TextGray, fontSize = 14.sp)
                 if (!record.note.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -239,9 +239,21 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
     var weight by remember { mutableStateOf(existingRecord?.weight?.toString() ?: "") }
     var reps by remember { mutableStateOf(existingRecord?.reps?.toString() ?: "") }
     var note by remember { mutableStateOf(existingRecord?.note ?: "") }
-    var rir by remember { mutableStateOf(existingRecord?.rir?.toString() ?: "") }
+    val context = LocalContext.current
+    val hasSavedEffort = existingRecord?.rir != null || existingRecord?.rpe != null
+    // Mode pro mémorisé sur l'appareil ; affiché aussi pour modifier une série qui a déjà un RIR / RPE.
+    var proMode by remember { mutableStateOf(EffortPreferences.proMode(context) || hasSavedEffort) }
+    var effortScale by remember {
+        mutableStateOf(when {
+            existingRecord?.rpe != null -> EffortScale.RPE
+            existingRecord?.rir != null -> EffortScale.RIR
+            else -> EffortPreferences.scale(context)
+        })
+    }
+    var effortInput by remember { mutableStateOf(existingRecord?.rir?.toString() ?: existingRecord?.rpe?.let(::formatRpe) ?: "") }
+    var showEffortInfo by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf(false) }
-    var rirError by remember { mutableStateOf(false) }
+    var effortError by remember { mutableStateOf(false) }
     var date by remember { mutableStateOf(existingRecord?.date ?: System.currentTimeMillis()) }
     var bodyweightInput by remember {
         mutableStateOf(
@@ -253,11 +265,10 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
             }
         )
     }
-    val context = LocalContext.current
     val datePicker = DatePickerDialog(context, { _, y, m, d -> val c = Calendar.getInstance(); c.set(y, m, d); date = c.timeInMillis }, Calendar.getInstance().get(Calendar.YEAR), Calendar.getInstance().get(Calendar.MONTH), Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
     Dialog(onDismissRequest = onDismiss) {
         Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(listOf(CardBgElevated, CardBg))).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))) {
-            Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(NeonBlue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Icon(if (existingRecord != null) Icons.Default.Edit else Icons.Default.Add, null, tint = NeonBlue, modifier = Modifier.size(32.dp)) }; Spacer(modifier = Modifier.height(16.dp)); Text(if(existingRecord!=null) tr("Modifier la série") else tr("Nouvelle Série"), color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(24.dp))
                 Card(modifier = Modifier.fillMaxWidth().clickable { datePicker.show() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -298,18 +309,23 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         )
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = rir,
-                    onValueChange = { input -> rir = input.filter(Char::isDigit).take(2); rirError = false },
-                    label = { Text(tr("RIR (facultatif)")) },
-                    supportingText = { Text(if (rirError) tr("Le RIR doit être un nombre entier entre 0 et 10.") else tr("Répétitions en réserve : laisse vide si tu ne le notes pas."), color = if (rirError) NeonRed else TextGray) },
-                    isError = rirError,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray)
+                Spacer(modifier = Modifier.height(8.dp))
+                SetEffortSection(
+                    proMode = proMode,
+                    onProModeChange = { enabled ->
+                        proMode = enabled
+                        effortError = false
+                        EffortPreferences.setProMode(context, enabled)
+                    },
+                    scale = effortScale,
+                    onScaleChange = { scale ->
+                        if (scale != effortScale) { effortScale = scale; effortInput = ""; effortError = false }
+                        EffortPreferences.setScale(context, scale)
+                    },
+                    input = effortInput,
+                    onInputChange = { effortInput = it; effortError = false },
+                    isError = effortError,
+                    onShowInfo = { showEffortInfo = true }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
@@ -341,17 +357,19 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     val recordBodyweight = if (isBodyweight) {
                         parseWeight(bodyweightInput)
                     } else 0f
-                    val parsedRir = rir.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
-                    rirError = rir.isNotBlank() && (parsedRir == null || parsedRir !in 0..10)
+                    // Mode normal : la série garde son éventuel RIR / RPE, rien d'autre ne change.
+                    val effort = if (proMode) parseSetEffort(effortScale, effortInput) else SetEffort(existingRecord?.rir, existingRecord?.rpe)
+                    effortError = effort == null
                     validationError = !(finalWeight != null && r != null && r > 0 && recordBodyweight != null && (!isBodyweight || recordBodyweight > 0f))
-                    if (!validationError && !rirError && finalWeight != null && r != null && recordBodyweight != null) {
+                    if (!validationError && effort != null && finalWeight != null && r != null && recordBodyweight != null) {
                         val cleanNote = note.trim().ifBlank { null }
-                        onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight, rir = parsedRir) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote, rir = parsedRir))
+                        onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight, rir = effort.rir, rpe = effort.rpe) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote, rir = effort.rir, rpe = effort.rpe))
                     }
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) tr("Valider") else tr("Enregistrer"), color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
             }
         }
     }
+    if (showEffortInfo) SetEffortInfoDialog(onDismiss = { showEffortInfo = false })
 }
 
 private enum class AddExerciseMode { Catalog, Custom }
