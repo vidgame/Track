@@ -150,7 +150,7 @@ internal fun SetEffortSection(
                         isError && isRir -> tr("Le RIR doit être un nombre entier entre 0 et 10.")
                         isError -> tr("Le RPE doit être entre 1 et 10, par pas de 0,5.")
                         isRir -> tr("Répétitions encore possibles avant l'échec. Laisse vide si tu ne le notes pas.")
-                        else -> tr("Effort ressenti sur 10 (10 = échec). Laisse vide si tu ne le notes pas.")
+                        else -> tr("Effort ressenti sur 10, demi-points acceptés (9,5). 10 = échec. Laisse vide si tu ne le notes pas.")
                     },
                     color = if (isError) NeonRed else TextGray
                 )

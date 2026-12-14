@@ -387,7 +387,7 @@ private fun enExerciseDialogs(): Map<String, String> = mapOf(
     "Le RIR doit être un nombre entier entre 0 et 10." to "RIR must be a whole number between 0 and 10.",
     "Le RPE doit être entre 1 et 10, par pas de 0,5." to "RPE must be between 1 and 10, in steps of 0.5.",
     "Répétitions encore possibles avant l'échec. Laisse vide si tu ne le notes pas." to "Reps you could still do before failure. Leave empty if you don't track it.",
-    "Effort ressenti sur 10 (10 = échec). Laisse vide si tu ne le notes pas." to "Perceived effort out of 10 (10 = failure). Leave empty if you don't track it.",
+    "Effort ressenti sur 10, demi-points acceptés (9,5). 10 = échec. Laisse vide si tu ne le notes pas." to "Perceived effort out of 10, half points allowed (9.5). 10 = failure. Leave empty if you don't track it.",
     "RIR %s" to "RIR %s",
     "RPE %s" to "RPE %s",
     "Mode pro" to "Pro mode",

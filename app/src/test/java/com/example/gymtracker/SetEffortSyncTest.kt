@@ -109,6 +109,8 @@ class SetEffortSyncTest {
         assertEquals(SetEffort(rir = 3), parseSetEffort(EffortScale.RIR, "3"))
         assertNull(parseSetEffort(EffortScale.RIR, "11"))
         assertEquals(SetEffort(rpe = 8.5f), parseSetEffort(EffortScale.RPE, "8,5"))
+        assertEquals(SetEffort(rpe = 9.5f), parseSetEffort(EffortScale.RPE, "9.5"))
+        assertEquals(SetEffort(rpe = 9.5f), parseSetEffort(EffortScale.RPE, "9,5"))
         assertEquals(SetEffort(rpe = 10f), parseSetEffort(EffortScale.RPE, "10"))
         assertNull(parseSetEffort(EffortScale.RPE, "10.5"))
         assertNull(parseSetEffort(EffortScale.RPE, "7.2"))
