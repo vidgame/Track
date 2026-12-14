@@ -73,6 +73,13 @@ test('mode pro : version minimale une fois un RIR / RPE publié', async () => {
   assert.equal(await remove('users/limits-ivy', ivy), 200, 'la suppression du compte l\'efface');
 });
 
+test('mode pro : un compte sans document racine n\'est pas en mode pro', async () => {
+  assert.equal(await remove('users/limits-ivy', OWNER), 200);
+  // Une ancienne version écrit avant de créer le document racine.
+  assert.equal(await write('users/limits-ivy/records/1', ivy, record(1)), 200, 'collections historiques');
+  assert.equal(await write('users/limits-ivy/backups/b2', ivy, doc({ fingerprint: str('x') })), 200);
+});
+
 test('note : 5000 caractères au plus', async () => {
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5000)) })), 200);
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5001)) })), 403);

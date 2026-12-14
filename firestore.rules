@@ -106,8 +106,12 @@ service cloud.firestore {
     // Version minimale du mode pro : dès qu'un compte a publié un RIR / RPE, le document racine
     // porte pro_mode_sync. Les versions qui ne connaissent pas ces champs effaceraient le RIR / RPE
     // des séries qu'elles réécrivent : leurs sauvegardes (sans effort_aware) sont alors refusées.
+    // Compte sans document racine (nouveau compte d'une ancienne version) : pas en mode pro.
+    // get() renvoie null pour un document absent : .data ferait échouer la règle. Un seul get()
+    // (pas exists() + get()) : une seule lecture facturée par évaluation.
     function proModeAccount(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data.get('pro_mode_sync', false) == true;
+      let root = get(/databases/$(database)/documents/users/$(userId));
+      return root != null && root.data.get('pro_mode_sync', false) == true;
     }
 
     // Le marqueur ne se retire pas : seule la suppression du document racine l'efface.
