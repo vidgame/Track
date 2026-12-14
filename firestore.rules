@@ -80,6 +80,7 @@ service cloud.firestore {
           'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg', 'favorite_record_ids'])
         && optString(data, 'fingerprint', 100) && optString(data, 'fingerprint_v2', 100)
         && optString(data, 'fingerprint_v3', 100) && optString(data, 'fingerprint_v4', 100)
+        && optString(data, 'fingerprint_v5', 100)
         && optString(data, 'legacy_fingerprint', 100)
         && (!('favorite_record_ids' in data)
             || (data.favorite_record_ids is list && data.favorite_record_ids.size() <= 20000))
