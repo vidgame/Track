@@ -280,15 +280,15 @@ fun PremiumGoalDialog(
                         bottom = if (goalDialogImeVisible) 0.dp else dialogCardPadding
                     )
                     .align(Alignment.TopCenter)
-                    .fillMaxHeight(if (goalDialogImeVisible) 0.74f else 0.92f)
+                    .wrapContentHeight()
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(28.dp))
             ) {
                 Column(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
                         .padding(
                             start = dialogContentHorizontalPadding,
@@ -664,9 +664,6 @@ fun PremiumGoalDialog(
                         }
                     }
                 }
-                }
-                if (!isCompactDialogLayout && canAutoValidate && !autoValidate) {
-                    Spacer(modifier = Modifier.height(60.dp))
                 }
                 if (showAutoValidateWarning) {
                     Text(tr("Ajoute un exercice pour activer la validation auto."), color = NeonOrange, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))

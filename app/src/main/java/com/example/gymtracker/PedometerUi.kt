@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -135,202 +135,186 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                 )
             }
         ) { padding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .padding(padding)
-                    .fillMaxSize(),
-                contentPadding = PaddingValues(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .fillMaxSize()
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = CardBg),
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, NeonBlue.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CardBg),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, NeonBlue.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(20.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(NeonBlue.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(NeonBlue.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.DirectionsWalk,
-                                    null,
-                                    tint = NeonBlue,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(tr("Aujourd'hui"), color = TextGray, fontSize = 13.sp)
-                                Text(
-                                    tr("%s pas", formatStepCount(stepsToday)),
-                                    color = TextWhite,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 28.sp
-                                )
-                                Text(
-                                    sourceLabel,
-                                    color = if (available || PedometerManager.healthConnectSynced.value) NeonGreen else NeonOrange,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    if (caloriesAvailable) tr("%s kcal", formatCaloriesKcal(caloriesToday)) else tr("Aucune donnée de calories dans Santé Connect"),
-                                    color = TextGray,
-                                    fontSize = 12.sp
-                                )
-                                if (showConnectButton) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    OutlinedButton(
-                                        onClick = { (context as? MainActivity)?.triggerHealthConnectPermissionRequest() },
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.4f))
-                                    ) {
-                                        Text(tr("Connecter"), color = NeonBlue, fontWeight = FontWeight.Bold)
-                                    }
+                            Icon(
+                                Icons.Default.DirectionsWalk,
+                                null,
+                                tint = NeonBlue,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("Aujourd'hui"), color = TextGray, fontSize = 12.sp)
+                            Text(
+                                tr("%s pas", formatStepCount(stepsToday)),
+                                color = TextWhite,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 24.sp
+                            )
+                            Text(
+                                sourceLabel,
+                                color = if (available || PedometerManager.healthConnectSynced.value) NeonGreen else NeonOrange,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (caloriesAvailable) tr("%s kcal", formatCaloriesKcal(caloriesToday)) else tr("Aucune donnée de calories dans Santé Connect"),
+                                color = TextGray,
+                                fontSize = 11.sp
+                            )
+                            if (showConnectButton) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = { (context as? MainActivity)?.triggerHealthConnectPermissionRequest() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.4f)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) {
+                                    Text(tr("Connecter"), color = NeonBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
                         }
                     }
                 }
 
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { selectedWeekOffset += 1 },
+                        enabled = canGoBack,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(CardBgElevated)
                     ) {
-                        IconButton(
-                            onClick = { selectedWeekOffset += 1 },
-                            enabled = canGoBack,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(CardBgElevated)
-                        ) {
-                            Icon(
-                                Icons.Rounded.ChevronLeft,
-                                tr("Semaine précédente"),
-                                tint = if (canGoBack) TextWhite else TextGray
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = CardBgElevated),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    tr("Semaine du %s au %s", formatShortDate(selectedWeekStart), formatShortDate(selectedWeekEnd)),
-                                    color = TextWhite,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
-                                )
-                                Text(
-                                    when (selectedWeekOffset) {
-                                        0 -> tr("Semaine en cours")
-                                        1 -> tr("Semaine précédente")
-                                        else -> tr("%s semaines en arrière", selectedWeekOffset)
-                                    },
-                                    color = TextGray,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        IconButton(
-                            onClick = { selectedWeekOffset -= 1 },
-                            enabled = canGoForward,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(CardBgElevated)
-                        ) {
-                            Icon(
-                                Icons.Rounded.ChevronRight,
-                                tr("Semaine suivante"),
-                                tint = if (canGoForward) TextWhite else TextGray
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(tr("Aperçu"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text(
-                                tr("Moyenne : %s", weekSummary.averageSteps?.let(::formatStepCount) ?: "—"),
-                                color = TextGray,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            PedometerStatCard(
-                                label = tr("Moyenne"),
-                                value = weekSummary.averageSteps?.let(::formatStepCount) ?: "—",
-                                subtitle = tr("%s jours renseignés", weekSummary.stepDays),
-                                icon = Icons.Default.Timeline,
-                                tint = NeonPurple,
-                                modifier = Modifier.weight(1f)
-                            )
-                            PedometerStatCard(
-                                label = tr("Meilleur jour"),
-                                value = formatStepCount(bestDay?.steps ?: 0),
-                                subtitle = bestDay?.let { formatDayLabel(it.date) } ?: tr("Aucune donnée"),
-                                icon = Icons.Default.EmojiEvents,
-                                tint = NeonGreen,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            PedometerStatCard(
-                                label = tr("Calories actives"),
-                                value = weekSummary.averageActiveCalories?.let { tr("%s kcal/j", formatCaloriesKcal(it)) } ?: "—",
-                                subtitle = if (weekSummary.activeCalorieDays > 0) tr("%s jours renseignés · hors repos", weekSummary.activeCalorieDays) else tr("Données indisponibles"),
-                                icon = Icons.Default.LocalFireDepartment,
-                                tint = NeonOrange,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    Text(tr("Évolution"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (weekPoints.isNotEmpty()) {
-                        PedometerWeeklyBarChart(
-                            points = weekPoints,
-                            selectedWeekOffset = selectedWeekOffset
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            tr("Semaine précédente"),
+                            tint = if (canGoBack) TextWhite else TextGray
                         )
-                    } else {
-                        Box(
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = CardBgElevated),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(240.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(CardBgElevated),
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(tr("Pas encore de données"), color = TextGray)
+                            Text(
+                                tr("Semaine du %s au %s", formatShortDate(selectedWeekStart), formatShortDate(selectedWeekEnd)),
+                                color = TextWhite,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                when (selectedWeekOffset) {
+                                    0 -> tr("Semaine en cours")
+                                    1 -> tr("Semaine précédente")
+                                    else -> tr("%s semaines en arrière", selectedWeekOffset)
+                                },
+                                color = TextGray,
+                                fontSize = 11.sp
+                            )
                         }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    IconButton(
+                        onClick = { selectedWeekOffset -= 1 },
+                        enabled = canGoForward,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(CardBgElevated)
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            tr("Semaine suivante"),
+                            tint = if (canGoForward) TextWhite else TextGray
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                ) {
+                    PedometerStatCard(
+                        label = tr("Moyenne"),
+                        value = weekSummary.averageSteps?.let(::formatStepCount) ?: "—",
+                        subtitle = tr("%s jours renseignés", weekSummary.stepDays),
+                        icon = Icons.Default.Timeline,
+                        tint = NeonPurple,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    PedometerStatCard(
+                        label = tr("Meilleur jour"),
+                        value = formatStepCount(bestDay?.steps ?: 0),
+                        subtitle = bestDay?.let { formatDayLabel(it.date) } ?: tr("Aucune donnée"),
+                        icon = Icons.Default.EmojiEvents,
+                        tint = NeonGreen,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    PedometerStatCard(
+                        label = tr("Calories actives"),
+                        value = weekSummary.averageActiveCalories?.let { tr("%s kcal/j", formatCaloriesKcal(it)) } ?: "—",
+                        subtitle = if (weekSummary.activeCalorieDays > 0) tr("%s jours renseignés · hors repos", weekSummary.activeCalorieDays) else tr("Données indisponibles"),
+                        icon = Icons.Default.LocalFireDepartment,
+                        tint = NeonOrange,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+
+                Text(tr("Évolution"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (weekPoints.isNotEmpty()) {
+                    PedometerWeeklyBarChart(
+                        points = weekPoints,
+                        selectedWeekOffset = selectedWeekOffset,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CardBgElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(tr("Pas encore de données"), color = TextGray)
                     }
                 }
             }
@@ -352,13 +336,13 @@ private fun PedometerStatCard(
         shape = RoundedCornerShape(18.dp),
         modifier = modifier.border(1.dp, tint.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
-                Text(label, color = TextGray, fontSize = 12.sp)
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
+                Text(label, color = TextGray, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(value, color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Text(subtitle, color = TextGray, fontSize = 11.sp)
+            Text(value, color = TextWhite, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = TextGray, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
