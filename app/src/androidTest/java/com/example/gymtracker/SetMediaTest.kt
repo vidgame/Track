@@ -156,7 +156,7 @@ class SetMediaTest {
                     { id -> favorites[id] = !(favorites[id] ?: false) }, {})
             } }
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Développé couché").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("80.0kg × 8 reps").assertIsDisplayed()
+            compose.onNodeWithText("80.0kg × 8 rép.").assertIsDisplayed()
             compose.onNodeWithText("Pause en bas").assertIsDisplayed()
             compose.onNodeWithContentDescription("Ouvrir le média de Développé couché").performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Photo de Développé couché").fetchSemanticsNodes().isNotEmpty() }

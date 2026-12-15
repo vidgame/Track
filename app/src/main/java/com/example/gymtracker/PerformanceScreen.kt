@@ -562,6 +562,8 @@ fun LogItem(record: Record, performance: Float, weightDisplay: String, medalText
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(weightDisplay, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(" x ${record.reps}", color = TextGray, fontSize = 16.sp)
+                    // RIR / RPE du mode pro, comme dans les séries d'une journée qui en compte plusieurs.
+                    record.effortLabel()?.let { Spacer(modifier = Modifier.width(8.dp)); Text(it, color = TextGray, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
                     if (medalText != null && medalColor != null) { Spacer(modifier = Modifier.width(8.dp)); Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                 }
                 Text(tr("Performance : %s kg", performance.toInt()), color = NeonBlue, fontSize = 12.sp)
