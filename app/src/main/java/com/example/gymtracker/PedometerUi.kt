@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,7 +21,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,13 +139,28 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                 )
             }
         ) { padding ->
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
             ) {
+                // Tout tient sur un écran tant que le graphique garde une hauteur lisible ; sinon
+                // (petit écran, paysage, grande police) la page défile et le graphique garde sa hauteur minimale.
+                var headerHeightPx by remember { mutableIntStateOf(0) }
+                val chartSpace = maxHeight - with(LocalDensity.current) { headerHeightPx.toDp() } - 10.dp
+                val scrollPage = chartSpace < PedometerChartMinHeight
+                val scrollState = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (scrollPage) Modifier.verticalScroll(scrollState) else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                Column(
+                    modifier = Modifier.onSizeChanged { headerHeightPx = it.height },
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CardBg),
                     shape = RoundedCornerShape(20.dp),
@@ -299,17 +318,19 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                 }
 
                 Text(tr("Évolution"), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                val chartModifier = if (scrollPage) Modifier.height(PedometerChartMinHeight) else Modifier.weight(1f)
                 if (weekPoints.isNotEmpty()) {
                     PedometerWeeklyBarChart(
                         points = weekPoints,
                         selectedWeekOffset = selectedWeekOffset,
-                        modifier = Modifier.weight(1f)
+                        modifier = chartModifier
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .then(chartModifier)
                             .clip(RoundedCornerShape(16.dp))
                             .background(CardBgElevated),
                         contentAlignment = Alignment.Center
@@ -317,10 +338,14 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                         Text(tr("Pas encore de données"), color = TextGray)
                     }
                 }
+                }
             }
         }
     }
 }
+
+/** Hauteur en dessous de laquelle le graphique devient illisible : la page défile alors. */
+private val PedometerChartMinHeight = 200.dp
 
 @Composable
 private fun PedometerStatCard(
@@ -341,7 +366,7 @@ private fun PedometerStatCard(
                 Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
                 Text(label, color = TextGray, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(value, color = TextWhite, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(value, color = TextWhite, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = TextGray, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
