@@ -20,12 +20,14 @@ class LocalFileCleanupTest {
         val updates = File(cache, "updates").apply { mkdirs() }
         File(exports, "old.txt").apply { writeText("x"); setLastModified(now - 2 * CACHE_EXPORT_MAX_AGE_MS) }
         File(exports, "new.txt").apply { writeText("x"); setLastModified(now - 1_000) }
+        File(exports, "old-dir").apply { mkdirs(); File(this, "Track.txt").writeText("x"); setLastModified(now - 2 * CACHE_EXPORT_MAX_AGE_MS) }
+        File(exports, "new-dir").apply { mkdirs(); File(this, "Track.txt").writeText("x"); setLastModified(now - 1_000) }
         File(updates, "track.apk").apply { writeText("x"); setLastModified(now - 2 * CACHE_EXPORT_MAX_AGE_MS) }
 
         cleanupLocalCaches(files, cache, setOf("profile_picture_1.jpg", "profile_picture_3.jpg"), now)
 
         assertEquals(listOf("other.jpg", "profile_picture_1.jpg", "profile_picture_3.jpg", "profile_picture_9.jpg"), files.list()!!.sorted())
-        assertEquals(listOf("new.txt"), exports.list()!!.toList())
+        assertEquals(listOf("new-dir", "new.txt"), exports.list()!!.sorted())
         assertEquals(emptyList<String>(), updates.list()!!.toList())
     }
 

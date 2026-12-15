@@ -18,7 +18,8 @@ internal fun cleanupLocalCaches(filesDir: File, cacheDir: File, referencedPictur
     }
         ?.forEach { it.delete() }
     for (name in listOf("analysis-exports", "updates")) {
-        File(cacheDir, name).listFiles()?.filter { it.isFile && now - it.lastModified() > CACHE_EXPORT_MAX_AGE_MS }
-            ?.forEach { it.delete() }
+        // Un export d'analyse occupe son propre dossier, pour garder un nom de fichier lisible.
+        File(cacheDir, name).listFiles()?.filter { now - it.lastModified() > CACHE_EXPORT_MAX_AGE_MS }
+            ?.forEach { it.deleteRecursively() }
     }
 }

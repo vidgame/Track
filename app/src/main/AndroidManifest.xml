@@ -18,6 +18,11 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Applis d'IA proposées par « Analyser avec une IA » (TrackAnalysisExport.kt). -->
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="ai.mistral.chat" />
     </queries>
 
     <application

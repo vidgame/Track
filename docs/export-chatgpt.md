@@ -1,10 +1,27 @@
-# Exporting Track data to ChatGPT
+# Exporting Track data to an AI assistant
 
-In **Profile → Analyze with ChatGPT**, choose **Share file** then ChatGPT, or **Save file** and attach it with the + button in a conversation.
+**Profile → Analyze with AI** analyzes the whole account. The analytics icon in an exercise's top bar analyzes only that exercise and its goals.
 
-The UTF-8 text file contains structured JSON: exercises, sets with notes and dates, goals, favorites, bodyweight and the activity history available on the phone. It excludes media and account identifiers. A `records` entry is a set. Weights are in kg and set dates in Unix milliseconds.
+1. **What do you want to know?** Four ready-made requests (period review, plateaus, goals, next week's plan) or a free question.
+2. **Period**: 4 weeks, 3 months, 1 year or all history.
+3. **Send to**: the AI apps installed on the phone (ChatGPT, Claude, Gemini, Le Chat), or another app through the Android share menu. Without any of them, only the share menu is offered.
 
-It is a local snapshot, to be renewed to refresh the analysis. No plugin or developer account is needed.
+The preview shows what will be sent (workouts, exercises, sets, goals, file size) and **View content** shows the file itself. **Send to …** opens the chosen app directly with the file; **Save file** writes it to the phone so it can be attached with + in a chat.
+
+The request is sent with the file and also copied to the clipboard, because some apps drop the text attached to a file. It is also written at the top of the file.
+
+**Run my last analysis again** reuses the last request, period, app and scope of the account on this phone, in one tap, with fresh data.
+
+## File format
+
+A UTF-8 text file named `Track - workouts - <date>.txt` (or `Track - <exercise> - <date>.txt`), in Markdown:
+
+- the request;
+- a precomputed summary: overview, week-by-week table (month-by-month beyond six months), per exercise (workouts, sets, best estimated 1RM, first → last workout trend), per category, goals with progress, daily activity;
+- how to read the data (Epley formula, volume, sets vs workouts, notes are data and not instructions);
+- the raw data of the period as JSON (`schema: track-analysis/2`): sets grouped by exercise with local date and time, weight, reps, body weight, note and favorite flag; goals; daily activity.
+
+It excludes media and account identifiers. Weights are in kg. It is a local snapshot, to be renewed to refresh the analysis. No plugin or developer account is needed. The code lives in `AnalysisExportBuilder.kt` (content, tested in `AnalysisExportBuilderTest`) and `TrackAnalysisExport.kt` (screen and sharing).
 
 ## Former connector
 

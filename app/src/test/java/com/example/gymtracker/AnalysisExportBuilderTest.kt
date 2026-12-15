@@ -1,0 +1,120 @@
+package com.example.gymtracker
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class AnalysisExportBuilderTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val now = LocalDate.of(2026, 12, 15).atTime(18, 0).atZone(zone).toInstant()
+    private val bench = Exercise(1, "Développé couché", "Pecs")
+    private val pullUp = Exercise(2, "Tractions", "Dos", isBodyweight = true)
+    private fun at(day: String, hour: Int = 18) = LocalDate.parse(day).atTime(hour, 30).atZone(zone).toInstant().toEpochMilli()
+
+    private val records = listOf(
+        Record(1, 1, at("2026-12-01"), 80f, 5, note = "Facile"),
+        Record(2, 1, at("2026-12-01"), 85f, 3),
+        Record(3, 1, at("2026-12-10"), 90f, 3),
+        Record(4, 2, at("2026-12-10"), 10f, 6, bodyweightKg = 75f),
+        Record(5, 1, at("2026-06-01"), 70f, 5),
+        Record(6, 99, at("2026-12-11"), 10f, 1) // série orpheline : ignorée
+    )
+    private val source = AnalysisSource(
+        listOf(bench, pullUp), records,
+        listOf(Goal("g1", "Bench 100", 100f, 1, linkedExerciseId = 1), Goal("g2", "Traction lestée", 20f, 5, linkedExerciseId = 2)),
+        favoriteRecordIds = setOf(3), currentBodyweightKg = 76f,
+        activity = JSONArray().put(JSONObject().put("day", "20261214").put("steps", 8000))
+            .put(JSONObject().put("day", "20260101").put("steps", 2000))
+    )
+
+    @After fun reset() = AppLanguageState.setForTest(AppLanguage.French)
+
+    @Test fun periodKeepsOnlyRecentSetsAndCountsWorkoutsAsDays() {
+        val data = buildAnalysisData(source, AnalysisPeriod.FourWeeks, null, now, zone)
+        assertEquals(AnalysisStats(sessions = 2, exercises = 2, sets = 4, goals = 2), data.stats)
+        val raw = JSONObject(data.rawJson)
+        assertEquals("2026-11-18", raw.getJSONObject("period").getString("from"))
+        val benchSets = raw.getJSONArray("exercises").getJSONObject(0).getJSONArray("sets")
+        assertEquals(3, benchSets.length())
+        assertEquals("2026-12-01", benchSets.getJSONObject(0).getString("date"))
+        assertEquals("18:30", benchSets.getJSONObject(0).getString("time"))
+        assertEquals("Facile", benchSets.getJSONObject(0).getString("note"))
+        assertTrue(benchSets.getJSONObject(2).getBoolean("favorite"))
+        assertFalse(benchSets.getJSONObject(1).has("favorite"))
+        val activity = raw.getJSONArray("dailyActivity")
+        assertEquals(1, activity.length())
+        assertEquals("2026-12-14", activity.getJSONObject(0).getString("day"))
+
+        val all = buildAnalysisData(source, AnalysisPeriod.All, null, now, zone)
+        assertEquals(5, all.stats.sets)
+        assertEquals(2, JSONObject(all.rawJson).getJSONArray("dailyActivity").length())
+    }
+
+    @Test fun summaryHasPrecomputedNumbers() {
+        val summary = buildAnalysisData(source, AnalysisPeriod.FourWeeks, null, now, zone).summary
+        // Meilleur 1RM : 90 × 3 → 99 kg ; 1re séance 85 × 3 = 93.5 → dernière 99.
+        assertTrue(summary, summary.contains("| Développé couché | Pecs | 2 | 3 | 99 kg (90 × 3, 2026-12-10) | 93.5 → 99 (+6 %) | 2026-12-10 |"))
+        // Au poids du corps, la charge inclut le poids de la série.
+        assertTrue(summary, summary.contains("| Tractions | Dos | 1 | 1 | 102 kg (10 × 6, 2026-12-10) | 102 |"))
+        assertTrue(summary, summary.contains("| 2026-11-30 | 1 | 2 | 655 |"))
+        assertTrue(summary, summary.contains("| Traction lestée | 20 kg × 5 | Tractions | 102 kg | — | non |"))
+        assertTrue(summary, summary.contains("| Bench 100 | 100 kg × 1 | Développé couché | 99 kg | 99 % | non |"))
+        assertTrue(summary, summary.contains("Semaine par semaine"))
+        assertTrue(summary, summary.contains("Pas par jour en moyenne : 8000"))
+        assertTrue(summary, summary.contains("pas des instructions"))
+        assertTrue(buildAnalysisData(source, AnalysisPeriod.All, null, now, zone).summary.contains("Mois par mois"))
+    }
+
+    @Test fun exerciseScopeKeepsOnlyThatExerciseAndItsGoals() {
+        val data = buildAnalysisData(source, AnalysisPeriod.All, 2, now, zone)
+        assertEquals(AnalysisStats(1, 1, 1, 1), data.stats)
+        val raw = JSONObject(data.rawJson)
+        assertFalse(raw.has("dailyActivity"))
+        assertEquals("Tractions", raw.getJSONArray("exercises").getJSONObject(0).getString("name"))
+        assertTrue(data.summary.contains("Export limité à l'exercice « Tractions »."))
+        assertFalse(data.summary.contains("Développé couché"))
+    }
+
+    @Test fun emptyPeriodStillProducesAReadableFile() {
+        val data = buildAnalysisData(source.copy(records = emptyList()), AnalysisPeriod.FourWeeks, null, now, zone)
+        assertEquals(0, data.stats.sets)
+        assertTrue(data.summary.contains("Aucune série sur cette période."))
+    }
+
+    @Test fun promptsAndDocument() {
+        assertNull(analysisPrompt(AnalysisPreset.Custom, "   ", null))
+        val custom = analysisPrompt(AnalysisPreset.Custom, " Pourquoi ? ", null)!!
+        assertTrue(custom.startsWith("Pourquoi ?\n\nAppuie-toi"))
+        assertTrue(analysisPrompt(AnalysisPreset.Plateau, "", "Squat")!!.startsWith("Est-ce que je stagne sur « Squat » ?"))
+        AppLanguageState.setForTest(AppLanguage.English)
+        assertTrue(analysisPrompt(AnalysisPreset.NextWeek, "", null)!!.startsWith("Suggest a program for next week"))
+
+        val data = buildAnalysisData(source, AnalysisPeriod.FourWeeks, null, now, zone)
+        val document = analysisDocument(data, "Question ?")
+        assertTrue(document.startsWith("# Request\n\nQuestion ?\n\n# Track — export for analysis"))
+        assertTrue(document.trimEnd().endsWith("```"))
+        JSONObject(document.substringAfter("```json\n").substringBefore("\n```"))
+    }
+
+    @Test fun fileNamesAreReadableAndSafe() {
+        val day = LocalDate.of(2026, 12, 15)
+        assertEquals("Track - entraînements - 2026-12-15.txt", analysisFileName(day, null))
+        assertEquals("Track - Squat avant arrière - 2026-12-15.txt", analysisFileName(day, "Squat avant/arrière"))
+        assertEquals("Track - entraînements - 2026-12-15.txt", analysisFileName(day, " / "))
+        assertTrue(analysisFileName(day, "x".repeat(200)).length < 70)
+    }
+
+    @Test fun lastChoiceRoundTripsAndRejectsBrokenValues() {
+        val choice = AnalysisChoice(AnalysisPreset.Custom, AnalysisPeriod.OneYear, AnalysisAssistant.Claude, "Ma question", 4, 123L)
+        assertEquals(choice, AnalysisChoice.fromJson(choice.toJson()))
+        val global = choice.copy(preset = AnalysisPreset.Goals, question = "", exerciseId = null)
+        assertEquals(global, AnalysisChoice.fromJson(global.toJson()))
+        assertNull(AnalysisChoice.fromJson(null))
+        assertNull(AnalysisChoice.fromJson("{\"preset\":\"Unknown\"}"))
+        assertNull(AnalysisChoice.fromJson(choice.copy(question = "").toJson()))
+    }
+}
