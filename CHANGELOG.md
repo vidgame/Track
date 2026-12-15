@@ -43,8 +43,33 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Synchronisation plus rapide et plus fiable, notamment pour les favoris et les objectifs.
 - Application plus fluide et nombreuses corrections de bugs.
 
+## Version 1.2.1
+
+**Nouveautés de la version 1.2.1**
+
+- Track se prépare à passer dans une nouvelle application. Le moment venu, l'app te préviendra et t'expliquera comment y retrouver tes données.
+
+## Version 1.2.2
+
+**Nouveautés de la version 1.2.2**
+
+- En mode invité, l'écran de passage à la nouvelle application propose de te connecter avec Google pour sauvegarder tes données dans le cloud, ou de les exporter.
+
 ## Version 1.3
 
 **Nouveautés de la version 1.3**
 
+- Track devient une application à part entière. Elle s'installe à côté de l'ancienne : connecte-toi avec le même compte Google pour retrouver tes exercices, tes séries et tes objectifs depuis le cloud.
 - Nouvel onglet Amis dans Records : ajoute tes amis avec un code ami et consulte leurs meilleures séries. Le partage est désactivé par défaut. Seuls ton pseudo et tes records sont partagés : aucun message, aucune photo ou vidéo, aucune note. Les insultes et menaces sont masquées, et tu peux signaler ou bloquer un profil.
+- Catalogue d'exercices : à la création, choisis un muscle puis l'un des 54 exercices courants. La catégorie et l'option poids de corps sont remplies pour toi. La saisie libre reste disponible.
+- Mode pro, pour les pratiquants expérimentés : note l'effort de chaque série en RIR (répétitions en réserve) ou en RPE (effort ressenti sur 10). Ta marge est prise en compte dans le 1RM estimé. L'icône ⓘ explique les deux échelles.
+- Analyse avec une IA : envoie ton historique à ChatGPT, Claude, Gemini ou Le Chat. Choisis une analyse prête à l'emploi (bilan, stagnation, objectifs, semaine prochaine) ou pose ta question, la période et les exercices. Une analyse d'un seul exercice est aussi possible depuis sa fiche.
+- Track est disponible en anglais (bêta) : Profil › Paramètres › Langue. Les dates et les nombres suivent les formats de ta région.
+- Les valeurs des records s'appellent désormais « Performance ». Le bouton ⓘ de l'écran Records explique la différence avec le 1RM estimé du score de progression.
+- Si tu modifies tes données sur deux appareils avant de synchroniser, les changements sont fusionnés série par série au lieu de te faire choisir une version entière.
+- Rapports de plantage facultatifs, désactivés par défaut : tu peux les activer dans Paramètres › Confidentialité pour nous aider à corriger les bugs.
+- Connexion Google modernisée et messages d'erreur plus clairs.
+- Meilleure accessibilité : contrastes renforcés, boutons lus par TalkBack, textes qui ne sont plus coupés avec une grande taille de police.
+- Le bouton Retour ramène à l'accueil depuis Records et Minuteur, et remonte d'une page dans le profil.
+- Sauvegarde Google Drive des médias plus rapide.
+- Si tu utilises Track sur plusieurs appareils, mets-les tous à jour : dès qu'une série a un RIR ou un RPE, les versions plus anciennes ne peuvent plus synchroniser ton compte.
