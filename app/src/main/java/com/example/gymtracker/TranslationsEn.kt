@@ -45,6 +45,8 @@ internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
         putAll(enPedometerManager())
         putAll(enPedometerUi())
         putAll(enPerformanceScreen())
+        putAll(enPhysiquePhotoStore())
+        putAll(enPhysiquePhotosUi())
         putAll(enProfileDialog())
         putAll(enProfileImageCropDialog())
         putAll(enProfileImages())
@@ -815,6 +817,65 @@ private fun enPerformanceScreen(): Map<String, String> = mapOf(
     "Supprimer l'objectif ?" to "Delete the goal?",
     "Voulez-vous vraiment supprimer cet objectif ?" to "Do you really want to delete this goal?",
     "Performance : %s kg" to "Performance: %s kg",
+)
+
+// --- PhysiquePhotoStore.kt ---
+private fun enPhysiquePhotoStore(): Map<String, String> = mapOf(
+    "Identifiant de photo invalide." to "Invalid photo ID.",
+    "Impossible de lire cette photo." to "Couldn't read this photo.",
+    "Format de photo non pris en charge." to "Unsupported photo format.",
+    "Tu as atteint la limite de %s photos de physique." to "You've reached the limit of %s physique photos.",
+    "Photo trop volumineuse." to "Photo too large.",
+)
+
+// --- PhysiquePhotosUi.kt ---
+private fun enPhysiquePhotosUi(): Map<String, String> = mapOf(
+    "%s photo" to "%s photo",
+    "%s photos" to "%s photos",
+    "Photos de physique" to "Physique photos",
+    " · Photos de physique : synchronisation interrompue." to " · Physique photos: sync interrupted.",
+    " · Photos de physique : %s envoyée(s), %s récupérée(s)." to " · Physique photos: %s uploaded, %s restored.",
+    "Photos de physique · envoi %s/%s" to "Physique photos · uploading %s/%s",
+    "Photos de physique · récupération %s/%s" to "Physique photos · restoring %s/%s",
+    "Physique" to "Physique",
+    "Photo Google Drive invalide." to "Invalid Google Drive photo.",
+    "%s ajoutée(s). Envoi vers Google Drive…" to "%s added. Uploading to Google Drive…",
+    "%s · synchronisation Google Drive…" to "%s · syncing with Google Drive…",
+    "%s · sauvegardées sur ton Google Drive" to "%s · backed up to your Google Drive",
+    "Sauvegarder sur Google Drive" to "Back up to Google Drive",
+    "Visibles uniquement par toi · sauvegardées sur ton Google Drive" to "Only visible to you · backed up to your Google Drive",
+    "Sauvegarder mes photos sur Google Drive" to "Back up my photos to Google Drive",
+    "Connecte-toi à Track pour sauvegarder tes photos sur ton Google Drive." to "Sign in to Track to back up your photos to your Google Drive.",
+    "La photo du %s sera supprimée de ce téléphone et mise à la corbeille de ton Google Drive." to "The photo from %s will be deleted from this phone and moved to your Google Drive trash.",
+    "La photo du %s sera supprimée de ce téléphone. Sa copie Google Drive sera mise à la corbeille à ta prochaine sauvegarde." to "The photo from %s will be deleted from this phone. Its Google Drive copy will be moved to the trash at your next backup.",
+    "Sur Google Drive" to "On Google Drive",
+    "%s · suis ton évolution" to "%s · track your progress",
+    "Suis l’évolution de ton physique, photo après photo." to "Track how your physique changes, photo by photo.",
+    "Ouvrir les photos de physique" to "Open physique photos",
+    "%s ajoutée(s) sur ce téléphone." to "%s added on this phone.",
+    "L’import a échoué. Réessaie." to "Import failed. Try again.",
+    "Impossible d’ouvrir tes photos de physique. Réessaie." to "Couldn't open your physique photos. Try again.",
+    "%s · sur cet appareil uniquement" to "%s · on this device only",
+    "Afficher en liste" to "Show as list",
+    "Afficher en grille" to "Show as grid",
+    "Le sélecteur de photos n’est pas disponible." to "The photo picker isn't available.",
+    "Galerie" to "Gallery",
+    "L’appareil photo n’est pas disponible." to "The camera isn't available.",
+    "Appareil photo" to "Camera",
+    "Supprimer cette photo ?" to "Delete this photo?",
+    "La photo du %s sera supprimée de ce téléphone." to "The photo from %s will be deleted from this phone.",
+    "Photo supprimée." to "Photo deleted.",
+    "La suppression a échoué. Réessaie." to "Deletion failed. Try again.",
+    "Aucune photo de physique" to "No physique photos",
+    "Prends une photo ou importe-la depuis ta galerie pour suivre ton évolution. La date de chaque photo est conservée." to "Take a photo or import one from your gallery to track your progress. Each photo's date is kept.",
+    "Photo de physique du %s" to "Physique photo from %s",
+    "Date d’import" to "Import date",
+    "Date de prise de vue" to "Date taken",
+    "En attente d’envoi" to "Waiting to upload",
+    "Supprimer la photo" to "Delete photo",
+    "Importée à %s" to "Imported at %s",
+    "Prise à %s" to "Taken at %s",
+    "Photo indisponible sur ce téléphone." to "Photo unavailable on this phone.",
 )
 
 // --- ProfileDialog.kt ---

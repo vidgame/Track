@@ -164,7 +164,7 @@ class AccountDeletionSafetyTest {
     @Test fun localAccountDataIsWipedOnlyByTheAccountDeletion() {
         val text = sources.getValue("GymViewModel.kt")
         val erase = text.indexOf("deleteAccountData(uid)")
-        for (call in listOf("""\bremoveAccountArchives\(""", """\.deleteOwner\(""", """\bforgetAccount\(""", """\bforgetLegalAcceptance\(""")) {
+        for (call in listOf("""\bremoveAccountArchives\(""", """\.deleteOwner\(""", """\.deleteOwnerPhotos\(""", """\bforgetAccount\(""", """\bforgetLegalAcceptance\(""")) {
             val sites = calls(call)
             assertEquals("$call : $sites", 1, sites.size)
             assertInside(sites.single(), "GymViewModel.kt", "deleteAccount")

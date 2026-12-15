@@ -495,6 +495,8 @@ class GymViewModel internal constructor(
                 cloudCache?.let { withContext(Dispatchers.IO) { it.clear(uid) } }
                 mediaContext?.let { context ->
                     SetMediaStore.get(context).deleteOwner(uid)
+                    // Copie locale des photos de physique. Celles de Google Drive restent, comme les autres médias.
+                    PhysiquePhotoStore.get(context).deleteOwnerPhotos(uid)
                     DriveMediaBackup.forgetAccount(context, uid)
                     // users/{uid}.legal_acceptance est parti avec le document ; on oublie aussi la copie locale.
                     forgetLegalAcceptance(context, uid)

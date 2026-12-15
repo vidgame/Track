@@ -5,4 +5,5 @@
         path="updates/" />
     <cache-path name="lift_shares" path="lift-shares/" />
     <cache-path name="analysis_exports" path="analysis-exports/" />
+    <cache-path name="physique_capture" path="physique-capture/" />
 </paths>

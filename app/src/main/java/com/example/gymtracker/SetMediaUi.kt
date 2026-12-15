@@ -121,6 +121,8 @@ internal fun SetMediaLibraryDialog(
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<SetMedia?>(null) }
     var deleting by remember { mutableStateOf<SetMedia?>(null) }
+    var showPhysique by rememberSaveable { mutableStateOf(false) }
+    val physiqueCount = rememberPhysiquePhotoCount(owner)
     val all = libraries[owner].orEmpty()
     fun currentRecord(item: SetMedia) = records.firstOrNull(item::matches)
     fun resolved(item: SetMedia): SetMedia {
@@ -260,6 +262,7 @@ internal fun SetMediaLibraryDialog(
                 } else {
                     MediaLibraryPage(
                         backupCard = { DriveMediaBackupCard(owner, actions = driveActions) },
+                        physiqueCard = { PhysiquePhotosEntryCard(physiqueCount, enabled = !busy, onClick = { showPhysique = true }) },
                         media = shown,
                         emptyLibrary = all.isEmpty(),
                         loaded = loaded,
@@ -314,13 +317,14 @@ internal fun SetMediaLibraryDialog(
             }) { Text(tr("Supprimer"), color = NeonRed) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Annuler")) } })
     }
     selected?.let { item -> MediaViewer(item, store.file(owner, item)) { selected = null } }
+    if (showPhysique && target == null) PhysiquePhotosDialog(owner, driveActions) { showPhysique = false }
 }
 
 @Composable
 private fun mediaCount(count: Int) = pluralStringResource(R.plurals.media_count, count, count)
 
 @Composable
-private fun MediaRoundButton(icon: ImageVector, label: String, enabled: Boolean = true,
+internal fun MediaRoundButton(icon: ImageVector, label: String, enabled: Boolean = true,
                              tint: Color = TextGray, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled,
         modifier = Modifier.size(44.dp).background(CardBg, CircleShape)) {
@@ -329,7 +333,7 @@ private fun MediaRoundButton(icon: ImageVector, label: String, enabled: Boolean 
 }
 
 @Composable
-private fun MediaPageHeader(title: String, subtitle: String, enabled: Boolean, onDismiss: () -> Unit,
+internal fun MediaPageHeader(title: String, subtitle: String, enabled: Boolean, onDismiss: () -> Unit,
                             actions: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -345,7 +349,7 @@ private fun MediaPageHeader(title: String, subtitle: String, enabled: Boolean, o
 }
 
 @Composable
-private fun MediaStatusBanner(text: String, onDismiss: () -> Unit) {
+internal fun MediaStatusBanner(text: String, onDismiss: () -> Unit) {
     Surface(color = NeonBlue.copy(alpha = 0.09f), shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp)) {
         Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -360,6 +364,7 @@ private fun MediaStatusBanner(text: String, onDismiss: () -> Unit) {
 @Composable
 private fun MediaLibraryPage(
     backupCard: @Composable () -> Unit,
+    physiqueCard: @Composable () -> Unit,
     media: List<SetMedia>, emptyLibrary: Boolean, loaded: Boolean, enabled: Boolean,
     kind: String, onKindChange: (String) -> Unit, favoritesOnly: Boolean, onFavoritesChange: (Boolean) -> Unit,
     resolve: (SetMedia) -> SetMedia, fileFor: (SetMedia) -> File,
@@ -394,6 +399,7 @@ private fun MediaLibraryPage(
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("media-library-grid"),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 28.dp)) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "physique") { physiqueCard() }
             item(span = { GridItemSpan(maxLineSpan) }, key = "backup") { backupCard() }
             item(span = { GridItemSpan(maxLineSpan) }, key = "section") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -489,7 +495,7 @@ private fun SeriesMediaPage(
 }
 
 @Composable
-private fun MediaEmptyState(icon: ImageVector, title: String, description: String, modifier: Modifier = Modifier) {
+internal fun MediaEmptyState(icon: ImageVector, title: String, description: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(76.dp).background(NeonBlue.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
