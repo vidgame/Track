@@ -277,6 +277,23 @@ internal object DriveMediaBackup {
             saveRecoveryArchives(context, owner, "approvedRecovery",
                 recoveryArchives(context, owner, "approvedRecovery") - approved.toSet())
         }
+        // Photos de physique : envoi, mise à la corbeille et récupération dans « Track - Médias/Photos de physique ».
+        // Les écritures sur Drive ne se font que si l'utilisateur les a permises (envoi manuel ou automatique).
+        val physique = try {
+            syncPhysique(context, owner, api, ::checkAccount, writes = manual || state(context, owner).automatic)
+        } catch (e: CancellationException) { throw e }
+        catch (e: IOException) { throw e }
+        catch (e: Exception) {
+            CrashReporting.recordNonFatal(context, "Photos de physique (Drive)", e)
+            null
+        }
+        val physiqueNote = when {
+            physique == null -> tr(" · Photos de physique : synchronisation interrompue.")
+            physique.uploaded > 0 || physique.downloaded > 0 ->
+                tr(" · Photos de physique : %s envoyée(s), %s récupérée(s).", physique.uploaded, physique.downloaded)
+            else -> ""
+        }
+        fun done(message: String) = status(context, owner, message + physiqueNote)
         val recoveryMessage = when {
             state(context, owner).pendingRecovery.isNotEmpty() ->
                 tr("%s média(s) trouvé(s) sur Drive : confirmation requise pour les réimporter.", state(context, owner).pendingRecovery.map { it.mediaId }.distinct().size)
@@ -284,14 +301,14 @@ internal object DriveMediaBackup {
             recovery.restored > 0 -> tr("%s média(s) récupéré(s) depuis Google Drive.", recovery.restored)
             else -> tr("Vérification terminée : aucun média manquant trouvé sur Drive.")
         }
-        if (recoveryOnly) { status(context, owner, recoveryMessage); return@withLock }
+        if (recoveryOnly) { done(recoveryMessage); return@withLock }
         val settings = prefs(context)
         val gymPrefs = context.appPrefs()
         val allItems = store.snapshot(owner)
         val items = allItems.filter { store.file(owner, it).exists() && driveMediaEligible(it.isVideo, state(context, owner).includeVideos) }
             .map { item -> prepareDriveMediaBackup(store, owner, item, gymPrefs, settings) }
         if (items.isEmpty()) {
-            status(context, owner, recoveryMessage + if (allItems.isEmpty()) tr(" Aucun média local à envoyer.") else tr(" Aucun média local disponible à envoyer."))
+            done(recoveryMessage + if (allItems.isEmpty()) tr(" Aucun média local à envoyer.") else tr(" Aucun média local disponible à envoyer."))
             return@withLock
         }
         val folder = api.folder(owner)
@@ -346,11 +363,86 @@ internal object DriveMediaBackup {
         }
         checkAccount()
         val date = SimpleDateFormat(tr("dd/MM 'à' HH:mm"), uiLocale()).format(Date())
-        status(context, owner, if (recovery.restored > 0 || recovery.missing > 0) recoveryMessage
+        done(if (recovery.restored > 0 || recovery.missing > 0) recoveryMessage
             else if (sent == 0) tr("Tous les médias sont déjà sauvegardés.") else tr("Sauvegarde Drive à jour · %s", date))
     }
 }
 
+
+internal data class PhysiqueDriveResult(val uploaded: Int, val downloaded: Int, val removed: Int)
+
+/**
+ * Synchronise les photos de physique avec le Google Drive de l'utilisateur. Sans [writes], rien
+ * n'est envoyé ni mis à la corbeille : seules les photos de Drive manquantes sont récupérées.
+ */
+private suspend fun syncPhysique(
+    context: Context, owner: String, api: DriveMediaApi, checkAccount: () -> Unit, writes: Boolean
+): PhysiqueDriveResult {
+    val store = PhysiquePhotoStore.get(context)
+    checkAccount()
+    val plan = planPhysiqueDriveSync(store.snapshot(owner), api.physiqueFiles(owner))
+    store.markUploaded(owner, plan.markUploaded)
+    store.removeLocal(owner, plan.removeLocal)
+    var uploaded = 0
+    var downloaded = 0
+    if (writes) {
+        for ((photoId, fileIds) in plan.trash) {
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            fileIds.forEach { api.trash(it) }
+            store.forgetDeleted(owner, setOf(photoId))
+        }
+        if (plan.upload.isNotEmpty()) {
+            val folder = api.physiqueFolder(owner)
+            val sessions = context.getSharedPreferences("drive_media_backup", Context.MODE_PRIVATE)
+            plan.upload.forEachIndexed { index, photo ->
+                currentCoroutineContext().ensureActive()
+                checkAccount()
+                val file = store.file(owner, photo)
+                // Supprimée pendant la synchronisation : elle sera traitée la prochaine fois.
+                if (!file.isFile || store.snapshot(owner).none { it.id == photo.id && !it.pendingDeletion }) return@forEachIndexed
+                DriveMediaBackup.status(context, owner, tr("Photos de physique · envoi %s/%s", index + 1, plan.upload.size), running = true)
+                val date = SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.ROOT).format(Date(photo.takenAt))
+                val metadata = JSONObject().put("name", "${tr("Physique")} - $date - ${photo.id.take(8)}.jpg")
+                    .put("mimeType", "image/jpeg")
+                    .put("parents", org.json.JSONArray(listOf(folder)))
+                    .put("appProperties", JSONObject().put("trackPhysique", photo.id)
+                        .put("trackPhysiqueOwner", driveOwnerTag(owner))
+                        .put("trackTakenAt", photo.takenAt.toString())
+                        .put("trackFromImport", if (photo.takenAtFromImport) "1" else "0"))
+                val sessionKey = "$owner:physique-session:${photo.id}"
+                api.upload(file, metadata, null, checkAccount, sessions.getString(sessionKey, null), contentType = "image/jpeg") { session ->
+                    sessions.edit().putString(sessionKey, session).commit()
+                }
+                sessions.edit().remove(sessionKey).commit()
+                store.markUploaded(owner, setOf(photo.id))
+                uploaded++
+            }
+        }
+    }
+    if (plan.download.isNotEmpty()) {
+        val directory = File(context.cacheDir, "drive-physique").apply { check(mkdirs() || isDirectory) }
+        plan.download.forEachIndexed { index, remote ->
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            DriveMediaBackup.status(context, owner, tr("Photos de physique · récupération %s/%s", index + 1, plan.download.size), running = true)
+            val partial = File.createTempFile("physique-", ".jpg", directory)
+            try {
+                try { api.download(DriveMediaArchive(remote.fileId, remote.photoId, 0L, remote.size), partial, checkAccount) }
+                catch (e: DriveHttpError) { if (e.status == 404) return@forEachIndexed else throw e }
+                val added = try { store.importFromDrive(owner, remote, partial) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: IOException) { throw e }
+                    catch (_: Exception) { false } // Fichier Drive qui n'est pas une image valide : ignoré.
+                if (added) downloaded++
+            } finally { partial.delete() }
+        }
+    }
+    return PhysiqueDriveResult(uploaded, downloaded, plan.removeLocal.size)
+}
+
+internal fun driveOwnerTag(owner: String): String =
+    MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
 
 internal class DriveHttpError(val status: Int, val retry: Boolean, message: String) : IOException(message)
 private class DriveNetworkRestricted : IOException()
@@ -421,13 +513,14 @@ internal class DriveMediaApi(private val token: String,
         }.toMap()
     }
 
-    private fun listAll(query: String): List<JSONObject> {
+    private fun listAll(query: String, includeTrashed: Boolean = false): List<JSONObject> {
         val rows = mutableListOf<JSONObject>()
         val seenTokens = mutableSetOf<String>()
         var token: String? = null
+        val filter = if (includeTrashed) query else "trashed=false and ($query)"
         do {
-            val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode("trashed=false and ($query)", "UTF-8")}" +
-                "&fields=nextPageToken,incompleteSearch,files(id,appProperties,size,modifiedTime)&pageSize=1000&orderBy=modifiedTime%20desc" +
+            val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode(filter, "UTF-8")}" +
+                "&fields=nextPageToken,incompleteSearch,files(id,appProperties,size,modifiedTime,trashed,explicitlyTrashed)&pageSize=1000&orderBy=modifiedTime%20desc" +
                 (token?.let { "&pageToken=${URLEncoder.encode(it, "UTF-8")}" } ?: "")
             val page = json(url)
             check(!page.optBoolean("incompleteSearch", false)) { tr("Recherche Drive incomplète. Réessaie.") }
@@ -484,6 +577,31 @@ internal class DriveMediaApi(private val token: String,
         } finally { connection.disconnect() }
     }
 
+    /**
+     * Copies des photos de physique, corbeille comprise : une copie mise à la corbeille signale
+     * une suppression faite depuis un autre appareil ou depuis Drive.
+     */
+    fun physiqueFiles(owner: String): List<PhysiqueDriveFile> =
+        listAll("mimeType='image/jpeg' and appProperties has { key='trackPhysiqueOwner' and value='${driveOwnerTag(owner)}' }", includeTrashed = true)
+            .mapNotNull(::parsePhysiqueDriveFile)
+
+    /** Sous-dossier « Photos de physique » du dossier « Track - Médias », créé au premier envoi. */
+    fun physiqueFolder(owner: String): String {
+        val tag = driveOwnerTag(owner)
+        return find("mimeType='application/vnd.google-apps.folder' and appProperties has { key='trackPhysiqueOwner' and value='$tag' }")?.getString("id")
+            ?: json("https://www.googleapis.com/drive/v3/files?fields=id", "POST", JSONObject()
+                .put("name", tr("Photos de physique")).put("mimeType", "application/vnd.google-apps.folder")
+                .put("parents", org.json.JSONArray(listOf(folder(owner))))
+                .put("appProperties", JSONObject().put("trackPhysiqueOwner", tag))).getString("id")
+    }
+
+    /** Met une copie à la corbeille Drive (récupérable 30 jours). Déjà absente : rien à faire. */
+    fun trash(fileId: String) {
+        require(fileId.matches(Regex("[A-Za-z0-9_-]{1,256}")))
+        try { json("https://www.googleapis.com/drive/v3/files/$fileId?fields=id", "PATCH", JSONObject().put("trashed", true)) }
+        catch (e: DriveHttpError) { if (e.status != 404) throw e }
+    }
+
     fun folder(owner: String): String {
         val tag = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
         return find("mimeType='application/vnd.google-apps.folder' and appProperties has { key='trackOwner' and value='$tag' }")?.getString("id")
@@ -493,14 +611,14 @@ internal class DriveMediaApi(private val token: String,
     }
 
     suspend fun upload(file: File, metadata: JSONObject, existingId: String?, checkAccount: () -> Unit,
-                       resumeSession: String?, saveSession: (String) -> Unit) {
+                       resumeSession: String?, contentType: String = "application/zip", saveSession: (String) -> Unit) {
         val suffix = existingId?.let { "/$it" }.orEmpty()
         val location = resumeSession ?: run {
             val init = connection("https://www.googleapis.com/upload/drive/v3/files$suffix?uploadType=resumable", if (existingId == null) "POST" else "PATCH")
             try {
                 init.doOutput = true
                 init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                init.setRequestProperty("X-Upload-Content-Type", "application/zip")
+                init.setRequestProperty("X-Upload-Content-Type", contentType)
                 init.setRequestProperty("X-Upload-Content-Length", file.length().toString())
                 init.outputStream.use { it.write(metadata.toString().toByteArray()) }
                 verify(init)
@@ -520,7 +638,7 @@ internal class DriveMediaApi(private val token: String,
                 probe.outputStream.use { }
                 if (probe.responseCode == 404 || probe.responseCode == 410) {
                     probe.disconnect()
-                    return upload(file, metadata, existingId, checkAccount, null, saveSession)
+                    return upload(file, metadata, existingId, checkAccount, null, contentType, saveSession)
                 }
                 val code = verify(probe)
                 if (code in 200..299) return
@@ -543,7 +661,7 @@ internal class DriveMediaApi(private val token: String,
                 try {
                     chunk.doOutput = true
                     chunk.setFixedLengthStreamingMode(count)
-                    chunk.setRequestProperty("Content-Type", "application/zip")
+                    chunk.setRequestProperty("Content-Type", contentType)
                     chunk.setRequestProperty("Content-Range", "bytes $offset-${offset + count - 1}/${file.length()}")
                     chunk.outputStream.use { it.write(buffer, 0, count) }
                     val code = verify(chunk)

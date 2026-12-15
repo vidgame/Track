@@ -77,39 +77,30 @@ internal fun PhysiquePhotosEntryCard(count: Int?, enabled: Boolean, onClick: () 
     }
 }
 
-/** Espace dédié aux photos de physique : import (galerie, appareil photo), grille ou liste, suppression. */
+/**
+ * Espace dédié aux photos de physique : import (galerie, appareil photo), grille ou liste,
+ * suppression. La sauvegarde passe par le Google Drive de l'utilisateur ([driveActions]).
+ */
 @Composable
-internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
+internal fun PhysiquePhotosDialog(owner: String, driveActions: DriveMediaActions, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val store = remember { PhysiquePhotoStore.get(context) }
     val all by store.entries.collectAsState()
     val photos = store.visible(all[owner].orEmpty())
     val scope = rememberCoroutineScope()
-    val cloud = remember(owner) { store.cloudAvailable(owner) }
+    val driveStates by DriveMediaBackup.states.collectAsState()
+    val drive = driveStates[owner] ?: DriveMediaBackup.state(context, owner)
+    val driveOn = driveActions.available && drive.connected
     var loaded by remember(owner) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var syncing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var gridMode by rememberSaveable { mutableStateOf(true) }
     var viewing by remember { mutableStateOf<PhysiquePhoto?>(null) }
     var deleting by remember { mutableStateOf<PhysiquePhoto?>(null) }
     var capturePath by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun syncNow(quiet: Boolean = false) {
-        if (!cloud || syncing) return
-        syncing = true
-        scope.launch {
-            try {
-                val result = store.sync(owner)
-                if (!quiet && result != null) message = tr("Photos synchronisées avec le cloud.")
-                else if (result != null && result.downloaded > 0) message = tr("%s récupérée(s) depuis le cloud.", photoCount(result.downloaded))
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                CrashReporting.recordNonFatal(context, "Photos de physique", e)
-                message = userMessage(e, tr("Synchronisation impossible pour le moment. Tes photos restent sur ce téléphone et seront envoyées plus tard."))
-            } finally { syncing = false }
-        }
-    }
+    /** Envoi ou suppression à reporter sur Drive : seulement si la sauvegarde automatique est active. */
+    fun scheduleDrive() { runCatchingCancellable { DriveMediaBackup.scheduleIfEnabled(context, owner) } }
 
     fun import(uris: List<android.net.Uri>, captured: Boolean = false, cleanup: File? = null) {
         if (uris.isEmpty()) return
@@ -119,7 +110,7 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
             var added = 0
             try {
                 uris.forEach { store.add(owner, it, captured); added++ }
-                message = if (cloud) tr("%s ajoutée(s). Envoi vers le cloud…", photoCount(added))
+                message = if (driveOn && drive.automatic) tr("%s ajoutée(s). Envoi vers Google Drive…", photoCount(added))
                     else tr("%s ajoutée(s) sur ce téléphone.", photoCount(added))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -129,7 +120,7 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
                 busy = false
                 cleanup?.delete()
             }
-            if (added > 0) syncNow(quiet = true)
+            if (added > 0) scheduleDrive()
         }
     }
 
@@ -137,8 +128,8 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
         try { store.load(owner); loaded = true }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = tr("Impossible d’ouvrir tes photos de physique. Réessaie.") }
-        syncNow(quiet = true)
     }
+    LaunchedEffect(driveActions.error) { driveActions.error?.let { message = it } }
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris -> import(uris) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
@@ -154,8 +145,8 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
                 MediaPageHeader(
                     title = tr("Photos de physique"),
                     subtitle = when {
-                        syncing -> tr("%s · synchronisation…", photoCount(photos.size))
-                        cloud -> tr("%s · sauvegardées dans le cloud", photoCount(photos.size))
+                        driveOn && drive.running -> tr("%s · synchronisation Google Drive…", photoCount(photos.size))
+                        driveOn -> tr("%s · sauvegardées sur ton Google Drive", photoCount(photos.size))
                         else -> tr("%s · sur cet appareil uniquement", photoCount(photos.size))
                     },
                     enabled = !busy,
@@ -164,16 +155,17 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
                         MediaRoundButton(if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
                             if (gridMode) tr("Afficher en liste") else tr("Afficher en grille"),
                             tint = NeonPurple, onClick = { gridMode = !gridMode })
-                        if (cloud) MediaRoundButton(Icons.Default.CloudSync, tr("Synchroniser"), enabled = !busy && !syncing,
-                            tint = NeonPurple, onClick = { syncNow() })
+                        if (driveOn) MediaRoundButton(Icons.Default.CloudSync, tr("Sauvegarder sur Google Drive"),
+                            enabled = !busy && !drive.running && !driveActions.authorizing,
+                            tint = NeonPurple, onClick = { driveActions.authorize(drive.automatic, true) })
                     }
                 )
-                if (busy || syncing || !loaded) LinearProgressIndicator(
+                if (busy || !loaded || (driveOn && drive.running)) LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                     color = NeonPurple, trackColor = CardBgElevated)
-                message?.let { MediaStatusBanner(it, onDismiss = { message = null }) }
+                message?.let { MediaStatusBanner(it, onDismiss = { message = null; driveActions.clearError() }) }
                 PhysiquePhotoGallery(
-                    photos = photos, loaded = loaded, gridMode = gridMode, cloud = cloud, enabled = !busy,
+                    photos = photos, loaded = loaded, gridMode = gridMode, driveOn = driveOn, enabled = !busy,
                     fileFor = { store.file(owner, it) },
                     onOpen = { viewing = it }, onDelete = { deleting = it },
                     modifier = Modifier.weight(1f))
@@ -208,9 +200,18 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(if (cloud) tr("Visibles uniquement par toi · sauvegardées sur ton compte Track")
-                        else tr("Connecte-toi pour sauvegarder tes photos dans le cloud."),
-                        color = TextDarkGray, fontSize = 11.sp)
+                    when {
+                        driveOn -> Text(drive.message.ifBlank { tr("Visibles uniquement par toi · sauvegardées sur ton Google Drive") },
+                            color = TextDarkGray, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        driveActions.available -> TextButton(onClick = { driveActions.authorize(true, false) },
+                            enabled = !driveActions.authorizing) {
+                            Icon(Icons.Default.AddToDrive, null, tint = NeonPurple, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("Sauvegarder mes photos sur Google Drive"), color = NeonPurple, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        else -> Text(tr("Connecte-toi à Track pour sauvegarder tes photos sur ton Google Drive."),
+                            color = TextDarkGray, fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -218,7 +219,7 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
     deleting?.let { photo ->
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = CardBg,
             title = { Text(tr("Supprimer cette photo ?")) },
-            text = { Text(if (cloud) tr("La photo du %s sera supprimée de ce téléphone et du cloud.", physiqueDate(photo.takenAt))
+            text = { Text(if (driveOn) tr("La photo du %s sera supprimée de ce téléphone et mise à la corbeille de ton Google Drive.", physiqueDate(photo.takenAt))
                 else tr("La photo du %s sera supprimée de ce téléphone.", physiqueDate(photo.takenAt))) },
             confirmButton = { TextButton(onClick = {
                 deleting = null
@@ -229,7 +230,7 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) { message = userMessage(e, tr("La suppression a échoué. Réessaie.")) }
                     finally { busy = false }
-                    syncNow(quiet = true)
+                    scheduleDrive()
                 }
             }) { Text(tr("Supprimer"), color = NeonRed) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Annuler")) } })
@@ -239,7 +240,7 @@ internal fun PhysiquePhotosDialog(owner: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun PhysiquePhotoGallery(
-    photos: List<PhysiquePhoto>, loaded: Boolean, gridMode: Boolean, cloud: Boolean, enabled: Boolean,
+    photos: List<PhysiquePhoto>, loaded: Boolean, gridMode: Boolean, driveOn: Boolean, enabled: Boolean,
     fileFor: (PhysiquePhoto) -> File, onOpen: (PhysiquePhoto) -> Unit, onDelete: (PhysiquePhoto) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -264,7 +265,7 @@ private fun PhysiquePhotoGallery(
             }
             gridItems(items, key = { it.id }) { photo ->
                 if (gridMode) PhysiquePhotoTile(photo, fileFor(photo), enabled) { onOpen(photo) }
-                else PhysiquePhotoRow(photo, fileFor(photo), cloud, enabled, onOpen = { onOpen(photo) }, onDelete = { onDelete(photo) })
+                else PhysiquePhotoRow(photo, fileFor(photo), driveOn, enabled, onOpen = { onOpen(photo) }, onDelete = { onDelete(photo) })
             }
         }
     }
@@ -295,7 +296,7 @@ private fun PhysiquePhotoTile(photo: PhysiquePhoto, file: File, enabled: Boolean
 }
 
 @Composable
-private fun PhysiquePhotoRow(photo: PhysiquePhoto, file: File, cloud: Boolean, enabled: Boolean,
+private fun PhysiquePhotoRow(photo: PhysiquePhoto, file: File, driveOn: Boolean, enabled: Boolean,
                              onOpen: () -> Unit, onDelete: () -> Unit) {
     val thumbnail = physiqueThumbnail(file)
     Surface(color = CardBg, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, TextWhite.copy(alpha = 0.055f)),
@@ -314,10 +315,10 @@ private fun PhysiquePhotoRow(photo: PhysiquePhoto, file: File, cloud: Boolean, e
                     modifier = Modifier.padding(top = 4.dp))
                 Text(if (photo.takenAtFromImport) tr("Date d’import") else tr("Date de prise de vue"),
                     color = TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                if (cloud) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                if (driveOn) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     Icon(if (photo.uploaded) Icons.Default.CloudDone else Icons.Default.CloudUpload, null,
                         tint = if (photo.uploaded) NeonGreen else TextGray, modifier = Modifier.size(14.dp))
-                    Text(if (photo.uploaded) tr("Sauvegardée") else tr("En attente d’envoi"), color = TextGray, fontSize = 11.sp,
+                    Text(if (photo.uploaded) tr("Sur Google Drive") else tr("En attente d’envoi"), color = TextGray, fontSize = 11.sp,
                         modifier = Modifier.padding(start = 5.dp))
                 }
             }

@@ -317,7 +317,7 @@ internal fun SetMediaLibraryDialog(
             }) { Text(tr("Supprimer"), color = NeonRed) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Annuler")) } })
     }
     selected?.let { item -> MediaViewer(item, store.file(owner, item)) { selected = null } }
-    if (showPhysique && target == null) PhysiquePhotosDialog(owner) { showPhysique = false }
+    if (showPhysique && target == null) PhysiquePhotosDialog(owner, driveActions) { showPhysique = false }
 }
 
 @Composable

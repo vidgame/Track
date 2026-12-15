@@ -183,21 +183,6 @@ service cloud.firestore {
         }
       }
 
-      // Photos de physique : métadonnées seulement, le fichier est dans Storage
-      // (users/{userId}/physique/{photoId}.jpg, voir storage.rules).
-      match /physique_photos/{photoId} {
-        allow read, delete: if trackOwner(userId);
-        allow create, update: if trackOwner(userId)
-          && photoId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-          && request.resource.data.keys().hasOnly(['taken_at', 'added_at', 'size', 'from_import', 'mime'])
-          && request.resource.data.taken_at is int
-          && request.resource.data.added_at is int
-          && request.resource.data.size is int
-          && request.resource.data.size > 0 && request.resource.data.size <= 15 * 1024 * 1024
-          && request.resource.data.get('from_import', false) is bool
-          && request.resource.data.mime == 'image/jpeg';
-      }
-
       // Collections historiques, encore écrites par les anciennes versions.
       match /{collection}/{rowId} {
         allow read, delete: if trackOwner(userId);

@@ -2,21 +2,15 @@ package com.example.gymtracker
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.AtomicFile
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Source
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageException
-import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,14 +24,15 @@ import java.util.UUID
 private const val MAX_PHYSIQUE_SOURCE_BYTES = 64L * 1024 * 1024
 /** Plus grand côté de la photo enregistrée : assez pour comparer, léger à sauvegarder. */
 private const val PHYSIQUE_MAX_SIDE = 2560
-/** Limite côté cloud (voir les règles Storage et Firestore). */
+/** Taille maximale d'une photo enregistrée (et d'une photo récupérée depuis Google Drive). */
 internal const val MAX_PHYSIQUE_STORED_BYTES = 15L * 1024 * 1024
-private const val MAX_PHYSIQUE_COUNT = 1000
+internal const val MAX_PHYSIQUE_COUNT = 1000
 
 /**
  * Photo de physique. [takenAt] est la date de prise de vue (EXIF), ou la date d'import si la
- * photo n'en porte pas. [uploaded] : fichier et métadonnées présents dans le cloud.
- * [pendingDeletion] : supprimée sur ce téléphone, à supprimer du cloud à la prochaine synchro.
+ * photo n'en porte pas. [uploaded] : une copie est sur le Google Drive de l'utilisateur.
+ * [pendingDeletion] : supprimée sur ce téléphone, sa copie Drive part à la corbeille à la
+ * prochaine synchronisation (l'entrée évite qu'elle soit re-téléchargée entre-temps).
  */
 internal data class PhysiquePhoto(
     val id: String,
@@ -50,11 +45,6 @@ internal data class PhysiquePhoto(
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("takenAt", takenAt).put("addedAt", addedAt)
         .put("size", size).put("fromImport", takenAtFromImport).put("uploaded", uploaded).put("pendingDeletion", pendingDeletion)
-
-    fun cloudFields(): Map<String, Any> = mapOf(
-        "taken_at" to takenAt, "added_at" to addedAt, "size" to size,
-        "from_import" to takenAtFromImport, "mime" to "image/jpeg"
-    )
 
     companion object {
         fun validId(id: String) = runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
@@ -79,20 +69,86 @@ internal fun parseExifDate(value: String?, now: Long = System.currentTimeMillis(
 }
 
 /**
- * Photos de physique d'un compte : copie locale dans filesDir (affichage hors ligne), fichier dans
- * Firebase Storage (users/{uid}/physique/{id}.jpg) et métadonnées dans Firestore
- * (users/{uid}/physique_photos/{id}). Le compte invité reste uniquement local.
+ * Copie d'une photo de physique sur Google Drive. [deleted] : l'utilisateur l'a mise à la
+ * corbeille (elle-même, pas seulement son dossier) depuis un autre appareil ou depuis Drive.
+ */
+internal data class PhysiqueDriveFile(
+    val fileId: String, val photoId: String, val takenAt: Long, val fromImport: Boolean, val size: Long, val deleted: Boolean
+)
+
+/** Ce qu'une synchronisation avec Google Drive doit faire, calculé sans réseau. */
+internal data class PhysiqueDrivePlan(
+    /** Photos supprimées sur ce téléphone → copies Drive à mettre à la corbeille. */
+    val trash: Map<String, List<String>> = emptyMap(),
+    /** Photos locales sans copie Drive (nouvelles, ou copie supprimée définitivement de Drive). */
+    val upload: List<PhysiquePhoto> = emptyList(),
+    /** Photos déjà sur Drive mais pas encore notées comme envoyées (envoi interrompu). */
+    val markUploaded: Set<String> = emptySet(),
+    /** Photos de Drive absentes de ce téléphone (autre appareil, réinstallation). */
+    val download: List<PhysiqueDriveFile> = emptyList(),
+    /** Photos mises à la corbeille ailleurs → retirées de ce téléphone. */
+    val removeLocal: Set<String> = emptySet()
+)
+
+/**
+ * Compare le téléphone et Drive. Une photo n'est retirée du téléphone que si sa copie Drive a
+ * été mise à la corbeille elle-même : une copie absente (dossier supprimé, corbeille vidée) est
+ * renvoyée, jamais interprétée comme une suppression.
+ */
+internal fun planPhysiqueDriveSync(
+    local: List<PhysiquePhoto>, remote: List<PhysiqueDriveFile>, maxCount: Int = MAX_PHYSIQUE_COUNT
+): PhysiqueDrivePlan {
+    val valid = remote.filter { PhysiquePhoto.validId(it.photoId) }
+    val present = valid.filterNot { it.deleted }.groupBy { it.photoId }
+    val deleted = valid.filter { it.deleted && it.photoId !in present }.map { it.photoId }.toSet()
+    val active = local.filterNot { it.pendingDeletion }
+    val removeLocal = active.filter { it.id in deleted }.map { it.id }.toSet()
+    val kept = active.filterNot { it.id in removeLocal }
+    val knownIds = local.map { it.id }.toSet()
+    val room = (maxCount - kept.size).coerceAtLeast(0)
+    return PhysiqueDrivePlan(
+        trash = local.filter { it.pendingDeletion }.associate { photo -> photo.id to present[photo.id].orEmpty().map { it.fileId } },
+        upload = kept.filter { it.id !in present },
+        markUploaded = kept.filter { !it.uploaded && it.id in present }.map { it.id }.toSet(),
+        download = present.filterKeys { it !in knownIds }.values.map { it.first() }
+            .sortedByDescending { it.takenAt }.take(room),
+        removeLocal = removeLocal
+    )
+}
+
+/** Fichier Drive → copie de photo de physique, ou null s'il n'est pas reconnu (ou dans un dossier mis à la corbeille). */
+internal fun parsePhysiqueDriveFile(file: JSONObject): PhysiqueDriveFile? {
+    val fileId = file.optString("id")
+    if (!fileId.matches(Regex("[A-Za-z0-9_-]{1,256}"))) return null
+    val properties = file.optJSONObject("appProperties") ?: return null
+    val photoId = properties.optString("trackPhysique")
+    if (!PhysiquePhoto.validId(photoId)) return null
+    val takenAt = properties.optString("trackTakenAt").toLongOrNull()?.takeIf { it > 0 } ?: return null
+    val size = file.optString("size").toLongOrNull()?.takeIf { it in 1..MAX_PHYSIQUE_STORED_BYTES } ?: return null
+    val trashed = file.optBoolean("trashed", false)
+    // Mise à la corbeille avec son dossier : on ignore la copie (la photo sera renvoyée).
+    if (trashed && !file.optBoolean("explicitlyTrashed", false)) return null
+    return PhysiqueDriveFile(fileId, photoId, takenAt, properties.optString("trackFromImport") == "1", size, deleted = trashed)
+}
+
+/**
+ * Photos de physique d'un compte, sur le téléphone (filesDir, affichage hors ligne). La copie
+ * de sauvegarde est sur le Google Drive de l'utilisateur (DriveMediaBackup) : rien ne passe par
+ * Firebase. Le compte invité reste uniquement local.
  */
 internal class PhysiquePhotoStore(private val context: Context) {
     private val mutex = Mutex()
     val entries = MutableStateFlow<Map<String, List<PhysiquePhoto>>>(emptyMap())
 
-    private fun directory(owner: String): File {
+    private fun ownerDirectory(owner: String): File {
         val hash = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
-        return File(context.filesDir, "physique-photos/$hash").apply { check(mkdirs() || isDirectory) }
+        return File(context.filesDir, "physique-photos/$hash")
     }
 
-    fun file(owner: String, photo: PhysiquePhoto) = File(directory(owner), "${photo.id}.jpg")
+    private fun directory(owner: String): File = ownerDirectory(owner).apply { check(mkdirs() || isDirectory) }
+
+    fun file(owner: String, photo: PhysiquePhoto) = file(owner, photo.id)
+    private fun file(owner: String, id: String) = File(directory(owner), "$id.jpg")
 
     /** Fichier temporaire pour l'appareil photo, partagé via le FileProvider de l'app. */
     fun newCaptureFile(): File {
@@ -123,6 +179,14 @@ internal class PhysiquePhotoStore(private val context: Context) {
         entries.value = entries.value + (owner to photos)
     }
 
+    private suspend fun update(owner: String, change: (List<PhysiquePhoto>) -> List<PhysiquePhoto>) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val current = read(owner)
+            val next = change(current)
+            if (next != current) write(owner, next)
+        }
+    }
+
     /** Photos visibles (sans celles en attente de suppression), de la plus récente à la plus ancienne. */
     fun visible(photos: List<PhysiquePhoto>) = photos.filterNot { it.pendingDeletion }
         .sortedWith(compareByDescending<PhysiquePhoto> { it.takenAt }.thenByDescending { it.addedAt })
@@ -130,6 +194,8 @@ internal class PhysiquePhotoStore(private val context: Context) {
     suspend fun load(owner: String) = withContext(Dispatchers.IO) {
         mutex.withLock { entries.value = entries.value + (owner to read(owner)) }
     }
+
+    suspend fun snapshot(owner: String): List<PhysiquePhoto> = withContext(Dispatchers.IO) { mutex.withLock { read(owner) } }
 
     /** Copie la photo, réduite et redressée (sans les métadonnées EXIF ni la position GPS). */
     suspend fun add(owner: String, uri: Uri, capturedNow: Boolean = false): PhysiquePhoto = withContext(Dispatchers.IO) {
@@ -150,22 +216,24 @@ internal class PhysiquePhotoStore(private val context: Context) {
                 else -> mediaStoreDateTaken(uri, now)
             }
             val bitmap = decodeSetPhoto(staging, PHYSIQUE_MAX_SIDE) ?: error(tr("Format de photo non pris en charge."))
-            val photo = mutex.withLock {
-                val current = read(owner)
-                require(current.count { !it.pendingDeletion } < MAX_PHYSIQUE_COUNT) { tr("Tu as atteint la limite de %s photos de physique.", MAX_PHYSIQUE_COUNT) }
-                val target = File(directory(owner), "$id.jpg")
-                var quality = 90
-                while (true) {
-                    target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
-                    if (target.length() <= MAX_PHYSIQUE_STORED_BYTES || quality <= 50) break
-                    quality -= 15
+            try {
+                mutex.withLock {
+                    val current = read(owner)
+                    require(current.count { !it.pendingDeletion } < MAX_PHYSIQUE_COUNT) { tr("Tu as atteint la limite de %s photos de physique.", MAX_PHYSIQUE_COUNT) }
+                    val target = file(owner, id)
+                    var quality = 90
+                    while (true) {
+                        target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+                        if (target.length() <= MAX_PHYSIQUE_STORED_BYTES || quality <= 50) break
+                        quality -= 15
+                    }
+                    require(target.length() in 1..MAX_PHYSIQUE_STORED_BYTES) { target.delete(); tr("Photo trop volumineuse.") }
+                    PhysiquePhoto(id, takenAt ?: now, now, target.length(), takenAtFromImport = takenAt == null)
+                        .also { write(owner, current + it) }
                 }
+            } finally {
                 bitmap.recycle()
-                require(target.length() in 1..MAX_PHYSIQUE_STORED_BYTES) { target.delete(); tr("Photo trop volumineuse.") }
-                PhysiquePhoto(id, takenAt ?: now, now, target.length(), takenAtFromImport = takenAt == null)
-                    .also { write(owner, current + it) }
             }
-            photo
         } finally {
             staging.delete()
         }
@@ -178,7 +246,11 @@ internal class PhysiquePhotoStore(private val context: Context) {
         }
     }.getOrNull()
 
-    /** Supprime la photo du téléphone ; le cloud suit à la prochaine synchronisation. */
+    /**
+     * Supprime la photo du téléphone. Pour un compte connecté, une entrée « à supprimer » reste
+     * jusqu'à ce que la copie Drive soit mise à la corbeille : sinon la synchronisation suivante
+     * la re-téléchargerait.
+     */
     suspend fun remove(owner: String, photo: PhysiquePhoto) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val current = read(owner)
@@ -186,131 +258,56 @@ internal class PhysiquePhotoStore(private val context: Context) {
             write(owner, current.mapNotNull {
                 when {
                     it.id != photo.id -> it
-                    it.uploaded -> it.copy(pendingDeletion = true)
+                    owner != GUEST_ACCOUNT -> it.copy(pendingDeletion = true)
                     else -> null
                 }
             })
         }
     }
 
-    private fun cloudUser(owner: String): String? = FirebaseAuth.getInstance().currentUser?.uid
-        ?.takeIf { owner != GUEST_ACCOUNT && it == owner }
+    /** Copies Drive confirmées (les photos supprimées entre-temps restent à supprimer). */
+    suspend fun markUploaded(owner: String, ids: Set<String>) {
+        if (ids.isNotEmpty()) update(owner) { list -> list.map { if (it.id in ids && !it.pendingDeletion) it.copy(uploaded = true) else it } }
+    }
 
-    fun cloudAvailable(owner: String) = cloudUser(owner) != null
+    /** Copies Drive mises à la corbeille : les entrées « à supprimer » peuvent disparaître. */
+    suspend fun forgetDeleted(owner: String, ids: Set<String>) {
+        if (ids.isNotEmpty()) update(owner) { list -> list.filterNot { it.id in ids && it.pendingDeletion } }
+    }
 
-    private fun storageRef(uid: String, id: String) =
-        FirebaseStorage.getInstance().reference.child("users/$uid/physique/$id.jpg")
-
-    private fun collection(uid: String) =
-        FirebaseFirestore.getInstance().collection("users").document(uid).collection("physique_photos")
-
-    /** Résultat d'une synchronisation : photos envoyées, récupérées et supprimées. */
-    data class SyncResult(val uploaded: Int, val downloaded: Int, val removed: Int)
-
-    /**
-     * Envoie les nouvelles photos, applique les suppressions faites hors ligne, récupère les photos
-     * enregistrées depuis un autre appareil et retire celles supprimées ailleurs.
-     * Ne fait rien pour le compte invité ou si un autre compte est connecté.
-     */
-    suspend fun sync(owner: String): SyncResult? = withContext(Dispatchers.IO) {
-        val uid = cloudUser(owner) ?: return@withContext null
-        mutex.withLock {
-            var uploaded = 0
-            var downloaded = 0
-            var removed = 0
-            var photos = read(owner)
-
-            // 1. Suppressions en attente.
-            for (photo in photos.filter { it.pendingDeletion }) {
-                try { storageRef(uid, photo.id).delete().await() }
-                catch (e: StorageException) { if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw e }
-                collection(uid).document(photo.id).delete().await()
-                photos = photos.filterNot { it.id == photo.id }
-                write(owner, photos)
-            }
-
-            // 2. Envois : fichier d'abord, puis métadonnées (une photo listée a toujours son fichier).
-            for (photo in photos.filter { !it.uploaded }) {
-                val local = file(owner, photo)
-                if (!local.isFile) { photos = photos.filterNot { it.id == photo.id }; write(owner, photos); continue }
-                storageRef(uid, photo.id).putFile(Uri.fromFile(local),
-                    StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
-                collection(uid).document(photo.id).set(photo.cloudFields()).await()
-                photos = photos.map { if (it.id == photo.id) it.copy(uploaded = true) else it }
-                write(owner, photos)
-                uploaded++
-            }
-
-            // 3. État du serveur (jamais le cache Firestore, qui pourrait être incomplet).
-            val remote = collection(uid).get(Source.SERVER).await().documents.mapNotNull { doc ->
-                if (!PhysiquePhoto.validId(doc.id)) return@mapNotNull null
-                val takenAt = doc.getLong("taken_at") ?: return@mapNotNull null
-                PhysiquePhoto(doc.id, takenAt, doc.getLong("added_at") ?: takenAt, doc.getLong("size") ?: 0L,
-                    doc.getBoolean("from_import") == true, uploaded = true)
-            }
-            val remoteIds = remote.map { it.id }.toSet()
-
-            // 4. Supprimées depuis un autre appareil.
-            photos.filter { it.uploaded && !it.pendingDeletion && it.id !in remoteIds }.forEach { photo ->
-                file(owner, photo).delete()
-                photos = photos.filterNot { it.id == photo.id }
-                removed++
-            }
-            if (removed > 0) write(owner, photos)
-
-            // 5. Ajoutées depuis un autre appareil (ou après réinstallation).
-            val known = photos.map { it.id }.toSet()
-            for (photo in remote.filter { it.id !in known }) {
-                val target = file(owner, photo)
-                val partial = File(target.path + ".part")
-                try {
-                    storageRef(uid, photo.id).getFile(partial).await()
-                    check(partial.length() in 1..MAX_PHYSIQUE_STORED_BYTES && partial.renameTo(target))
-                } catch (e: StorageException) {
-                    partial.delete()
-                    // Fichier absent du cloud : ses métadonnées seules sont inutilisables, on les ignore.
-                    if (e.errorCode == StorageException.ERROR_OBJECT_NOT_FOUND) continue
-                    throw e
-                }
-                photos = photos + photo.copy(size = target.length())
-                write(owner, photos)
-                downloaded++
-            }
-            // Mises à jour des dates faites ailleurs (photos déjà présentes).
-            val byId = remote.associateBy { it.id }
-            val refreshed = photos.map { local -> byId[local.id]?.takeIf { local.uploaded && it.takenAt != local.takenAt }
-                ?.let { local.copy(takenAt = it.takenAt, takenAtFromImport = it.takenAtFromImport) } ?: local }
-            if (refreshed != photos) write(owner, refreshed)
-            SyncResult(uploaded, downloaded, removed)
+    /** Photos mises à la corbeille depuis un autre appareil ou depuis Drive. */
+    suspend fun removeLocal(owner: String, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        update(owner) { list ->
+            list.filterNot { photo -> (photo.id in ids).also { if (it) file(owner, photo).delete() } }
         }
     }
 
-    /**
-     * Suppression du compte : efface les photos du cloud (fichiers et métadonnées) puis la copie
-     * locale. Appelée uniquement par GymViewModel.deleteAccount, avant l'effacement des sauvegardes.
-     */
-    suspend fun eraseAccount(uid: String) = withContext(Dispatchers.IO) {
-        check(cloudUser(uid) == uid) { tr("Le compte a changé. Rien n'a été supprimé.") }
+    /** Ajoute une photo téléchargée depuis Drive, après avoir vérifié que c'est bien une image. */
+    suspend fun importFromDrive(owner: String, remote: PhysiqueDriveFile, downloaded: File): Boolean = withContext(Dispatchers.IO) {
+        require(downloaded.length() in 1..MAX_PHYSIQUE_STORED_BYTES) { tr("Photo Google Drive invalide.") }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(downloaded.path, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { tr("Photo Google Drive invalide.") }
         mutex.withLock {
-            val folder = FirebaseStorage.getInstance().reference.child("users/$uid/physique")
-            var page = folder.list(500).await()
-            while (true) {
-                page.items.forEach { item ->
-                    try { item.delete().await() }
-                    catch (e: StorageException) { if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw e }
-                }
-                val token = page.pageToken ?: break
-                page = folder.list(500, token).await()
+            val current = read(owner)
+            if (current.any { it.id == remote.photoId } || current.count { !it.pendingDeletion } >= MAX_PHYSIQUE_COUNT) return@withLock false
+            val target = file(owner, remote.photoId)
+            if (!downloaded.renameTo(target)) {
+                downloaded.copyTo(target, overwrite = true)
+                downloaded.delete()
             }
-            while (true) {
-                val rows = collection(uid).limit(400).get(Source.SERVER).await().documents
-                if (rows.isEmpty()) break
-                val batch = FirebaseFirestore.getInstance().batch()
-                rows.forEach { batch.delete(it.reference) }
-                batch.commit().await()
-            }
-            directory(uid).deleteRecursively()
-            entries.value = entries.value - uid
+            write(owner, current + PhysiquePhoto(remote.photoId, remote.takenAt, System.currentTimeMillis(), target.length(),
+                takenAtFromImport = remote.fromImport, uploaded = true))
+            true
+        }
+    }
+
+    /** Suppression du compte : efface la copie locale. Les copies Google Drive ne sont pas touchées. */
+    suspend fun deleteOwnerPhotos(owner: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ownerDirectory(owner).deleteRecursively()
+            entries.value = entries.value - owner
         }
     }
 

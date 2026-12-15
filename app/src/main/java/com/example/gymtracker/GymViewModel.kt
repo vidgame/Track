@@ -480,17 +480,6 @@ class GymViewModel internal constructor(
                 } catch (e: Exception) {
                     throw IllegalStateException(tr("Impossible d'effacer toutes tes données Amis. Ton compte et tes sauvegardes n'ont pas été supprimés : réessaie."), e)
                 }
-                // Photos de physique (Storage + Firestore + copie locale), avant les sauvegardes :
-                // un échec laisse le compte et ses sauvegardes intacts.
-                mediaContext?.let { context ->
-                    try {
-                        PhysiquePhotoStore.get(context).eraseAccount(uid)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        throw IllegalStateException(tr("Impossible d'effacer tes photos de physique. Ton compte et tes sauvegardes n'ont pas été supprimés : réessaie."), e)
-                    }
-                }
                 syncMutex.withLock {
                     // withTimeout lèverait une CancellationException, relancée par runCatchingCancellable.
                     withTimeoutOrNull(120_000L) { cloudBackups.deleteAccountData(uid) }
@@ -506,6 +495,8 @@ class GymViewModel internal constructor(
                 cloudCache?.let { withContext(Dispatchers.IO) { it.clear(uid) } }
                 mediaContext?.let { context ->
                     SetMediaStore.get(context).deleteOwner(uid)
+                    // Copie locale des photos de physique. Celles de Google Drive restent, comme les autres médias.
+                    PhysiquePhotoStore.get(context).deleteOwnerPhotos(uid)
                     DriveMediaBackup.forgetAccount(context, uid)
                     // users/{uid}.legal_acceptance est parti avec le document ; on oublie aussi la copie locale.
                     forgetLegalAcceptance(context, uid)
