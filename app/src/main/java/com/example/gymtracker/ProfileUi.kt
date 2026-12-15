@@ -151,7 +151,7 @@ internal fun ProfileOverview(
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.18f))
         ) {
-            ProfileActionContent(tr("Analyser avec ChatGPT"), Icons.Rounded.Analytics, NeonBlue)
+            ProfileActionContent(tr("Analyser avec une IA"), Icons.Rounded.Insights, NeonBlue)
         }
         Spacer(Modifier.height(12.dp))
         ProfilePanel {

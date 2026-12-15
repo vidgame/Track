@@ -46,7 +46,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     var mediaRecord by rememberSaveable(stateSaver = MediaRecordSaver) { mutableStateOf<Record?>(null) }
     var recordToShare by remember { mutableStateOf<Record?>(null) }
     val records by remember(viewModel, exercise.id) { viewModel.getRecords(exercise.id) }.collectAsState(initial = emptyList())
-    var showLogDialog by remember { mutableStateOf(false) }; var showEditDialog by remember { mutableStateOf(false) }; var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showLogDialog by remember { mutableStateOf(false) }; var showAnalysis by remember { mutableStateOf(false) }; var showEditDialog by remember { mutableStateOf(false) }; var showDeleteConfirm by remember { mutableStateOf(false) }
     var recordToEdit by remember { mutableStateOf<Record?>(null) }; var recordToDelete by remember { mutableStateOf<Record?>(null) }; var showRecordOptions by remember { mutableStateOf<Record?>(null) }
     var chartMode by remember { mutableStateOf(ChartMode.PROGRESSION) }
     var selectedChartRange by remember(exercise.id) { mutableStateOf<ChartRange?>(null) }
@@ -96,7 +96,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             containerColor = DarkBg,
-            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, tr("Fermer"), tint = TextWhite) } }, actions = { IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, tr("Modifier l’exercice"), tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, tr("Supprimer l’exercice"), tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
+            topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, tr("Fermer"), tint = TextWhite) } }, actions = { IconButton(onClick = { showAnalysis = true }) { Icon(Icons.Rounded.Insights, tr("Analyser avec une IA"), tint = NeonBlue) }; IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, tr("Modifier l’exercice"), tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, tr("Supprimer l’exercice"), tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
             floatingActionButton = { FloatingActionButton(onClick = { showLogDialog = true }, containerColor = NeonBlue, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, null, tint = Color.Black) } }
         ) { padding ->
             LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(24.dp)) {
@@ -228,6 +228,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
             }
         }
     }
+    if (showAnalysis) TrackAnalysisDialog(viewModel, exercise, onBack = { showAnalysis = false })
     if (showLogDialog) PremiumLogDialog(exercise = exercise, existingRecord = recordToEdit, defaultBodyweightKg = viewModel.bodyweightKg.value, onDismiss = { showLogDialog = false; recordToEdit = null }, onSave = { r -> if(recordToEdit!=null) viewModel.updateRecord(r) else viewModel.addRecord(r); showLogDialog = false; recordToEdit = null })
     if (showEditDialog) EditExerciseDialog(currentName = exercise.name, currentCategory = exercise.category, currentIsBodyweight = exercise.isBodyweight, currentBodyweightKg = exercise.bodyweightKg, onDismiss = { showEditDialog = false }, onConfirm = { n, c, isBw, bw -> viewModel.editExercise(exercise, n, c, isBw, bw); showEditDialog = false; onDismiss() } )
     if (showDeleteConfirm) DeleteConfirmationDialog(tr("Supprimer l'exercice ?"), tr("Cette action effacera tout l'historique associé."), { viewModel.deleteExercise(exercise); showDeleteConfirm = false; onDismiss() }, { showDeleteConfirm = false })
