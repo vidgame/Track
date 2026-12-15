@@ -188,7 +188,11 @@ private fun buildStepSeries(history: List<StepHistoryEntry>, rangeDays: Int): Li
 }
 
 @Composable
-internal fun PedometerWeeklyBarChart(points: List<StepChartPoint>, selectedWeekOffset: Int) {
+internal fun PedometerWeeklyBarChart(
+    points: List<StepChartPoint>,
+    selectedWeekOffset: Int,
+    modifier: Modifier = Modifier.height(260.dp)
+) {
     if (points.isEmpty()) return
 
     val density = LocalDensity.current
@@ -234,7 +238,7 @@ internal fun PedometerWeeklyBarChart(points: List<StepChartPoint>, selectedWeekO
         selectedIndex = points.indexOfLast { it.date <= todayStart }.takeIf { it >= 0 } ?: points.lastIndex
     }
 
-    Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+    Box(modifier = modifier.fillMaxWidth()) {
         selectedIndex?.let { idx ->
             val point = points.getOrNull(idx)
             if (point != null) {
