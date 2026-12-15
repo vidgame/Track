@@ -68,6 +68,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
     /** Une seule lecture : suffit pour savoir si le cloud a changé depuis la dernière synchronisation. */
     override suspend fun readRoot(uid: String): CloudRootRevision {
         val root = firestore.collection("users").document(uid).readServer()
+        checkAppVersion(root.getLong(MIN_APP_VERSION_FIELD))
         return CloudRootRevision(root.getString("active_backup"), root.getLong("last_sync"))
     }
 
@@ -76,6 +77,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
     override suspend fun readWithRoot(uid: String): Pair<CloudRootRevision, CloudBackup> {
         val user = firestore.collection("users").document(uid)
         val root = user.readServer()
+        checkAppVersion(root.getLong(MIN_APP_VERSION_FIELD))
         val active = root.getString("active_backup")
         suspend fun rows(parent: com.google.firebase.firestore.DocumentReference, collection: String) = parent.collection(collection).readServer()
             .documents.map { doc -> doc.data.orEmpty().toMutableMap().apply {
@@ -92,7 +94,10 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
             val snapshot = workouts.withCloudProfile(metadata.data.orEmpty())
             check(snapshot.currentBodyweightKg == null || metadata.getString("fingerprint_v3") != null) { tr("Sauvegarde cloud du profil incomplète.") }
             check(snapshot.favoriteRecordIds.isNullOrEmpty() || metadata.getString("fingerprint_v4") != null) { tr("Sauvegarde cloud des favoris incomplète.") }
-            check(snapshot.matchesStoredFingerprint(metadata.getString("fingerprint_v4") ?: metadata.getString("fingerprint_v3") ?: metadata.getString("fingerprint_v2") ?: metadata.getString("fingerprint"))) { tr("Sauvegarde cloud incomplète.") }
+            // Pas de contrôle « RIR / RPE sans fingerprint_v5 » : une ancienne version qui publie en place
+            // garde les séries qu'elle n'a pas modifiées (avec leur RIR / RPE) mais remplace les métadonnées
+            // sans fingerprint_v5. Les empreintes v4/v3/v2 ignorent le RIR / RPE et vérifient le reste.
+            check(snapshot.matchesStoredFingerprint(metadata.getString("fingerprint_v5") ?: metadata.getString("fingerprint_v4") ?: metadata.getString("fingerprint_v3") ?: metadata.getString("fingerprint_v2") ?: metadata.getString("fingerprint"))) { tr("Sauvegarde cloud incomplète.") }
             savedLegacyFingerprint = metadata.getString("legacy_fingerprint_v2") ?: metadata.getString("legacy_fingerprint")
             snapshot
         } else null
@@ -115,6 +120,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
             val revision = firestore.runTransaction { transaction ->
                 val current = transaction.get(user)
                 checkRevision(current, expected)
+                checkAppVersion(current.getLong(MIN_APP_VERSION_FIELD))
                 val publishedAt = maxOf(System.currentTimeMillis(), (current.getLong("last_sync") ?: 0L) + 1L)
                 changes.forEach { change ->
                     val row = backup.collection(change.collection).document(change.id)
@@ -123,7 +129,7 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
                 // Rows, deletions, profile, hashes and revision become visible together.
                 // Replace metadata so removing a profile also removes its old v3 hash.
                 transaction.set(backup, metadata(data, expected, publishedAt))
-                transaction.set(user, rootFields(data, backup.id, publishedAt), SetOptions.merge())
+                transaction.set(user, rootFields(data, backup.id, publishedAt, current), SetOptions.merge())
                 PublishedBackup(cloudRevision(backup.id, publishedAt, expected.legacyFingerprint), CloudRootRevision(backup.id, publishedAt))
             }.await()
             return revision
@@ -160,8 +166,9 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
     ): PublishedBackup = firestore.runTransaction { transaction ->
             val current = transaction.get(user)
             checkRevision(current, expected)
+            checkAppVersion(current.getLong(MIN_APP_VERSION_FIELD))
             val publishedAt = maxOf(System.currentTimeMillis(), (current.getLong("last_sync") ?: 0L) + 1L)
-            transaction.set(user, rootFields(data, backupId, publishedAt), SetOptions.merge())
+            transaction.set(user, rootFields(data, backupId, publishedAt, current), SetOptions.merge())
             transaction.update(user, "pending_backups", FieldValue.arrayRemove(backupId))
             // Only retire the known superseded snapshot. Historical archives and
             // divergent legacy backups are preserved; never sweep arbitrary IDs.
@@ -197,20 +204,22 @@ internal class CloudBackupStore(private val firestore: FirebaseFirestore) : Clou
 
     private fun metadata(data: WorkoutSnapshot, expected: CloudBackup, updatedAt: Long): Map<String, Any?> = mapOf(
         "fingerprint" to data.legacyFingerprint(),
-        "fingerprint_v2" to data.withoutFavorites().copy(currentBodyweightKg = null).fingerprint(),
+        "fingerprint_v2" to data.withoutEffort().withoutFavorites().copy(currentBodyweightKg = null).fingerprint(),
         "created_at" to updatedAt,
         "legacy_fingerprint" to expected.legacyFingerprint,
-        "legacy_fingerprint_v2" to expected.legacyFingerprintV2
+        "legacy_fingerprint_v2" to expected.legacyFingerprintV2,
+        // Comparée par les règles à min_app_version : une version trop ancienne ne publie pas.
+        APP_VERSION_FIELD to BuildConfig.VERSION_CODE.toLong()
     ) + data.profileBackupFields()
 
     // The e-mail is not needed in Firestore (it stays in Firebase Auth): remove old copies.
     // The time zone lets the PC companion assign sets to the right day.
-    private fun rootFields(data: WorkoutSnapshot, backupId: String, publishedAt: Long) = mapOf(
+    private fun rootFields(data: WorkoutSnapshot, backupId: String, publishedAt: Long, current: DocumentSnapshot) = mapOf(
         "active_backup" to backupId, "email" to FieldValue.delete(),
         "timezone" to java.time.ZoneId.systemDefault().id,
         "last_sync" to publishedAt, "has_data" to !data.isEmpty,
         "counts" to mapOf("exercises" to data.exercises.size, "records" to data.records.size, "goals" to data.goals.size)
-    )
+    ) + minAppVersionUpdate(data, current.getLong(MIN_APP_VERSION_FIELD))
 
     /**
      * Deletes every document of the account: Firestore never deletes subcollections with

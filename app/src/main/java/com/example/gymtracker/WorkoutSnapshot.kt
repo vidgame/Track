@@ -17,6 +17,10 @@ internal data class WorkoutSnapshot(
 ) {
     /** Copie sans les champs ajoutés après les empreintes v2/v3, pour les lecteurs plus anciens. */
     fun withoutFavorites(): WorkoutSnapshot = copy(favoriteRecordIds = null)
+    /** Copie sans RIR ni RPE (ajoutés après l'empreinte v4), pour les lecteurs plus anciens. */
+    fun withoutEffort(): WorkoutSnapshot =
+        if (!hasEffort) this else copy(records = records.map { it.copy(rir = null, rpe = null) })
+    val hasEffort: Boolean get() = records.any { it.rir != null || it.rpe != null }
     val isEmpty: Boolean get() = exercises.isEmpty() && records.isEmpty() && goals.isEmpty() && (currentBodyweightKg ?: 0f) == 0f
 
     fun validate() {
@@ -36,6 +40,9 @@ internal data class WorkoutSnapshot(
         records.forEach { record ->
             require(record.id > 0) { tr("Sauvegarde : identifiant invalide pour une série de l'exercice %s.", record.exerciseId) }
             require(record.weight.isFinite() && record.bodyweightKg.isFinite()) { tr("Sauvegarde : poids invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
+            require(record.rir == null || record.rir in 0..MAX_RIR) { tr("Sauvegarde : RIR invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
+            require(record.rpe == null || isValidRpe(record.rpe)) { tr("Sauvegarde : RPE invalide dans la série %s (exercice %s).", record.id, record.exerciseId) }
+            require(record.rir == null || record.rpe == null) { tr("Sauvegarde : RIR et RPE à la fois dans la série %s (exercice %s).", record.id, record.exerciseId) }
         }
         favoriteRecordIds?.let { favorites ->
             require(favorites.size <= MAX_CLOUD_FAVORITES) { tr("Sauvegarde : trop de favoris.") }
@@ -63,9 +70,10 @@ internal data class WorkoutSnapshot(
 
     fun matchesStoredFingerprint(stored: String?): Boolean = when {
         stored == null -> false
-        stored.startsWith("v4:") -> stored == fingerprint()
-        stored.startsWith("v3:") -> stored == withoutFavorites().fingerprint()
-        stored.startsWith("v2:") -> stored == withoutFavorites().copy(currentBodyweightKg = null).fingerprint()
+        stored.startsWith("v5:") -> stored == fingerprint()
+        stored.startsWith("v4:") -> stored == withoutEffort().fingerprint()
+        stored.startsWith("v3:") -> stored == withoutEffort().withoutFavorites().fingerprint()
+        stored.startsWith("v2:") -> stored == withoutEffort().withoutFavorites().copy(currentBodyweightKg = null).fingerprint()
         else -> stored == legacyFingerprint()
     }
 
@@ -110,8 +118,20 @@ internal data class WorkoutSnapshot(
             field("favoriteRecordIds")
             favorites.forEach(::field)
         }
+        // v5 covers the RIR and the RPE. Without either the hash stays identical to v2/v3/v4.
+        val rirRecords = records.filter { it.rir != null }.sortedBy { it.id }
+        if (version == 2 && rirRecords.isNotEmpty()) {
+            field("rir")
+            rirRecords.forEach { field(it.id); field(it.rir) }
+        }
+        val rpeRecords = records.filter { it.rpe != null }.sortedBy { it.id }
+        if (version == 2 && rpeRecords.isNotEmpty()) {
+            field("rpe")
+            rpeRecords.forEach { field(it.id); field(it.rpe) }
+        }
         val prefix = when {
             version == 1 -> ""
+            rirRecords.isNotEmpty() || rpeRecords.isNotEmpty() -> "v5:"
             favorites.isNotEmpty() -> "v4:"
             currentBodyweightKg == null -> "v2:"
             else -> "v3:"
@@ -159,7 +179,9 @@ internal data class WorkoutSnapshot(
                 exercises.map { e -> Exercise(e.int("id"), e["name"] as String, e["category"] as String,
                     e["isBodyweight"] as? Boolean ?: false, e.float("bodyweightKg", 0f)) },
                 records.map { r -> Record(r.int("id"), r.int("exerciseId"), r.integer("date") { it.longValueExact() },
-                    r.float("weight"), r.int("reps"), r.float("bodyweightKg", 0f), r["note"] as? String) },
+                    r.float("weight"), r.int("reps"), r.float("bodyweightKg", 0f), r["note"] as? String,
+                    if (r["rir"] == null) null else r.int("rir"),
+                    if (r["rpe"] == null) null else r.float("rpe")) },
                 goals.map { g -> Goal(g["id"] as String, g["name"] as String,
                     (g["targetWeight"] as? Number ?: g["target"] as Number).toFloat(),
                     if (g["targetReps"] == null) 1 else g.int("targetReps"), g["isCompleted"] as? Boolean ?: false,
@@ -175,7 +197,7 @@ internal fun Exercise.cloudFields(): Map<String, Any?> = linkedMapOf(
 )
 internal fun Record.cloudFields(): Map<String, Any?> = linkedMapOf(
     "id" to id, "exerciseId" to exerciseId, "date" to date, "weight" to weight,
-    "reps" to reps, "bodyweightKg" to bodyweightKg, "note" to note
+    "reps" to reps, "bodyweightKg" to bodyweightKg, "note" to note, "rir" to rir, "rpe" to rpe
 )
 internal fun Goal.cloudFields(): Map<String, Any?> = linkedMapOf(
     "id" to id, "name" to name, "targetWeight" to targetWeight, "targetReps" to targetReps,

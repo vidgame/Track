@@ -5,8 +5,9 @@ The estimated 1RM makes sets with different loads and reps comparable. The Andro
 - **Epley formula**: `load × (1 + reps / 30)`. A single-rep set is worth its load.
 - **1 to 12 reps only.** Beyond that the estimate becomes too inaccurate: the set has no estimated 1RM.
 - **Bodyweight exercises**: load = bodyweight recorded in the set + added weight (or − assistance), minimum 0. A set with no recorded bodyweight has no estimated 1RM: the profile's current weight is never used instead.
+- **RIR / RPE (pro mode)**: when a set has a RIR (reps in reserve) or an RPE (RIR = 10 − RPE), the reps in reserve are added to the reps done: `load × (1 + (reps + RIR) / 30)`. 100 kg × 5 at RIR 2 counts as 100 kg × 7. Far from failure the perceived margin is unreliable (and RIR = 10 − RPE no longer holds below RPE 6), so **at most 4 reps in reserve are counted** (100 kg × 1 at RIR 8 counts as 100 kg × 5). The 1–12 limit still applies to the reps actually done, and reps + reserve is capped at 12 (50 kg × 12 at RPE 9 counts as 50 kg × 12, not × 13). A set never has both. Sets without RIR/RPE (normal mode) are computed exactly as before.
 
-Implementations: `estimatedOneRepMax` (`app/src/main/java/com/example/gymtracker/ProgressionScore.kt`) and `e1rm` (`track-desktop/src/analysis.rs`). Both are tested against the same cases: [`e1rm-cases.json`](e1rm-cases.json).
+Implementations: `estimatedOneRepMax` (`app/src/main/java/com/example/gymtracker/ProgressionScore.kt`) and `e1rm` (`track-desktop/src/data.rs`). Both are tested against the same cases: [`e1rm-cases.json`](e1rm-cases.json).
 
 ## App records
 

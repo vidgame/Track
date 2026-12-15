@@ -36,6 +36,54 @@ test('identifiant de ligne : 200 caractères au plus', async () => {
   assert.equal(await write(`users/limits-ivy/records/${'1'.repeat(201)}`, ivy, record(1)), 403);
 });
 
+test('RIR / RPE : mêmes bornes que l\'app, jamais les deux', async () => {
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(0) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(10) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(11) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(-1) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: dbl(2.5) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(8.5) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(10) })), 200);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: int(7) })), 200, 'un entier est un nombre');
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(8.3) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(0.5) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rpe: dbl(10.5) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(2), rpe: dbl(8) })), 403);
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: nul(), rpe: nul() })), 200, 'champs nuls');
+  assert.equal(await write(`${B}/records/5`, ivy, record(5, { rir: int(2), rpe: nul() })), 200);
+});
+
+test('version minimale : refuse les sauvegardes des versions trop anciennes', async () => {
+  // Sans version minimale, une ancienne version (sans app_version) synchronise comme avant.
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x') })), 200);
+  assert.equal(await write('users/limits-ivy/records/1', ivy, record(1)), 200);
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x'), app_version: str('10300') })), 403, 'entier attendu');
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x'), app_version: int(-1) })), 403);
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1'), min_app_version: str('10300') })), 403);
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1'), min_app_version: int(10300) })), 200);
+  // Compte qui exige la 1.3 : les versions antérieures (sans app_version, ou plus basse) sont refusées.
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x') })), 403);
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x'), app_version: int(10202) })), 403);
+  assert.equal(await write('users/limits-ivy/backups/b2', ivy, doc({ fingerprint: str('x') })), 403);
+  assert.equal(await write('users/limits-ivy/records/1', ivy, record(1)), 403, 'collections historiques');
+  // La 1.3 et les suivantes publient.
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x'), app_version: int(10300) })), 200);
+  assert.equal(await write('users/limits-ivy/backups/b2', ivy, doc({ fingerprint: str('x'), app_version: int(10405) })), 200);
+  // La version minimale monte mais ne baisse pas, et ne se retire pas.
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1'), min_app_version: int(10500) })), 200);
+  assert.equal(await write(B, ivy, doc({ fingerprint: str('x'), app_version: int(10300) })), 403);
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1'), min_app_version: int(10300) })), 403);
+  assert.equal(await write('users/limits-ivy', ivy, doc({ active_backup: str('b1') })), 403);
+  assert.equal(await remove('users/limits-ivy', ivy), 200, 'la suppression du compte l\'efface');
+});
+
+test("version minimale : un compte sans document racine n'exige rien", async () => {
+  assert.equal(await remove('users/limits-ivy', OWNER), 200);
+  // Une ancienne version écrit avant de créer le document racine.
+  assert.equal(await write('users/limits-ivy/records/1', ivy, record(1)), 200, 'collections historiques');
+  assert.equal(await write('users/limits-ivy/backups/b2', ivy, doc({ fingerprint: str('x') })), 200);
+});
+
 test('note : 5000 caractères au plus', async () => {
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5000)) })), 200);
   assert.equal(await write(`${B}/records/2`, ivy, record(2, { note: str('n'.repeat(5001)) })), 403);

@@ -1,5 +1,5 @@
 {
-  "description": "Cas de référence du 1RM estimé (Epley, 1 à 12 répétitions). Lus par les tests Android (EstimatedOneRepMaxTest.kt) et PC (track-desktop/tests/analysis.rs).",
+  "description": "Cas de référence du 1RM estimé (Epley, 1 à 12 répétitions ; RIR ou RPE facultatifs ajoutés aux répétitions, réserve comptée pour 4 au plus, total plafonné à 12). Lus par les tests Android (EstimatedOneRepMaxTest.kt) et PC (track-desktop/tests/analysis.rs).",
   "cases": [
     { "name": "série unique : la charge elle-même", "isBodyweight": false, "weight": 100, "reps": 1, "bodyweightKg": 0, "expected": 100 },
     { "name": "Epley à 10 répétitions", "isBodyweight": false, "weight": 100, "reps": 10, "bodyweightKg": 0, "expected": 133.3333 },
@@ -8,6 +8,17 @@
     { "name": "série longue légère : non estimée", "isBodyweight": false, "weight": 20, "reps": 30, "bodyweightKg": 0, "expected": null },
     { "name": "poids du corps + lest", "isBodyweight": true, "weight": 10, "reps": 5, "bodyweightKg": 80, "expected": 105 },
     { "name": "poids du corps sans masse enregistrée : non estimé", "isBodyweight": true, "weight": 20, "reps": 5, "bodyweightKg": 0, "expected": null },
-    { "name": "assistance supérieure au poids du corps : charge nulle", "isBodyweight": true, "weight": -90, "reps": 3, "bodyweightKg": 80, "expected": 0 }
+    { "name": "assistance supérieure au poids du corps : charge nulle", "isBodyweight": true, "weight": -90, "reps": 3, "bodyweightKg": 80, "expected": 0 },
+    { "name": "RIR : répétitions en réserve ajoutées", "isBodyweight": false, "weight": 100, "reps": 5, "bodyweightKg": 0, "rir": 2, "expected": 123.3333 },
+    { "name": "RIR 0 sur une répétition : la charge elle-même", "isBodyweight": false, "weight": 100, "reps": 1, "bodyweightKg": 0, "rir": 0, "expected": 100 },
+    { "name": "RPE 8,5 : 1,5 répétition en réserve", "isBodyweight": false, "weight": 100, "reps": 1, "bodyweightKg": 0, "rpe": 8.5, "expected": 108.3333 },
+    { "name": "RPE 10 : aucune réserve", "isBodyweight": false, "weight": 100, "reps": 10, "bodyweightKg": 0, "rpe": 10, "expected": 133.3333 },
+    { "name": "RIR au poids du corps", "isBodyweight": true, "weight": 10, "reps": 5, "bodyweightKg": 80, "rir": 1, "expected": 108 },
+    { "name": "RIR sur une série de plus de 12 répétitions : non estimée", "isBodyweight": false, "weight": 50, "reps": 13, "bodyweightKg": 0, "rir": 1, "expected": null },
+    { "name": "répétitions + réserve plafonnées à 12", "isBodyweight": false, "weight": 50, "reps": 12, "bodyweightKg": 0, "rpe": 1, "expected": 70 },
+    { "name": "réserve partiellement prise en compte jusqu'à 12", "isBodyweight": false, "weight": 100, "reps": 10, "bodyweightKg": 0, "rir": 3, "expected": 140 },
+    { "name": "RIR 8 : réserve comptée pour 4", "isBodyweight": false, "weight": 100, "reps": 1, "bodyweightKg": 0, "rir": 8, "expected": 116.6667 },
+    { "name": "RPE 5 : réserve comptée pour 4", "isBodyweight": false, "weight": 100, "reps": 2, "bodyweightKg": 0, "rpe": 5, "expected": 120 },
+    { "name": "RPE 6,5 : 3,5 répétitions en réserve", "isBodyweight": false, "weight": 100, "reps": 2, "bodyweightKg": 0, "rpe": 6.5, "expected": 118.3333 }
   ]
 }

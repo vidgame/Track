@@ -912,7 +912,9 @@ class GymViewModel internal constructor(
     }
 
     private suspend fun validRecord(record: Record): Boolean = record.weight.isFinite() && record.weight >= 0f &&
-        record.bodyweightKg.isFinite() && record.bodyweightKg >= 0f && record.reps > 0 && dao.getExerciseById(record.exerciseId) != null
+        record.bodyweightKg.isFinite() && record.bodyweightKg >= 0f && record.reps > 0 &&
+        (record.rir == null || record.rir in 0..MAX_RIR) && (record.rpe == null || isValidRpe(record.rpe)) &&
+        (record.rir == null || record.rpe == null) && dao.getExerciseById(record.exerciseId) != null
 
     private fun localWrite(operation: String, owner: String = accountOwner, block: suspend () -> Unit): Job {
         return viewModelScope.launch {
