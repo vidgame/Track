@@ -197,6 +197,10 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
                                     Row(verticalAlignment = Alignment.Bottom) {
                                         Text(formatWeightDisplay(exercise, best), color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                         Text(" x ${best.reps}", color = TextGray, fontSize = 16.sp)
+                                        best.effortLabel()?.let {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(it, color = TextGray, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        }
                                         if (bestMedalText != null && bestMedalColor != null) {
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(bestMedalText, color = bestMedalColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
