@@ -40,13 +40,35 @@ internal fun WorkoutSnapshot.existingFavorites(ids: Collection<Int>): Set<Int> {
     return ids.filterTo(sortedSetOf()) { it in recordIds }
 }
 
-/** Marqueur du document racine : posé dès qu'un RIR / RPE est publié, jamais retiré par l'app. */
-internal const val PRO_MODE_SYNC_FIELD = "pro_mode_sync"
+/** Champ du document racine : versionCode minimal de l'app pour synchroniser le compte. */
+internal const val MIN_APP_VERSION_FIELD = "min_app_version"
+
+/** Champ des métadonnées de sauvegarde : versionCode de l'app qui l'a écrite. */
+internal const val APP_VERSION_FIELD = "app_version"
+
+/** Première version qui conserve le RIR / RPE du mode pro (1.3 : 1 × 10000 + 3 × 100). */
+internal const val PRO_MODE_MIN_APP_VERSION = 10_300
+
+/** Version minimale qu'exigent les données publiées : 0 tant qu'une ancienne version ne perd rien. */
+internal fun requiredAppVersion(data: WorkoutSnapshot): Long =
+    if (data.hasEffort) PRO_MODE_MIN_APP_VERSION.toLong() else 0L
 
 /**
- * Version minimale du mode pro : une fois le marqueur posé, les règles Firestore refusent les
- * sauvegardes des versions qui ne conservent pas le RIR / RPE. Sans effort, rien n'est écrit,
- * pour ne pas bloquer les anciennes versions d'un compte qui n'utilise pas le mode pro.
+ * Champ à fusionner dans le document racine pour relever la version minimale. Rien n'est écrit si
+ * [stored] suffit déjà : la valeur ne baisse jamais (les règles Firestore le refusent), et un
+ * compte sans RIR / RPE n'exige rien, pour ne pas bloquer ses appareils en ancienne version.
  */
-internal fun proModeRootFields(data: WorkoutSnapshot): Map<String, Any> =
-    if (data.hasEffort) mapOf(PRO_MODE_SYNC_FIELD to true) else emptyMap()
+internal fun minAppVersionUpdate(data: WorkoutSnapshot, stored: Long?): Map<String, Any> {
+    val required = requiredAppVersion(data)
+    return if (required > (stored ?: 0L)) mapOf(MIN_APP_VERSION_FIELD to required) else emptyMap()
+}
+
+/** Le compte demande une version plus récente que [BuildConfig.VERSION_CODE]. */
+internal class AppUpdateRequiredException : IllegalStateException(
+    tr("Ce compte utilise des fonctions d'une version plus récente de Track. Mets l'app à jour pour synchroniser.")
+)
+
+/** Lève [AppUpdateRequiredException] si [required] (min_app_version du compte) dépasse [current]. */
+internal fun checkAppVersion(required: Long?, current: Int = BuildConfig.VERSION_CODE) {
+    if ((required ?: 0L) > current) throw AppUpdateRequiredException()
+}

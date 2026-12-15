@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -133,10 +134,23 @@ class SetEffortSyncTest {
         assertNull(parseSetEffort(EffortScale.RPE, "0"))
     }
 
-    @Test fun proModeMarkerOnlyOnceEffortIsPublished() {
-        // Sans RIR / RPE, rien n'est posé : les anciennes versions du compte peuvent encore synchroniser.
-        assertTrue(proModeRootFields(workouts).isEmpty())
-        assertEquals(mapOf(PRO_MODE_SYNC_FIELD to true), proModeRootFields(withRir))
-        assertEquals(mapOf(PRO_MODE_SYNC_FIELD to true), proModeRootFields(withRpe))
+    @Test fun minimumAppVersionOnlyOnceEffortIsPublished() {
+        // Sans RIR / RPE, rien n'est exigé : les anciennes versions du compte peuvent encore synchroniser.
+        assertTrue(minAppVersionUpdate(workouts, null).isEmpty())
+        assertEquals(mapOf(MIN_APP_VERSION_FIELD to 10_300L), minAppVersionUpdate(withRir, null))
+        assertEquals(mapOf(MIN_APP_VERSION_FIELD to 10_300L), minAppVersionUpdate(withRpe, 0L))
+        // Déjà suffisante, ou relevée par une version plus récente : jamais réécrite, jamais abaissée.
+        assertTrue(minAppVersionUpdate(withRir, 10_300L).isEmpty())
+        assertTrue(minAppVersionUpdate(withRir, 10_500L).isEmpty())
+        assertTrue(minAppVersionUpdate(workouts, 10_500L).isEmpty())
+    }
+
+    @Test fun olderAppsAreAskedToUpdate() {
+        checkAppVersion(null, 10_300)
+        checkAppVersion(10_300L, 10_300)
+        assertThrows(AppUpdateRequiredException::class.java) { checkAppVersion(10_400L, 10_300) }
+        // Cette version synchronise les comptes en mode pro.
+        assertTrue(BuildConfig.VERSION_CODE >= PRO_MODE_MIN_APP_VERSION)
+        checkAppVersion(PRO_MODE_MIN_APP_VERSION.toLong())
     }
 }

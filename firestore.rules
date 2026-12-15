@@ -91,7 +91,7 @@ service cloud.firestore {
 
     function validBackupMetadata(data) {
       return data.keys().hasOnly(['fingerprint', 'fingerprint_v2', 'fingerprint_v3', 'fingerprint_v4', 'fingerprint_v5', 'created_at',
-          'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg', 'favorite_record_ids', 'effort_aware'])
+          'legacy_fingerprint', 'legacy_fingerprint_v2', 'currentBodyweightKg', 'favorite_record_ids', 'app_version'])
         && optString(data, 'fingerprint', 100) && optString(data, 'fingerprint_v2', 100)
         && optString(data, 'fingerprint_v3', 100) && optString(data, 'fingerprint_v4', 100)
         && optString(data, 'fingerprint_v5', 100)
@@ -100,24 +100,30 @@ service cloud.firestore {
             || (data.favorite_record_ids is list && data.favorite_record_ids.size() <= 20000))
         && optString(data, 'legacy_fingerprint_v2', 100)
         && optInt(data, 'created_at') && optNumber(data, 'currentBodyweightKg')
-        && optBool(data, 'effort_aware');
+        && validAppVersion(data, 'app_version');
     }
 
-    // Version minimale du mode pro : dès qu'un compte a publié un RIR / RPE, le document racine
-    // porte pro_mode_sync. Les versions qui ne connaissent pas ces champs effaceraient le RIR / RPE
-    // des séries qu'elles réécrivent : leurs sauvegardes (sans effort_aware) sont alors refusées.
-    // Compte sans document racine (nouveau compte d'une ancienne version) : pas en mode pro.
-    // get() renvoie null pour un document absent : .data ferait échouer la règle. Un seul get()
+    // Version de l'app (versionCode : 10300 pour la 1.3) : entier positif, absent pour les
+    // versions antérieures à la 1.3.
+    function validAppVersion(data, key) {
+      return !(key in data) || (data[key] is int && data[key] >= 0 && data[key] <= 9999999);
+    }
+
+    // Version minimale de l'app pour synchroniser un compte (min_app_version du document racine).
+    // L'app la relève quand elle publie des données que les versions plus anciennes perdraient
+    // (RIR / RPE du mode pro : 1.3). Chaque sauvegarde porte app_version, la version qui l'a
+    // écrite : une version trop ancienne est refusée, et les versions récentes affichent
+    // « mets l'app à jour ». Compte sans document racine (nouveau compte d'une ancienne
+    // version) : aucune exigence. get() renvoie null pour un document absent ; un seul get()
     // (pas exists() + get()) : une seule lecture facturée par évaluation.
-    function proModeAccount(userId) {
+    function requiredAppVersion(userId) {
       let root = get(/databases/$(database)/documents/users/$(userId));
-      return root != null && root.data.get('pro_mode_sync', false) == true;
+      return root == null ? 0 : root.data.get('min_app_version', 0);
     }
 
-    // Le marqueur ne se retire pas : seule la suppression du document racine l'efface.
-    function proModeKept(before) {
-      return before.get('pro_mode_sync', false) != true
-        || request.resource.data.get('pro_mode_sync', false) == true;
+    // La version minimale ne baisse jamais : seule la suppression du document racine l'efface.
+    function minAppVersionKept(before) {
+      return request.resource.data.get('min_app_version', 0) >= before.get('min_app_version', 0);
     }
 
     // Version des conditions acceptée (issue #40). Seul le propriétaire l'écrit, et
@@ -148,7 +154,7 @@ service cloud.firestore {
       return data.keys().size() <= 20
         && optString(data, 'active_backup', 64) && optInt(data, 'last_sync')
         && optBool(data, 'has_data') && optString(data, 'timezone', 64)
-        && optString(data, 'email', 320) && optBool(data, 'pro_mode_sync')
+        && optString(data, 'email', 320) && validAppVersion(data, 'min_app_version')
         && (!('counts' in data) || data.counts is map)
         && (!('retired_backups' in data) || (data.retired_backups is list && data.retired_backups.size() <= 200))
         && (!('pending_backups' in data) || (data.pending_backups is list && data.pending_backups.size() <= 200));
@@ -161,14 +167,14 @@ service cloud.firestore {
       allow create: if trackOwner(userId) && validUserRoot(request.resource.data)
         && legalAcceptanceKeptOrValid({});
       allow update: if trackOwner(userId) && validUserRoot(request.resource.data)
-        && legalAcceptanceKeptOrValid(resource.data) && proModeKept(resource.data);
+        && legalAcceptanceKeptOrValid(resource.data) && minAppVersionKept(resource.data);
 
       // Sauvegardes versionnées.
       match /backups/{backupId} {
         allow read, delete: if trackOwner(userId);
         allow create, update: if trackOwner(userId) && backupId.size() <= 64
           && validBackupMetadata(request.resource.data)
-          && (request.resource.data.get('effort_aware', false) == true || !proModeAccount(userId));
+          && request.resource.data.get('app_version', 0) >= requiredAppVersion(userId);
 
         match /{collection}/{rowId} {
           allow read, delete: if trackOwner(userId);
@@ -183,7 +189,7 @@ service cloud.firestore {
         allow create, update: if trackOwner(userId)
           && collection in ['exercises', 'records', 'goals'] && rowId.size() <= 200
           && validRow(collection, request.resource.data)
-          && !proModeAccount(userId);
+          && requiredAppVersion(userId) == 0;
       }
 
       // Intégration ChatGPT retirée : le propriétaire peut encore lire et supprimer

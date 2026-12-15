@@ -151,6 +151,7 @@ private fun enCloudProfileBackup(): Map<String, String> = mapOf(
     "Sauvegarde : poids du profil invalide." to "Backup: invalid profile weight.",
     "Sauvegarde : favoris invalides." to "Backup: invalid favorites.",
     "Sauvegarde : favori invalide." to "Backup: invalid favorite.",
+    "Ce compte utilise des fonctions d'une version plus récente de Track. Mets l'app à jour pour synchroniser." to "This account uses features from a newer version of Track. Update the app to sync.",
 )
 
 // --- DailyStepNotifications.kt ---
