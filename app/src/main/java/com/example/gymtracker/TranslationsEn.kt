@@ -766,8 +766,6 @@ private fun enPedometerUi(): Map<String, String> = mapOf(
     "Semaine en cours" to "Current week",
     "%s semaines en arrière" to "%s weeks ago",
     "Semaine suivante" to "Next week",
-    "Aperçu" to "Overview",
-    "Moyenne : %s" to "Average: %s",
     "Moyenne" to "Average",
     "%s jours renseignés" to "%s days with data",
     "Meilleur jour" to "Best day",

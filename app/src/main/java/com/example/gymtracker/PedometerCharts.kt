@@ -238,7 +238,7 @@ internal fun PedometerWeeklyBarChart(
         selectedIndex = points.indexOfLast { it.date <= todayStart }.takeIf { it >= 0 } ?: points.lastIndex
     }
 
-    Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+    Box(modifier = modifier.fillMaxWidth()) {
         selectedIndex?.let { idx ->
             val point = points.getOrNull(idx)
             if (point != null) {
