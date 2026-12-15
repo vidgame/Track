@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Firebase Storage : seules les photos de physique y sont stockées, une par fichier,
+// sous le compte de leur propriétaire (métadonnées dans Firestore : users/{uid}/physique_photos).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{userId}/physique/{fileName} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && fileName.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]jpg$')
+        && request.resource.size > 0 && request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+    }
+
+    // Tout le reste est refusé.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

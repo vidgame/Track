@@ -213,11 +213,13 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
-    // Firebase (Auth + Firestore + Crashlytics). Analytics n'est pas inclus. Crashlytics est
+    // Firebase (Auth + Firestore + Storage + Crashlytics). Analytics n'est pas inclus. Crashlytics est
     // désactivé par défaut et ne collecte rien sans l'accord de l'utilisateur (CrashReporting.kt).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
+    // Storage : fichiers des photos de physique (métadonnées dans Firestore).
+    implementation(libs.firebase.storage)
     // Connexion Google : Credential Manager (GoogleSignIn est déprécié). play-services-auth
     // reste pour l'autorisation Google Drive (Identity.getAuthorizationClient).
     implementation(libs.androidx.credentials)

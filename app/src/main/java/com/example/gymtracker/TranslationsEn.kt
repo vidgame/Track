@@ -45,6 +45,8 @@ internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
         putAll(enPedometerManager())
         putAll(enPedometerUi())
         putAll(enPerformanceScreen())
+        putAll(enPhysiquePhotoStore())
+        putAll(enPhysiquePhotosUi())
         putAll(enProfileDialog())
         putAll(enProfileImageCropDialog())
         putAll(enProfileImages())
@@ -486,6 +488,7 @@ private fun enGymApp(): Map<String, String> = mapOf(
 
 // --- GymViewModel.kt ---
 private fun enGymViewModel(): Map<String, String> = mapOf(
+    "Impossible d'effacer tes photos de physique. Ton compte et tes sauvegardes n'ont pas été supprimés : réessaie." to "Couldn't delete your physique photos. Your account and backups were not deleted: try again.",
     "Impossible d'effacer toutes tes données Amis. Ton compte et tes sauvegardes n'ont pas été supprimés : réessaie." to "Couldn't delete all your Friends data. Your account and backups were not deleted: try again.",
     "Jamais" to "Never",
     "Redémarre l’application." to "Restart the app.",
@@ -819,6 +822,61 @@ private fun enPerformanceScreen(): Map<String, String> = mapOf(
     "Performance : %s kg" to "Performance: %s kg",
 )
 
+// --- PhysiquePhotoStore.kt ---
+private fun enPhysiquePhotoStore(): Map<String, String> = mapOf(
+    "Identifiant de photo invalide." to "Invalid photo ID.",
+    "Impossible de lire cette photo." to "Couldn't read this photo.",
+    "Format de photo non pris en charge." to "Unsupported photo format.",
+    "Tu as atteint la limite de %s photos de physique." to "You've reached the limit of %s physique photos.",
+    "Photo trop volumineuse." to "Photo too large.",
+    "Le compte a changé. Rien n'a été supprimé." to "The account changed. Nothing was deleted.",
+)
+
+// --- PhysiquePhotosUi.kt ---
+private fun enPhysiquePhotosUi(): Map<String, String> = mapOf(
+    "%s photo" to "%s photo",
+    "%s photos" to "%s photos",
+    "Photos de physique" to "Physique photos",
+    "%s · suis ton évolution" to "%s · track your progress",
+    "Suis l’évolution de ton physique, photo après photo." to "Track how your physique changes, photo by photo.",
+    "Ouvrir les photos de physique" to "Open physique photos",
+    "Photos synchronisées avec le cloud." to "Photos synced with the cloud.",
+    "%s récupérée(s) depuis le cloud." to "%s restored from the cloud.",
+    "Synchronisation impossible pour le moment. Tes photos restent sur ce téléphone et seront envoyées plus tard." to "Can't sync right now. Your photos stay on this phone and will be uploaded later.",
+    "%s ajoutée(s). Envoi vers le cloud…" to "%s added. Uploading to the cloud…",
+    "%s ajoutée(s) sur ce téléphone." to "%s added on this phone.",
+    "L’import a échoué. Réessaie." to "Import failed. Try again.",
+    "Impossible d’ouvrir tes photos de physique. Réessaie." to "Couldn't open your physique photos. Try again.",
+    "%s · synchronisation…" to "%s · syncing…",
+    "%s · sauvegardées dans le cloud" to "%s · backed up to the cloud",
+    "%s · sur cet appareil uniquement" to "%s · on this device only",
+    "Afficher en liste" to "Show as list",
+    "Afficher en grille" to "Show as grid",
+    "Synchroniser" to "Sync",
+    "Le sélecteur de photos n’est pas disponible." to "The photo picker isn't available.",
+    "Galerie" to "Gallery",
+    "L’appareil photo n’est pas disponible." to "The camera isn't available.",
+    "Appareil photo" to "Camera",
+    "Visibles uniquement par toi · sauvegardées sur ton compte Track" to "Visible only to you · backed up to your Track account",
+    "Connecte-toi pour sauvegarder tes photos dans le cloud." to "Sign in to back up your photos to the cloud.",
+    "Supprimer cette photo ?" to "Delete this photo?",
+    "La photo du %s sera supprimée de ce téléphone et du cloud." to "The photo from %s will be deleted from this phone and the cloud.",
+    "La photo du %s sera supprimée de ce téléphone." to "The photo from %s will be deleted from this phone.",
+    "Photo supprimée." to "Photo deleted.",
+    "La suppression a échoué. Réessaie." to "Deletion failed. Try again.",
+    "Aucune photo de physique" to "No physique photos",
+    "Prends une photo ou importe-la depuis ta galerie pour suivre ton évolution. La date de chaque photo est conservée." to "Take a photo or import one from your gallery to track your progress. Each photo's date is kept.",
+    "Photo de physique du %s" to "Physique photo from %s",
+    "Date d’import" to "Import date",
+    "Date de prise de vue" to "Date taken",
+    "Sauvegardée" to "Backed up",
+    "En attente d’envoi" to "Waiting to upload",
+    "Supprimer la photo" to "Delete photo",
+    "Importée à %s" to "Imported at %s",
+    "Prise à %s" to "Taken at %s",
+    "Photo indisponible sur ce téléphone." to "Photo unavailable on this phone.",
+)
+
 // --- ProfileDialog.kt ---
 private fun enProfileDialog(): Map<String, String> = mapOf(
     "Photo" to "Photo",
@@ -868,7 +926,7 @@ private fun enProfileDialog(): Map<String, String> = mapOf(
     "Êtes-vous sûr de vouloir vous déconnecter ? Vous ne pourrez plus synchroniser vos données avec le cloud." to "Are you sure you want to sign out? You won't be able to sync your data with the cloud anymore.",
     "Déconnexion" to "Sign out",
     "Supprimer mon compte" to "Delete my account",
-    "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), les données de ce compte sur cet appareil, ses médias locaux, tes données Amis (profil, amis, records partagés, signalements envoyés) et ton compte de connexion Track. Les signalements qui visent ce compte et une éventuelle exclusion sont conservés pour la modération.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone." to "This action is permanent. The following will be deleted: your cloud backups (exercises, sets, goals), this account's data on this device, its local media, your Friends data (profile, friends, shared records, reports you sent) and your Track sign-in account. Reports about this account and any exclusion are kept for moderation.\n\nThe “Track - Media” folder in your Google Drive isn't changed: delete it from Drive if you want. Remember to export your data first if you want to keep it.\n\nTo confirm your identity, Track will ask for your phone's lock code.",
+    "Cette action est définitive. Seront supprimés : tes sauvegardes cloud (exercices, séries, objectifs), tes photos de physique (cloud et appareil), les données de ce compte sur cet appareil, ses médias locaux, tes données Amis (profil, amis, records partagés, signalements envoyés) et ton compte de connexion Track. Les signalements qui visent ce compte et une éventuelle exclusion sont conservés pour la modération.\n\nLe dossier « Track - Médias » de ton Google Drive n'est pas modifié : supprime-le depuis Drive si tu le souhaites. Pense à exporter tes données avant si tu veux les garder.\n\nPour confirmer ton identité, Track te demandera le code de verrouillage de ton téléphone." to "This action is permanent. The following will be deleted: your cloud backups (exercises, sets, goals), your physique photos (cloud and device), this account's data on this device, its local media, your Friends data (profile, friends, shared records, reports you sent) and your Track sign-in account. Reports about this account and any exclusion are kept for moderation.\n\nThe “Track - Media” folder in your Google Drive isn't changed: delete it from Drive if you want. Remember to export your data first if you want to keep it.\n\nTo confirm your identity, Track will ask for your phone's lock code.",
     "Supprimer définitivement" to "Delete permanently",
     "Fermer" to "Close",
     "Impossible d'enregistrer la photo. Vérifie l'espace disponible et réessaie." to "Couldn't save the photo. Check the available space and try again.",
