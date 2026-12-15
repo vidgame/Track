@@ -17,7 +17,9 @@ class EstimatedOneRepMaxTest {
             val exercise = Exercise(id = 1, name = "x", category = "c", isBodyweight = case.getBoolean("isBodyweight"))
             val record = Record(
                 id = 1, exerciseId = 1, date = 1L, weight = case.getDouble("weight").toFloat(),
-                reps = case.getInt("reps"), bodyweightKg = case.getDouble("bodyweightKg").toFloat()
+                reps = case.getInt("reps"), bodyweightKg = case.getDouble("bodyweightKg").toFloat(),
+                rir = if (case.has("rir")) case.getInt("rir") else null,
+                rpe = if (case.has("rpe")) case.getDouble("rpe").toFloat() else null
             )
             val actual = estimatedOneRepMax(exercise, record)
             val name = case.getString("name")

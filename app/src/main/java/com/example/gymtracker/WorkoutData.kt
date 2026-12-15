@@ -56,9 +56,16 @@ data class Record(
     val weight: Float,
     val reps: Int,
     val bodyweightKg: Float = 0f,
-    val note: String? = null
+    val note: String? = null,
+    /** Répétitions en réserve (RIR), facultatives (mode pro). Jamais avec [rpe]. */
+    val rir: Int? = null,
+    /** Effort perçu (RPE, 1 à 10 par pas de 0,5), facultatif (mode pro). Jamais avec [rir]. */
+    val rpe: Float? = null
 ) {
     val oneRepMax: Float get() = calculate1RM(weight, reps)
+
+    /** Répétitions encore possibles d'après le RIR ou le RPE (10 − RPE) ; null sans saisie. */
+    val repsInReserve: Float? get() = rir?.toFloat() ?: rpe?.let { MAX_RPE - it }
 }
 
 
@@ -175,7 +182,7 @@ interface WorkoutDao {
     suspend fun clearExercises()
 }
 
-@Database(entities = [Exercise::class, Record::class, AccountState::class], version = 6, exportSchema = true)
+@Database(entities = [Exercise::class, Record::class, AccountState::class], version = 8, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun workoutDao(): WorkoutDao
 }

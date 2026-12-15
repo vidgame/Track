@@ -59,16 +59,33 @@ internal fun calculateProgressionScore(
     return ProgressionScore(floor(progressions.sumOf { it.points } + 0.00001).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt(), progressions)
 }
 
+/** Répétitions maximales (faites + en réserve) prises en compte par le 1RM estimé. */
+internal const val MAX_ESTIMATED_REPS = 12
+
+/**
+ * Répétitions en réserve comptées au plus (RIR 4, RPE 6). Loin de l'échec, la marge ressentie
+ * est trop imprécise, et la règle RIR = 10 − RPE ne vaut plus sous RPE 6 : une plus grande
+ * réserve compte pour 4.
+ */
+internal const val MAX_COUNTED_RESERVE = 4
+
 /**
  * 1RM estimé commun à Android et au PC (voir docs/estimation-1rm.md) : Epley sur 1 à 12
  * répétitions ; au poids du corps, il faut le poids enregistré dans la série.
+ * Avec un RIR ou un RPE (mode pro), les répétitions en réserve s'ajoutent aux répétitions
+ * faites : 100 kg × 5 à RIR 2 compte comme 100 kg × 7 menés à l'échec. La réserve compte pour
+ * 4 au plus ([MAX_COUNTED_RESERVE]) et le total est plafonné à 12 répétitions.
  * Null quand la série ne permet pas d'estimation.
  */
 internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
-    if (record.reps !in 1..12 || !record.weight.isFinite()) return null
+    if (record.reps !in 1..MAX_ESTIMATED_REPS || !record.weight.isFinite()) return null
     val load = if (exercise.isBodyweight) {
         if (!record.bodyweightKg.isFinite() || record.bodyweightKg <= 0f) return null
         maxOf(0.0, record.bodyweightKg.toDouble() + record.weight)
     } else record.weight.toDouble()
-    return if (record.reps == 1) load else load * (1 + record.reps / 30.0)
+    // Plafonné à 12 au total : au-delà, Epley n'est plus fiable (même raison que la limite des répétitions).
+    val reserve = (record.repsInReserve?.toDouble()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0)
+        .coerceAtMost(MAX_COUNTED_RESERVE.toDouble())
+    val reps = minOf(record.reps + reserve, MAX_ESTIMATED_REPS.toDouble())
+    return if (reps == 1.0) load else load * (1 + reps / 30.0)
 }

@@ -327,6 +327,10 @@ pub struct RawRecord {
     pub reps: Scalar,
     pub bodyweight_kg: Scalar,
     pub note: Scalar,
+    /// Répétitions en réserve (mode pro de l'app), facultatives.
+    pub rir: Scalar,
+    /// Effort perçu sur 10 (mode pro de l'app), facultatif ; jamais avec `rir`.
+    pub rpe: Scalar,
 }
 
 #[derive(Debug, Default, Deserialize, Clone)]
