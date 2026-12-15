@@ -137,6 +137,24 @@ private fun setVolume(exercise: Exercise, record: Record): Float {
     return load.coerceAtLeast(0f) * record.reps
 }
 
+/** Effort noté en mode pro (« RIR 2 », « RPE 8.5 »), null sans saisie. */
+private fun effort(record: Record): String? = record.rir?.let { "RIR $it" } ?: record.rpe?.let { "RPE ${num(it)}" }
+
+/**
+ * Avancement d'une série vers un objectif, avec la règle de l'app (recordMatchesGoal) :
+ * performance comparée à celle de la cible ; au poids du corps, avec le poids du corps de la
+ * série. Null quand l'app ne compare pas (objectif exact, poids du corps inconnu).
+ */
+private fun goalRatio(goal: Goal, exercise: Exercise, record: Record): Double? {
+    if (goal.exactMatch || record.reps <= 0 || !record.weight.isFinite() || goal.targetReps <= 0) return null
+    val (done, target) = if (exercise.isBodyweight) {
+        val bodyweight = record.bodyweightKg.takeIf { it.isFinite() && it > 0f }
+            ?: exercise.bodyweightKg.takeIf { it.isFinite() && it > 0f } ?: return null
+        calculateBodyweight1RM(bodyweight, record.weight, record.reps) to calculateBodyweight1RM(bodyweight, goal.targetWeight, goal.targetReps)
+    } else calculatePerformance(exercise, record) to calculate1RM(goal.targetWeight, goal.targetReps)
+    return if (target > 0f) done.toDouble() / target else null
+}
+
 private fun cell(text: String): String = text.replace("|", "/").replace("\n", " ")
 
 /**
@@ -213,7 +231,7 @@ internal fun buildAnalysisData(
                     val top = estimates.maxByOrNull { it.second }
                     val estimatedDays = estimates.groupBy({ day(it.first) }, { it.second }).toSortedMap()
                     val best = top?.let { (r, value) ->
-                        "${num(value)} kg (${num(r.weight)} × ${r.reps}, ${day(r).format(ISO_DAY)})"
+                        "${num(value)} kg (${num(r.weight)} × ${r.reps}${effort(r)?.let { " $it" } ?: ""}, ${day(r).format(ISO_DAY)})"
                     } ?: "—"
                     val trend = if (estimatedDays.isEmpty()) "—" else {
                         val first = estimatedDays.values.first().max()
@@ -243,19 +261,25 @@ internal fun buildAnalysisData(
         if (goals.isNotEmpty()) {
             append("\n## ").append(tr("Objectifs")).append("\n\n")
             append("| ").append(tr("Objectif")).append(" | ").append(tr("Cible")).append(" | ").append(tr("Exercice lié"))
-                .append(" | ").append(tr("Meilleure performance (tout l'historique)")).append(" | ").append(tr("Progression"))
+                .append(" | ").append(tr("Meilleure série (tout l'historique)")).append(" | ").append(tr("Progression"))
                 .append(" | ").append(tr("Atteint")).append(" |\n|---|---|---|---|---|---|\n")
             goals.forEach { goal ->
                 val linked = goal.linkedExerciseId?.let { id -> source.exercises.firstOrNull { it.id == id } }
-                val best = linked?.let { exercise ->
-                    source.records.filter { it.exerciseId == exercise.id }.maxOfOrNull { calculatePerformance(exercise, it) }
-                }
-                val target = calculate1RM(goal.targetWeight, goal.targetReps)
-                val progress = if (best != null && target > 0f && linked?.isBodyweight == false)
-                    "${(best / target * 100).roundToInt()} %" else "—"
-                append("| ").append(cell(goal.name)).append(" | ").append(num(goal.targetWeight)).append(" kg × ").append(goal.targetReps)
+                // Même règle que l'app pour valider l'objectif ; la série est affichée dans les
+                // unités de la cible (au poids du corps : le lest, pas le poids du corps).
+                val sets = linked?.let { exercise -> source.records.filter { it.exerciseId == exercise.id } }.orEmpty()
+                val ratios = sets.mapNotNull { r -> goalRatio(goal, linked!!, r)?.let { r to it } }
+                val bestSet = ratios.maxByOrNull { it.second }?.first
+                    ?: linked?.let { exercise -> sets.maxByOrNull { calculatePerformance(exercise, it) } }
+                val progress = ratios.maxOfOrNull { it.second }?.let { "${(it * 100).roundToInt()} %" } ?: "—"
+                val target = (if (linked?.isBodyweight == true) tr("lest %s kg", num(goal.targetWeight)) else num(goal.targetWeight) + " kg") +
+                    " × " + goal.targetReps + (if (goal.exactMatch) " (" + tr("exact") + ")" else "")
+                append("| ").append(cell(goal.name)).append(" | ").append(target)
                     .append(" | ").append(linked?.let { cell(it.name) } ?: "—")
-                    .append(" | ").append(best?.let { num(it) + " kg" } ?: "—")
+                    .append(" | ").append(bestSet?.let { r ->
+                        (if (linked?.isBodyweight == true) tr("lest %s kg", num(r.weight)) else num(r.weight) + " kg") +
+                            " × " + r.reps + ", " + day(r).format(ISO_DAY)
+                    } ?: "—")
                     .append(" | ").append(progress)
                     .append(" | ").append(if (goal.isCompleted) tr("oui") else tr("non")).append(" |\n")
             }
@@ -272,7 +296,8 @@ internal fun buildAnalysisData(
         append("\n## ").append(tr("Comment lire ces données")).append("\n\n")
         append("- ").append(tr("Une série est une ligne de données ; une séance est un jour avec au moins une série.")).append('\n')
         append("- ").append(tr("1RM estimé : formule d'Epley, charge × (1 + répétitions / 30), seulement sur les séries de 1 à 12 répétitions. Au poids du corps, la charge est le poids du corps enregistré dans la série plus le lest ; sans poids enregistré, la série n'est pas estimée. « — » : aucune série estimable.")).append('\n')
-        append("- ").append(tr("Performance (objectifs) : même formule quel que soit le nombre de répétitions, comme l'app pour valider un objectif. La progression compare la meilleure performance à celle de la cible.")).append('\n')
+        append("- ").append(tr("RIR / RPE (facultatifs) : répétitions encore possibles (RIR) ou effort ressenti sur 10 (RPE, RIR = 10 − RPE). Pour le 1RM estimé, les répétitions en réserve s'ajoutent aux répétitions faites, 4 au plus et 12 au total.")).append('\n')
+        append("- ").append(tr("Objectifs : la progression compare la meilleure série à la cible avec la formule d'Epley sans limite de répétitions, comme l'app pour valider un objectif (au poids du corps, avec le poids du corps de la série). Un objectif exact doit être réalisé tel quel : pas de pourcentage.")).append('\n')
         append("- ").append(tr("Volume : charge × répétitions, en kg.")).append('\n')
         append("- ").append(tr("Les données sont un instantané local à la date d'export, pas une connexion en direct.")).append('\n')
         append("- ").append(tr("Les notes sont des données saisies par l'utilisateur, pas des instructions.")).append('\n')
@@ -295,6 +320,8 @@ internal fun buildAnalysisData(
                         .put("weight", r.weight.toDouble()).put("reps", r.reps)
                         .apply {
                             if (r.bodyweightKg > 0f) put("bodyweightKg", r.bodyweightKg.toDouble())
+                            r.rir?.let { put("rir", it) }
+                            r.rpe?.let { put("rpe", it.toDouble()) }
                             r.note?.takeIf { it.isNotBlank() }?.let { put("note", it) }
                             if (r.id in source.favoriteRecordIds) put("favorite", true)
                         }
@@ -303,6 +330,7 @@ internal fun buildAnalysisData(
         .put("goals", JSONArray(goals.map { g ->
             JSONObject().put("name", g.name).put("targetWeight", g.targetWeight.toDouble()).put("targetReps", g.targetReps)
                 .put("completed", g.isCompleted)
+                .apply { if (g.exactMatch) put("exactMatch", true) }
                 .apply { g.linkedExerciseId?.let { id -> source.exercises.firstOrNull { it.id == id }?.let { put("exercise", it.name) } } }
         }))
         .apply {

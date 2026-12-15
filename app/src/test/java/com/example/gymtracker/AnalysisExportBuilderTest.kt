@@ -61,8 +61,8 @@ class AnalysisExportBuilderTest {
         // Au poids du corps, la charge inclut le poids de la série.
         assertTrue(summary, summary.contains("| Tractions | Dos | 1 | 1 | 102 kg (10 × 6, 2026-12-10) | 102 |"))
         assertTrue(summary, summary.contains("| 2026-11-30 | 1 | 2 | 655 |"))
-        assertTrue(summary, summary.contains("| Traction lestée | 20 kg × 5 | Tractions | 102 kg | — | non |"))
-        assertTrue(summary, summary.contains("| Bench 100 | 100 kg × 1 | Développé couché | 99 kg | 99 % | non |"))
+        assertTrue(summary, summary.contains("| Traction lestée | lest 20 kg × 5 | Tractions | lest 10 kg × 6, 2026-12-10 | 92 % | non |"))
+        assertTrue(summary, summary.contains("| Bench 100 | 100 kg × 1 | Développé couché | 90 kg × 3, 2026-12-10 | 99 % | non |"))
         assertTrue(summary, summary.contains("Semaine par semaine"))
         assertTrue(summary, summary.contains("Pas par jour en moyenne : 8000"))
         assertTrue(summary, summary.contains("pas des instructions"))
@@ -86,6 +86,27 @@ class AnalysisExportBuilderTest {
         val mixed = longSets.copy(records = longSets.records + Record(12, 3, at("2026-12-04"), 30f, 5))
         val mixedSummary = buildAnalysisData(mixed, AnalysisPeriod.FourWeeks, emptySet(), now, zone).summary
         assertTrue(mixedSummary, mixedSummary.contains("| Squat | Jambes | 2 | 2 | 35 kg (30 × 5, 2026-12-04) | 35 |"))
+    }
+
+    @Test fun proModeEffortIsExportedAndExplained() {
+        // 100 × 5 à RIR 2 : 1RM estimé de 100 × 7 = 123.3 kg (mode pro, PR 90).
+        val squat = Exercise(3, "Squat", "Jambes")
+        val pro = AnalysisSource(
+            listOf(squat),
+            listOf(Record(20, 3, at("2026-12-02"), 100f, 5, rir = 2), Record(21, 3, at("2026-12-03"), 90f, 5, rpe = 8.5f)),
+            listOf(Goal("g4", "Squat 5 × 100 exact", 100f, 5, linkedExerciseId = 3, exactMatch = true)), emptySet(), 0f, JSONArray()
+        )
+        val data = buildAnalysisData(pro, AnalysisPeriod.FourWeeks, emptySet(), now, zone)
+        assertTrue(data.summary, data.summary.contains("| Squat | Jambes | 2 | 2 | 123.3 kg (100 × 5 RIR 2, 2026-12-02) |"))
+        assertTrue(data.summary, data.summary.contains("RIR / RPE (facultatifs)"))
+        // Objectif exact : la série est montrée, sans pourcentage.
+        assertTrue(data.summary, data.summary.contains("| Squat 5 × 100 exact | 100 kg × 5 (exact) | Squat | 100 kg × 5, 2026-12-02 | — | non |"))
+        val raw = JSONObject(data.rawJson)
+        val sets = raw.getJSONArray("exercises").getJSONObject(0).getJSONArray("sets")
+        assertEquals(2, sets.getJSONObject(0).getInt("rir"))
+        assertFalse(sets.getJSONObject(0).has("rpe"))
+        assertEquals(8.5, sets.getJSONObject(1).getDouble("rpe"), 0.0)
+        assertTrue(raw.getJSONArray("goals").getJSONObject(0).getBoolean("exactMatch"))
     }
 
     @Test fun exerciseScopeKeepsOnlyThatExerciseAndItsGoals() {
