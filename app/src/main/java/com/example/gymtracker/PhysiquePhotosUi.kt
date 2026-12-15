@@ -219,8 +219,12 @@ internal fun PhysiquePhotosDialog(owner: String, driveActions: DriveMediaActions
     deleting?.let { photo ->
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = CardBg,
             title = { Text(tr("Supprimer cette photo ?")) },
-            text = { Text(if (driveOn) tr("La photo du %s sera supprimée de ce téléphone et mise à la corbeille de ton Google Drive.", physiqueDate(photo.takenAt))
-                else tr("La photo du %s sera supprimée de ce téléphone.", physiqueDate(photo.takenAt))) },
+            text = { Text(when {
+                driveOn && drive.automatic -> tr("La photo du %s sera supprimée de ce téléphone et mise à la corbeille de ton Google Drive.", physiqueDate(photo.takenAt))
+                // Sauvegarde automatique coupée : la copie Drive ne part à la corbeille qu'à la prochaine sauvegarde.
+                driveOn -> tr("La photo du %s sera supprimée de ce téléphone. Sa copie Google Drive sera mise à la corbeille à ta prochaine sauvegarde.", physiqueDate(photo.takenAt))
+                else -> tr("La photo du %s sera supprimée de ce téléphone.", physiqueDate(photo.takenAt))
+            }) },
             confirmButton = { TextButton(onClick = {
                 deleting = null
                 if (viewing?.id == photo.id) viewing = null

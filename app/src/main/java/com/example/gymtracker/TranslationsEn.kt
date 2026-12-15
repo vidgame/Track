@@ -828,7 +828,6 @@ private fun enPhysiquePhotoStore(): Map<String, String> = mapOf(
     "Format de photo non pris en charge." to "Unsupported photo format.",
     "Tu as atteint la limite de %s photos de physique." to "You've reached the limit of %s physique photos.",
     "Photo trop volumineuse." to "Photo too large.",
-    "Le compte a changé. Rien n'a été supprimé." to "The account changed. Nothing was deleted.",
 )
 
 // --- PhysiquePhotosUi.kt ---
@@ -850,6 +849,7 @@ private fun enPhysiquePhotosUi(): Map<String, String> = mapOf(
     "Sauvegarder mes photos sur Google Drive" to "Back up my photos to Google Drive",
     "Connecte-toi à Track pour sauvegarder tes photos sur ton Google Drive." to "Sign in to Track to back up your photos to your Google Drive.",
     "La photo du %s sera supprimée de ce téléphone et mise à la corbeille de ton Google Drive." to "The photo from %s will be deleted from this phone and moved to your Google Drive trash.",
+    "La photo du %s sera supprimée de ce téléphone. Sa copie Google Drive sera mise à la corbeille à ta prochaine sauvegarde." to "The photo from %s will be deleted from this phone. Its Google Drive copy will be moved to the trash at your next backup.",
     "Sur Google Drive" to "On Google Drive",
     "%s · suis ton évolution" to "%s · track your progress",
     "Suis l’évolution de ton physique, photo après photo." to "Track how your physique changes, photo by photo.",

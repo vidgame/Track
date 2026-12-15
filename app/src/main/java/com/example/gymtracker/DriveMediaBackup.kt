@@ -278,22 +278,34 @@ internal object DriveMediaBackup {
                 recoveryArchives(context, owner, "approvedRecovery") - approved.toSet())
         }
         // Photos de physique : envoi, mise à la corbeille et récupération dans « Track - Médias/Photos de physique ».
-        // Les écritures sur Drive ne se font que si l'utilisateur les a permises (envoi manuel ou automatique).
-        val physique = try {
-            syncPhysique(context, owner, api, ::checkAccount, writes = manual || state(context, owner).automatic)
-        } catch (e: CancellationException) { throw e }
-        catch (e: IOException) { throw e }
-        catch (e: Exception) {
-            CrashReporting.recordNonFatal(context, "Photos de physique (Drive)", e)
-            null
+        // Synchronisées en dernier, une fois les médias des séries traités : un problème sur ces photos ne
+        // retarde ni ne bloque la sauvegarde des autres médias. Une erreur réseau passagère est renvoyée pour
+        // que le job soit relancé (les médias déjà envoyés ne le sont pas une seconde fois) ; une erreur
+        // définitive est seulement signalée. Les écritures sur Drive ne se font que si l'utilisateur les a
+        // permises (envoi manuel ou automatique).
+        suspend fun done(message: String) {
+            val physique = try {
+                syncPhysique(context, owner, api, ::checkAccount, writes = manual || state(context, owner).automatic)
+            } catch (e: CancellationException) { throw e }
+            catch (e: DriveHttpError) {
+                if (e.retry) throw e
+                CrashReporting.recordNonFatal(context, "Photos de physique (Drive)", e)
+                null
+            }
+            catch (e: IOException) { throw e }
+            catch (e: Exception) {
+                CrashReporting.recordNonFatal(context, "Photos de physique (Drive)", e)
+                null
+            }
+            val physiqueNote = when {
+                physique == null -> tr(" · Photos de physique : synchronisation interrompue.")
+                physique.uploaded > 0 || physique.downloaded > 0 ->
+                    tr(" · Photos de physique : %s envoyée(s), %s récupérée(s).", physique.uploaded, physique.downloaded)
+                else -> ""
+            }
+            checkAccount()
+            status(context, owner, message + physiqueNote)
         }
-        val physiqueNote = when {
-            physique == null -> tr(" · Photos de physique : synchronisation interrompue.")
-            physique.uploaded > 0 || physique.downloaded > 0 ->
-                tr(" · Photos de physique : %s envoyée(s), %s récupérée(s).", physique.uploaded, physique.downloaded)
-            else -> ""
-        }
-        fun done(message: String) = status(context, owner, message + physiqueNote)
         val recoveryMessage = when {
             state(context, owner).pendingRecovery.isNotEmpty() ->
                 tr("%s média(s) trouvé(s) sur Drive : confirmation requise pour les réimporter.", state(context, owner).pendingRecovery.map { it.mediaId }.distinct().size)
