@@ -179,7 +179,7 @@ internal fun SetEffortInfoDialog(onDismiss: () -> Unit) {
                     color = TextGray, fontSize = 14.sp, lineHeight = 19.sp
                 )
                 Text(
-                    tr("Ta marge est ajoutée aux répétitions faites pour le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7."),
+                    tr("Ta marge est ajoutée aux répétitions faites pour le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7. Au-delà de 4 répétitions en réserve (RPE inférieur à 6), seules 4 sont comptées."),
                     color = TextGray, fontSize = 14.sp, lineHeight = 19.sp
                 )
                 Text(

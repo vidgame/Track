@@ -28,7 +28,7 @@ internal fun EstimationMethodsDialog(onDismiss: () -> Unit) {
                 )
                 MethodSection(
                     tr("1RM estimé (score de progression, analyse PC)"),
-                    tr("Même formule, mais seulement de 1 à 12 répétitions : au-delà, l'estimation est trop imprécise. Un record de 15 répétitions ou plus n'entre donc pas dans le score de progression. En mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites, sans dépasser 12 au total : 100 kg × 5 à RIR 2 compte comme 100 kg × 7.")
+                    tr("Même formule, mais seulement de 1 à 12 répétitions : au-delà, l'estimation est trop imprécise. Un record de 15 répétitions ou plus n'entre donc pas dans le score de progression. En mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites (4 au plus, sans dépasser 12 au total) : 100 kg × 5 à RIR 2 compte comme 100 kg × 7.")
                 )
                 MethodSection(
                     tr("Exercices au poids du corps"),

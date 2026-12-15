@@ -373,12 +373,13 @@ pub fn load_for(e: &Exercise, r: &Record) -> Option<f64> {
 
 /// 1RM estimé (Epley), de 1 à 12 répétitions ; une répétition sans réserve garde sa charge réelle.
 /// Les répétitions en réserve (RIR / RPE du mode pro) s'ajoutent aux répétitions faites,
-/// dans la limite de 12 au total.
+/// pour 4 au plus, dans la limite de 12 au total.
 #[inline]
 pub fn e1rm(e: &Exercise, r: &Record) -> Option<f64> {
     let w = load_for(e, r)?;
     // Total plafonné à 12 : au-delà, Epley n'est plus fiable.
-    let reps = (f64::from(r.reps) + f64::from(r.reserve)).min(12.0);
+    // Réserve comptée pour 4 au plus (RIR 4, RPE 6) : au-delà, la marge ressentie est trop imprécise.
+    let reps = (f64::from(r.reps) + f64::from(r.reserve).min(4.0)).min(12.0);
     if r.reps > 12 {
         None
     } else if reps == 1.0 {
