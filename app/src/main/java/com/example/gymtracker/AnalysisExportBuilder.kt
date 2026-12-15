@@ -19,18 +19,18 @@ internal enum class AnalysisPeriod(val days: Long?, val label: String) {
     All(null, trKey("Tout"));
 }
 
-/** Analyses prêtes à l'emploi. Les demandes « exercice » reçoivent le nom de l'exercice. */
+/** Analyses prêtes à l'emploi. Les demandes « exercice » reçoivent le nom de l'exercice choisi seul. */
 internal enum class AnalysisPreset(val emoji: String, val label: String, val generalPrompt: String, val exercisePrompt: String) {
-    Review("📊", trKey("Bilan de la période"),
+    Review("📊", trKey("Bilan"),
         trKey("Fais le bilan de mes entraînements sur la période : régularité, volume, exercices qui progressent et ceux qui reculent."),
         trKey("Fais le bilan de mon exercice « %s » sur la période : régularité, volume et progression.")),
-    Plateau("📈", trKey("Où je stagne et pourquoi"),
+    Plateau("📈", trKey("Où je stagne"),
         trKey("Repère les exercices où je stagne ou régresse, explique les causes probables à partir des données et propose des ajustements concrets."),
         trKey("Est-ce que je stagne sur « %s » ? Explique les causes probables à partir des données et propose des ajustements concrets.")),
-    Goals("🎯", trKey("Suis-je sur la bonne voie pour mes objectifs ?"),
+    Goals("🎯", trKey("Mes objectifs"),
         trKey("Pour chacun de mes objectifs, dis-moi où j'en suis, si le rythme actuel suffit pour l'atteindre et ce qu'il faudrait changer."),
         trKey("Où en suis-je sur « %s » par rapport à mes objectifs ? Le rythme actuel suffit-il, et que faudrait-il changer ?")),
-    NextWeek("🗓️", trKey("Propose-moi la semaine prochaine"),
+    NextWeek("🗓️", trKey("Semaine prochaine"),
         trKey("Propose-moi un programme pour la semaine prochaine, adapté à mon historique récent : exercices, séries, répétitions et charges."),
         trKey("Propose-moi les séances de « %s » pour la semaine prochaine : séries, répétitions et charges adaptées à mon historique.")),
     Custom("✍️", trKey("Question libre"), "", "");
@@ -68,13 +68,14 @@ internal data class AnalysisChoice(
     val period: AnalysisPeriod,
     val assistant: AnalysisAssistant,
     val question: String = "",
-    val exerciseId: Int? = null,
+    /** Exercices analysés ; vide : tous. */
+    val exerciseIds: Set<Int> = emptySet(),
     val at: Long = 0L
 ) {
     fun toJson(): String = JSONObject()
         .put("preset", preset.name).put("period", period.name).put("assistant", assistant.name)
         .put("question", question).put("at", at)
-        .apply { exerciseId?.let { put("exerciseId", it) } }
+        .apply { if (exerciseIds.isNotEmpty()) put("exerciseIds", JSONArray(exerciseIds.sorted())) }
         .toString()
 
     companion object {
@@ -85,18 +86,25 @@ internal data class AnalysisChoice(
                 period = AnalysisPeriod.valueOf(o.getString("period")),
                 assistant = AnalysisAssistant.valueOf(o.getString("assistant")),
                 question = o.optString("question"),
-                exerciseId = if (o.has("exerciseId")) o.getInt("exerciseId") else null,
+                exerciseIds = when {
+                    o.has("exerciseIds") -> o.getJSONArray("exerciseIds").let { a -> (0 until a.length()).mapTo(HashSet()) { a.getInt(it) } }
+                    // Réglage enregistré avant le choix de plusieurs exercices.
+                    o.has("exerciseId") -> setOf(o.getInt("exerciseId"))
+                    else -> emptySet()
+                },
                 at = o.optLong("at")
             ).takeIf { it.preset != AnalysisPreset.Custom || it.question.isNotBlank() }
         }.getOrNull()
     }
 }
 
-/** Demande envoyée avec le fichier. null : question libre vide. */
-internal fun analysisPrompt(preset: AnalysisPreset, question: String, exerciseName: String?): String? {
+/** Demande envoyée avec le fichier. [exerciseNames] vide : tous les exercices. null : question libre vide. */
+internal fun analysisPrompt(preset: AnalysisPreset, question: String, exerciseNames: List<String>): String? {
     val ask = when {
         preset == AnalysisPreset.Custom -> question.trim().takeIf { it.isNotEmpty() } ?: return null
-        exerciseName != null -> tr(preset.exercisePrompt, exerciseName)
+        exerciseNames.size == 1 -> tr(preset.exercisePrompt, exerciseNames.single())
+        exerciseNames.isNotEmpty() -> tr(preset.generalPrompt) + " " +
+            tr("Limite-toi à ces exercices : %s.", exerciseNames.joinToString(", ") { "« $it »" })
         else -> tr(preset.generalPrompt)
     }
     return ask + "\n\n" + tr("Appuie-toi sur le fichier Track joint : le résumé chiffré est déjà calculé, les données brutes servent à vérifier. Distingue les séries des séances et précise les limites des données.")
@@ -132,30 +140,36 @@ private fun cell(text: String): String = text.replace("|", "/").replace("\n", " 
 
 /**
  * Prépare le résumé lisible et les données brutes d'un export. Les dates sont exprimées dans
- * [zone], celle du téléphone. [exerciseId] restreint l'export à un exercice et à ses objectifs.
+ * [zone], celle du téléphone. [exerciseIds] non vide restreint l'export à ces exercices et à
+ * leurs objectifs.
  */
 internal fun buildAnalysisData(
-    source: AnalysisSource, period: AnalysisPeriod, exerciseId: Int?, now: Instant, zone: ZoneId
+    source: AnalysisSource, period: AnalysisPeriod, exerciseIds: Set<Int>, now: Instant, zone: ZoneId
 ): AnalysisData {
+    val scoped = exerciseIds.isNotEmpty()
     val today = now.atZone(zone).toLocalDate()
     val from: LocalDate? = period.days?.let { today.minusDays(it - 1) }
     val fromMillis = from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE
-    val exercisesById = source.exercises.filter { exerciseId == null || it.id == exerciseId }.associateBy { it.id }
+    val exercisesById = source.exercises.filter { !scoped || it.id in exerciseIds }.associateBy { it.id }
     val records = source.records
         .filter { it.exerciseId in exercisesById && it.date >= fromMillis && it.date <= now.toEpochMilli() }
         .sortedWith(compareBy({ it.date }, { it.id }))
-    val goals = source.goals.filter { exerciseId == null || it.linkedExerciseId == exerciseId }
+    val goals = source.goals.filter { goal -> !scoped || goal.linkedExerciseId?.let { it in exerciseIds } == true }
     fun day(r: Record): LocalDate = Instant.ofEpochMilli(r.date).atZone(zone).toLocalDate()
     val sessionDays = records.mapTo(sortedSetOf()) { day(it) }
     val stats = AnalysisStats(sessionDays.size, records.mapTo(HashSet()) { it.exerciseId }.size, records.size, goals.size)
     val firstDay = from ?: sessionDays.firstOrNull() ?: today
-    val scopeName = exerciseId?.let { exercisesById[it]?.name }
+    val scopeNames = if (scoped) exercisesById.values.map { it.name }.sorted() else emptyList()
 
     val summary = buildString {
         append("# ").append(tr("Track — export pour analyse")).append("\n\n")
         append(tr("Exporté le %1\$s (fuseau %2\$s). Période : %3\$s, du %4\$s au %5\$s.",
             today.format(ISO_DAY), zone.id, tr(period.label), firstDay.format(ISO_DAY), today.format(ISO_DAY))).append('\n')
-        scopeName?.let { append(tr("Export limité à l'exercice « %s ».", it)).append('\n') }
+        when (scopeNames.size) {
+            0 -> Unit
+            1 -> append(tr("Export limité à l'exercice « %s ».", scopeNames.single())).append('\n')
+            else -> append(tr("Export limité aux exercices : %s.", scopeNames.joinToString(", ") { "« $it »" })).append('\n')
+        }
         if (source.currentBodyweightKg > 0f) append(tr("Poids du corps actuel : %s kg.", num(source.currentBodyweightKg))).append('\n')
 
         append("\n## ").append(tr("Vue d'ensemble")).append("\n\n")
@@ -205,7 +219,7 @@ internal fun buildAnalysisData(
                         .append(" | ").append(trend).append(" | ").append(byDay.lastKey().format(ISO_DAY)).append(" |\n")
                 }
 
-            if (exerciseId == null) {
+            if (exercisesById.size > 1) {
                 val byCategory = records.groupBy { exercisesById.getValue(it.exerciseId).category }
                     .entries.sortedByDescending { it.value.size }
                 append("\n## ").append(tr("Par catégorie")).append("\n\n")
@@ -239,7 +253,7 @@ internal fun buildAnalysisData(
             }
         }
 
-        val activity = if (exerciseId == null) filteredActivity(source.activity, from) else emptyList()
+        val activity = if (!scoped) filteredActivity(source.activity, from) else emptyList()
         if (activity.isNotEmpty()) {
             val steps = activity.map { it.optInt("steps") }
             append("\n## ").append(tr("Activité quotidienne (cet appareil)")).append("\n\n")
@@ -283,7 +297,7 @@ internal fun buildAnalysisData(
                 .apply { g.linkedExerciseId?.let { id -> source.exercises.firstOrNull { it.id == id }?.let { put("exercise", it.name) } } }
         }))
         .apply {
-            if (exerciseId == null) put("dailyActivity", JSONArray(filteredActivity(source.activity, from).map { entry ->
+            if (!scoped) put("dailyActivity", JSONArray(filteredActivity(source.activity, from).map { entry ->
                 JSONObject(entry.toString()).apply {
                     val key = optString("day")
                     runCatching { LocalDate.parse(key, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
@@ -300,4 +314,10 @@ private fun filteredActivity(activity: JSONArray, from: LocalDate?): List<JSONOb
     val start = from?.format(DateTimeFormatter.BASIC_ISO_DATE)
     return (0 until activity.length()).mapNotNull { activity.optJSONObject(it) }
         .filter { start == null || it.optString("day") >= start }
+}
+
+/** Nombre de séries de chaque exercice sur [period], pour le choix des exercices à analyser. */
+internal fun analysisSetCounts(source: AnalysisSource, period: AnalysisPeriod, now: Instant, zone: ZoneId): Map<Int, Int> {
+    val from = period.days?.let { now.atZone(zone).toLocalDate().minusDays(it - 1).atStartOfDay(zone).toInstant().toEpochMilli() } ?: Long.MIN_VALUE
+    return source.records.filter { it.date >= from && it.date <= now.toEpochMilli() }.groupingBy { it.exerciseId }.eachCount()
 }

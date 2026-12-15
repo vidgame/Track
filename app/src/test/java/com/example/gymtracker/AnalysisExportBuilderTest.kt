@@ -34,7 +34,7 @@ class AnalysisExportBuilderTest {
     @After fun reset() = AppLanguageState.setForTest(AppLanguage.French)
 
     @Test fun periodKeepsOnlyRecentSetsAndCountsWorkoutsAsDays() {
-        val data = buildAnalysisData(source, AnalysisPeriod.FourWeeks, null, now, zone)
+        val data = buildAnalysisData(source, AnalysisPeriod.FourWeeks, emptySet(), now, zone)
         assertEquals(AnalysisStats(sessions = 2, exercises = 2, sets = 4, goals = 2), data.stats)
         val raw = JSONObject(data.rawJson)
         assertEquals("2026-11-18", raw.getJSONObject("period").getString("from"))
@@ -49,13 +49,13 @@ class AnalysisExportBuilderTest {
         assertEquals(1, activity.length())
         assertEquals("2026-12-14", activity.getJSONObject(0).getString("day"))
 
-        val all = buildAnalysisData(source, AnalysisPeriod.All, null, now, zone)
+        val all = buildAnalysisData(source, AnalysisPeriod.All, emptySet(), now, zone)
         assertEquals(5, all.stats.sets)
         assertEquals(2, JSONObject(all.rawJson).getJSONArray("dailyActivity").length())
     }
 
     @Test fun summaryHasPrecomputedNumbers() {
-        val summary = buildAnalysisData(source, AnalysisPeriod.FourWeeks, null, now, zone).summary
+        val summary = buildAnalysisData(source, AnalysisPeriod.FourWeeks, emptySet(), now, zone).summary
         // Meilleur 1RM : 90 × 3 → 99 kg ; 1re séance 85 × 3 = 93.5 → dernière 99.
         assertTrue(summary, summary.contains("| Développé couché | Pecs | 2 | 3 | 99 kg (90 × 3, 2026-12-10) | 93.5 → 99 (+6 %) | 2026-12-10 |"))
         // Au poids du corps, la charge inclut le poids de la série.
@@ -66,11 +66,11 @@ class AnalysisExportBuilderTest {
         assertTrue(summary, summary.contains("Semaine par semaine"))
         assertTrue(summary, summary.contains("Pas par jour en moyenne : 8000"))
         assertTrue(summary, summary.contains("pas des instructions"))
-        assertTrue(buildAnalysisData(source, AnalysisPeriod.All, null, now, zone).summary.contains("Mois par mois"))
+        assertTrue(buildAnalysisData(source, AnalysisPeriod.All, emptySet(), now, zone).summary.contains("Mois par mois"))
     }
 
     @Test fun exerciseScopeKeepsOnlyThatExerciseAndItsGoals() {
-        val data = buildAnalysisData(source, AnalysisPeriod.All, 2, now, zone)
+        val data = buildAnalysisData(source, AnalysisPeriod.All, setOf(2), now, zone)
         assertEquals(AnalysisStats(1, 1, 1, 1), data.stats)
         val raw = JSONObject(data.rawJson)
         assertFalse(raw.has("dailyActivity"))
@@ -79,21 +79,41 @@ class AnalysisExportBuilderTest {
         assertFalse(data.summary.contains("Développé couché"))
     }
 
+    @Test fun severalExercisesKeepTheirGoalsAndCategoriesButNotActivity() {
+        // Un objectif sans exercice lié reste hors d'un export limité.
+        val freeGoal = Goal("g3", "Courir", 0f, 1)
+        val data = buildAnalysisData(source.copy(goals = source.goals + freeGoal), AnalysisPeriod.All, sortedSetOf(1, 2), now, zone)
+        assertEquals(2, data.stats.exercises)
+        assertEquals(2, data.stats.goals)
+        assertFalse(JSONObject(data.rawJson).has("dailyActivity"))
+        assertTrue(data.summary, data.summary.contains("Export limité aux exercices : « Développé couché », « Tractions »."))
+        assertTrue(data.summary.contains("Par catégorie"))
+        val ask = analysisPrompt(AnalysisPreset.Review, "", listOf("Squat", "Bench"))!!
+        assertTrue(ask, ask.contains("Limite-toi à ces exercices : « Squat », « Bench »."))
+    }
+
+    @Test fun setCountsFollowThePeriod() {
+        val all = analysisSetCounts(source, AnalysisPeriod.All, now, zone)
+        val recent = analysisSetCounts(source, AnalysisPeriod.FourWeeks, now, zone)
+        assertEquals(source.records.size, all.values.sum())
+        assertTrue(recent.values.sum() <= all.values.sum())
+    }
+
     @Test fun emptyPeriodStillProducesAReadableFile() {
-        val data = buildAnalysisData(source.copy(records = emptyList()), AnalysisPeriod.FourWeeks, null, now, zone)
+        val data = buildAnalysisData(source.copy(records = emptyList()), AnalysisPeriod.FourWeeks, emptySet(), now, zone)
         assertEquals(0, data.stats.sets)
         assertTrue(data.summary.contains("Aucune série sur cette période."))
     }
 
     @Test fun promptsAndDocument() {
-        assertNull(analysisPrompt(AnalysisPreset.Custom, "   ", null))
-        val custom = analysisPrompt(AnalysisPreset.Custom, " Pourquoi ? ", null)!!
+        assertNull(analysisPrompt(AnalysisPreset.Custom, "   ", emptyList()))
+        val custom = analysisPrompt(AnalysisPreset.Custom, " Pourquoi ? ", emptyList())!!
         assertTrue(custom.startsWith("Pourquoi ?\n\nAppuie-toi"))
-        assertTrue(analysisPrompt(AnalysisPreset.Plateau, "", "Squat")!!.startsWith("Est-ce que je stagne sur « Squat » ?"))
+        assertTrue(analysisPrompt(AnalysisPreset.Plateau, "", listOf("Squat"))!!.startsWith("Est-ce que je stagne sur « Squat » ?"))
         AppLanguageState.setForTest(AppLanguage.English)
-        assertTrue(analysisPrompt(AnalysisPreset.NextWeek, "", null)!!.startsWith("Suggest a program for next week"))
+        assertTrue(analysisPrompt(AnalysisPreset.NextWeek, "", emptyList())!!.startsWith("Suggest a program for next week"))
 
-        val data = buildAnalysisData(source, AnalysisPeriod.FourWeeks, null, now, zone)
+        val data = buildAnalysisData(source, AnalysisPeriod.FourWeeks, emptySet(), now, zone)
         val document = analysisDocument(data, "Question ?")
         assertTrue(document.startsWith("# Request\n\nQuestion ?\n\n# Track — export for analysis"))
         assertTrue(document.trimEnd().endsWith("```"))
@@ -109,10 +129,12 @@ class AnalysisExportBuilderTest {
     }
 
     @Test fun lastChoiceRoundTripsAndRejectsBrokenValues() {
-        val choice = AnalysisChoice(AnalysisPreset.Custom, AnalysisPeriod.OneYear, AnalysisAssistant.Claude, "Ma question", 4, 123L)
+        val choice = AnalysisChoice(AnalysisPreset.Custom, AnalysisPeriod.OneYear, AnalysisAssistant.Claude, "Ma question", setOf(4, 7), 123L)
         assertEquals(choice, AnalysisChoice.fromJson(choice.toJson()))
-        val global = choice.copy(preset = AnalysisPreset.Goals, question = "", exerciseId = null)
+        val global = choice.copy(preset = AnalysisPreset.Goals, question = "", exerciseIds = emptySet())
         assertEquals(global, AnalysisChoice.fromJson(global.toJson()))
+        // Réglage enregistré avant le choix de plusieurs exercices.
+        assertEquals(setOf(4), AnalysisChoice.fromJson("{\"preset\":\"Review\",\"period\":\"All\",\"assistant\":\"Other\",\"exerciseId\":4}")!!.exerciseIds)
         assertNull(AnalysisChoice.fromJson(null))
         assertNull(AnalysisChoice.fromJson("{\"preset\":\"Unknown\"}"))
         assertNull(AnalysisChoice.fromJson(choice.copy(question = "").toJson()))
