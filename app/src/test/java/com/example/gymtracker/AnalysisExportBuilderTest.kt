@@ -69,6 +69,25 @@ class AnalysisExportBuilderTest {
         assertTrue(buildAnalysisData(source, AnalysisPeriod.All, emptySet(), now, zone).summary.contains("Mois par mois"))
     }
 
+    @Test fun estimated1rmFollowsTheAppDefinition() {
+        // 20 × 30 : plus de 12 répétitions, aucune estimation (la performance dirait 40 kg).
+        // Traction sans poids du corps enregistré : aucune estimation (la performance dirait 12 kg).
+        val squat = Exercise(3, "Squat", "Jambes")
+        val dips = Exercise(4, "Dips", "Pecs", isBodyweight = true)
+        val longSets = AnalysisSource(
+            listOf(squat, dips),
+            listOf(Record(10, 3, at("2026-12-02"), 20f, 30), Record(11, 4, at("2026-12-03"), 10f, 6)),
+            emptyList(), emptySet(), 0f, JSONArray()
+        )
+        val summary = buildAnalysisData(longSets, AnalysisPeriod.FourWeeks, emptySet(), now, zone).summary
+        assertTrue(summary, summary.contains("| Squat | Jambes | 1 | 1 | — | — | 2026-12-02 |"))
+        assertTrue(summary, summary.contains("| Dips | Pecs | 1 | 1 | — | — | 2026-12-03 |"))
+        // Le meilleur 1RM estimé ignore la série longue, même plus lourde en performance.
+        val mixed = longSets.copy(records = longSets.records + Record(12, 3, at("2026-12-04"), 30f, 5))
+        val mixedSummary = buildAnalysisData(mixed, AnalysisPeriod.FourWeeks, emptySet(), now, zone).summary
+        assertTrue(mixedSummary, mixedSummary.contains("| Squat | Jambes | 2 | 2 | 35 kg (30 × 5, 2026-12-04) | 35 |"))
+    }
+
     @Test fun exerciseScopeKeepsOnlyThatExerciseAndItsGoals() {
         val data = buildAnalysisData(source, AnalysisPeriod.All, setOf(2), now, zone)
         assertEquals(AnalysisStats(1, 1, 1, 1), data.stats)

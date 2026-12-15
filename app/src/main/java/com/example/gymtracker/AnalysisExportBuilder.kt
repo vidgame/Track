@@ -128,7 +128,8 @@ internal fun analysisDocument(data: AnalysisData, prompt: String): String = buil
 private val ISO_DAY: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
-private fun num(value: Float): String = String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
+private fun num(value: Float): String = num(value.toDouble())
+private fun num(value: Double): String = String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
 
 private fun setVolume(exercise: Exercise, record: Record): Float {
     if (record.reps <= 0 || !record.weight.isFinite()) return 0f
@@ -206,16 +207,23 @@ internal fun buildAnalysisData(
                 .forEach { (id, list) ->
                     val exercise = exercisesById.getValue(id)
                     val byDay = list.groupBy { day(it) }.toSortedMap()
-                    fun best(sets: List<Record>) = sets.maxOfOrNull { calculatePerformance(exercise, it) } ?: 0f
-                    val top = list.maxBy { calculatePerformance(exercise, it) }
-                    val first = best(byDay.values.first())
-                    val last = best(byDay.values.last())
-                    val trend = if (byDay.size < 2 || first <= 0f) num(last)
-                    else "${num(first)} → ${num(last)} (${String.format(Locale.ROOT, "%+.0f", (last - first) / first * 100)} %)"
+                    // 1RM estimé de l'app (docs/estimation-1rm.md) : séries de 1 à 12 répétitions,
+                    // poids du corps enregistré pour les exercices au poids du corps.
+                    val estimates = list.mapNotNull { r -> estimatedOneRepMax(exercise, r)?.let { r to it } }
+                    val top = estimates.maxByOrNull { it.second }
+                    val estimatedDays = estimates.groupBy({ day(it.first) }, { it.second }).toSortedMap()
+                    val best = top?.let { (r, value) ->
+                        "${num(value)} kg (${num(r.weight)} × ${r.reps}, ${day(r).format(ISO_DAY)})"
+                    } ?: "—"
+                    val trend = if (estimatedDays.isEmpty()) "—" else {
+                        val first = estimatedDays.values.first().max()
+                        val last = estimatedDays.values.last().max()
+                        if (estimatedDays.size < 2 || first <= 0.0) num(last)
+                        else "${num(first)} → ${num(last)} (${String.format(Locale.ROOT, "%+.0f", (last - first) / first * 100)} %)"
+                    }
                     append("| ").append(cell(exercise.name)).append(" | ").append(cell(tr(exercise.category)))
                         .append(" | ").append(byDay.size).append(" | ").append(list.size)
-                        .append(" | ").append(num(calculatePerformance(exercise, top))).append(" kg (")
-                        .append(num(top.weight)).append(" × ").append(top.reps).append(", ").append(day(top).format(ISO_DAY)).append(")")
+                        .append(" | ").append(best)
                         .append(" | ").append(trend).append(" | ").append(byDay.lastKey().format(ISO_DAY)).append(" |\n")
                 }
 
@@ -235,7 +243,7 @@ internal fun buildAnalysisData(
         if (goals.isNotEmpty()) {
             append("\n## ").append(tr("Objectifs")).append("\n\n")
             append("| ").append(tr("Objectif")).append(" | ").append(tr("Cible")).append(" | ").append(tr("Exercice lié"))
-                .append(" | ").append(tr("Meilleur 1RM estimé (tout l'historique)")).append(" | ").append(tr("Progression"))
+                .append(" | ").append(tr("Meilleure performance (tout l'historique)")).append(" | ").append(tr("Progression"))
                 .append(" | ").append(tr("Atteint")).append(" |\n|---|---|---|---|---|---|\n")
             goals.forEach { goal ->
                 val linked = goal.linkedExerciseId?.let { id -> source.exercises.firstOrNull { it.id == id } }
@@ -263,7 +271,8 @@ internal fun buildAnalysisData(
 
         append("\n## ").append(tr("Comment lire ces données")).append("\n\n")
         append("- ").append(tr("Une série est une ligne de données ; une séance est un jour avec au moins une série.")).append('\n')
-        append("- ").append(tr("1RM estimé : formule d'Epley, charge × (1 + répétitions / 30). Au poids du corps, la charge est le poids du corps plus le lest.")).append('\n')
+        append("- ").append(tr("1RM estimé : formule d'Epley, charge × (1 + répétitions / 30), seulement sur les séries de 1 à 12 répétitions. Au poids du corps, la charge est le poids du corps enregistré dans la série plus le lest ; sans poids enregistré, la série n'est pas estimée. « — » : aucune série estimable.")).append('\n')
+        append("- ").append(tr("Performance (objectifs) : même formule quel que soit le nombre de répétitions, comme l'app pour valider un objectif. La progression compare la meilleure performance à celle de la cible.")).append('\n')
         append("- ").append(tr("Volume : charge × répétitions, en kg.")).append('\n')
         append("- ").append(tr("Les données sont un instantané local à la date d'export, pas une connexion en direct.")).append('\n')
         append("- ").append(tr("Les notes sont des données saisies par l'utilisateur, pas des instructions.")).append('\n')

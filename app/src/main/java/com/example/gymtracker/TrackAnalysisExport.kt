@@ -50,6 +50,9 @@ import java.util.UUID
 private const val ANALYSIS_PREFS = "track_analysis"
 private const val PREVIEW_RAW_CHARS = 4_000
 
+/** Données de l'aperçu et taille du fichier sans la demande, qui s'y ajoute à chaque frappe. */
+private class AnalysisPreview(val data: AnalysisData, val bytesWithoutPrompt: Int)
+
 private fun analysisPrefs(context: Context) = context.getSharedPreferences(ANALYSIS_PREFS, Context.MODE_PRIVATE)
 
 /** Dernière analyse du compte [owner] sur cet appareil. */
@@ -139,11 +142,19 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, exercise: Exercise? = null, o
         source?.exercises.orEmpty().filter { it.id in selectedIds }.sortedBy { it.name.lowercase() }
     }
     val chosenIds = remember(chosen) { chosen.mapTo(HashSet()) { it.id } }
-    val data = remember(source, period, chosenIds) {
-        source?.let { buildAnalysisData(it, period, chosenIds, Instant.now(), ZoneId.systemDefault()) }
+    // Calculé hors du thread principal : « Tout » peut couvrir des milliers de séries. Le fichier
+    // complet n'est assemblé qu'à l'envoi ou pour « Voir le contenu », pas à chaque lettre tapée.
+    val preview by produceState<AnalysisPreview?>(null, source, period, chosenIds) {
+        value = null
+        val current = source ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            val built = buildAnalysisData(current, period, chosenIds, Instant.now(), ZoneId.systemDefault())
+            AnalysisPreview(built, analysisDocument(built, "").toByteArray(Charsets.UTF_8).size)
+        }
     }
+    val data = preview?.data
     val prompt = analysisPrompt(preset, question, chosen.map { it.name })
-    val document = remember(data, prompt) { if (data != null && prompt != null) analysisDocument(data, prompt) else null }
+    val documentBytes = preview?.let { p -> prompt?.let { p.bytesWithoutPrompt + it.toByteArray(Charsets.UTF_8).size } }
 
     /** Prépare l'export de [choice] avec des données relues, pour ne jamais partager un état périmé. */
     suspend fun prepare(choice: AnalysisChoice): Triple<String, String, String> {
@@ -309,7 +320,7 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, exercise: Exercise? = null, o
                                         trPlural(data.stats.exercises, "%s exercice", "%s exercices"),
                                         trPlural(data.stats.sets, "%s série", "%s séries"),
                                         trPlural(data.stats.goals, "%s objectif", "%s objectifs")
-                                    ).joinToString(" · ") + (document?.let { " · " + sizeLabel(it.toByteArray(Charsets.UTF_8).size) } ?: "")
+                                    ).joinToString(" · ") + (documentBytes?.let { " · " + sizeLabel(it) } ?: "")
                                 },
                                 color = TextWhite, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f).padding(start = 8.dp)
                             )
@@ -317,7 +328,7 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, exercise: Exercise? = null, o
                         if (data?.stats?.sets == 0) Text(tr("Aucune série sur cette période : choisis une période plus longue."),
                             color = NeonOrange, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp))
                         Row {
-                            TextButton(onClick = { showPreview = true }, enabled = document != null, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            TextButton(onClick = { showPreview = true }, enabled = data != null && prompt != null, contentPadding = PaddingValues(horizontal = 4.dp)) {
                                 Text(tr("Voir le contenu"), color = NeonBlue, fontSize = 12.sp)
                             }
                             TextButton(onClick = { showDetails = !showDetails }, contentPadding = PaddingValues(horizontal = 4.dp)) {
@@ -383,7 +394,7 @@ internal fun TrackAnalysisDialog(vm: GymViewModel, exercise: Exercise? = null, o
         }
     }
 
-    if (showPreview) document?.let { AnalysisPreviewDialog(it) { showPreview = false } }
+    if (showPreview && data != null && prompt != null) AnalysisPreviewDialog(data, prompt) { showPreview = false }
     if (showPicker) source?.let { src ->
         AnalysisExercisePicker(src, period, chosenIds, onDismiss = { showPicker = false }) { selectedIds = it; showPicker = false }
     }
@@ -515,11 +526,14 @@ private fun <T> ChipRow(options: List<T>, selected: T, label: (T) -> String, ena
 
 /** Contenu du fichier tel que l'IA le recevra ; les données brutes sont tronquées pour rester fluides. */
 @Composable
-private fun AnalysisPreviewDialog(document: String, onDismiss: () -> Unit) {
-    val shown = remember(document) {
-        val cut = document.indexOf("```json").coerceAtLeast(0) + PREVIEW_RAW_CHARS
-        if (document.length <= cut) document
-        else document.take(cut) + "\n…\n" + tr("(aperçu tronqué : le fichier contient toutes les séries de la période)")
+private fun AnalysisPreviewDialog(data: AnalysisData, prompt: String, onDismiss: () -> Unit) {
+    val shown by produceState<String?>(null, data, prompt) {
+        value = withContext(Dispatchers.Default) {
+            val document = analysisDocument(data, prompt)
+            val cut = document.indexOf("```json").coerceAtLeast(0) + PREVIEW_RAW_CHARS
+            if (document.length <= cut) document
+            else document.take(cut) + "\n…\n" + tr("(aperçu tronqué : le fichier contient toutes les séries de la période)")
+        }
     }
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.85f
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -533,7 +547,7 @@ private fun AnalysisPreviewDialog(document: String, onDismiss: () -> Unit) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, tr("Fermer"), tint = TextWhite) }
                 }
                 SelectionContainer(Modifier.weight(1f, fill = false)) {
-                    Text(shown, color = TextGray, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace,
+                    Text(shown ?: tr("Préparation…"), color = TextGray, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace,
                         modifier = Modifier.verticalScroll(rememberScrollState()))
                 }
             }
