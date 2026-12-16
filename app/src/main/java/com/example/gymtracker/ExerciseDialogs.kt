@@ -275,7 +275,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = weight,
-                        onValueChange = { weight = it },
+                        onValueChange = { weight = it; validationError = false },
                         label = { Text(if (isBodyweight) tr("Leste") else tr("Poids")) },
                         placeholder = if (isBodyweight) ({ Text("0") }) else null,
                         suffix = { Text("kg") },
@@ -284,13 +284,13 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray, focusedSuffixColor = TextWhite, unfocusedSuffixColor = TextGray)
                     )
-                    OutlinedTextField(value = reps, onValueChange = { reps = it }, label = { Text(tr("Reps")) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray))
+                    OutlinedTextField(value = reps, onValueChange = { reps = it; validationError = false }, label = { Text(tr("Reps")) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray))
                 }
                 if (isBodyweight) {
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = bodyweightInput,
-                        onValueChange = { bodyweightInput = it },
+                        onValueChange = { bodyweightInput = it; validationError = false },
                         label = { Text(tr("Poids du corps")) },
                         suffix = { Text("kg") },
                         modifier = Modifier.fillMaxWidth(),

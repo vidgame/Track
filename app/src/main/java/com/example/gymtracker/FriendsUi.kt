@@ -35,6 +35,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 // Onglet « Amis » de l'écran Records : code ami, demandes, liste d'amis et records des amis.
 // Aucun champ de texte libre n'est envoyé à qui que ce soit (seul le code ami est saisi).
@@ -50,6 +51,8 @@ internal fun FriendsTab(vm: GymViewModel) {
     val message by friends.message.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val googleSignIn = rememberGoogleAccountSignIn()
+    val signInScope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<SocialPerson?>(null) }
     var reporting by remember { mutableStateOf<SocialPerson?>(null) }
     var removing by remember { mutableStateOf<SocialPerson?>(null) }
@@ -64,7 +67,18 @@ internal fun FriendsTab(vm: GymViewModel) {
     Box(Modifier.fillMaxSize()) {
         when {
             uid == null -> FriendsMessage(Icons.Rounded.Lock, tr("Connecte-toi avec Google"),
-                tr("La fonction Amis a besoin d'un compte Google. En mode invité, tes données restent sur ce téléphone."))
+                tr("La fonction Amis a besoin d'un compte Google. En mode invité, tes données restent sur ce téléphone."),
+                actionLabel = tr("Se connecter"),
+                onAction = {
+                    // Même connexion que le bouton « Se connecter » du profil (les données invité sont gardées).
+                    signInScope.launch {
+                        when (val outcome = googleSignIn.signIn()) {
+                            is GoogleSignInOutcome.SignedIn -> vm.loginUser(LoginRequest.Google(outcome.idToken, outcome.email))
+                            GoogleSignInOutcome.Cancelled -> Unit
+                            is GoogleSignInOutcome.Failed -> snackbar.showSnackbar(outcome.message)
+                        }
+                    }
+                })
             banned -> FriendsMessage(Icons.Rounded.Block, tr("Fonction Amis indisponible"),
                 tr("Ce compte a été exclu de la fonction Amis après des signalements. Tes séances et tes records ne sont pas touchés."))
             !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = NeonPurple) }
@@ -144,7 +158,13 @@ private fun shareFriendCode(context: Context, code: String) {
 }
 
 @Composable
-private fun FriendsMessage(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
+private fun FriendsMessage(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {}
+) {
     Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp).background(NeonPurple.copy(alpha = 0.08f), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = NeonPurple, modifier = Modifier.size(30.dp))
@@ -152,6 +172,13 @@ private fun FriendsMessage(icon: androidx.compose.ui.graphics.vector.ImageVector
         Text(title, color = TextWhite, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
         Text(description, color = TextGray, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (actionLabel != null) {
+            Button(
+                onClick = onAction,
+                modifier = Modifier.padding(top = 24.dp).heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = NeonPurple, contentColor = DarkBg)
+            ) { Text(actionLabel, fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
 

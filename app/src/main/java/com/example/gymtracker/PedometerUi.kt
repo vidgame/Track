@@ -400,7 +400,7 @@ private fun weekStartForOffset(offset: Int, today: LocalDate): Long =
 
 private fun weekStartForDayKey(dayKey: String): Long = startOfWeek(dayKeyToMillis(dayKey))
 
-private fun formatShortDate(millis: Long): String = SimpleDateFormat("dd/MM", uiLocale()).format(Date(millis))
+private fun formatShortDate(millis: Long): String = SimpleDateFormat(shortDayMonthPattern(), uiLocale()).format(Date(millis))
 
 private fun buildWeekSeries(history: List<StepHistoryEntry>, weekOffset: Int, today: LocalDate): List<StepChartPoint> {
     val byDay = history.associate { it.dayKey to it.steps }

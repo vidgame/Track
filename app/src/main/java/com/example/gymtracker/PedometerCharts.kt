@@ -43,7 +43,7 @@ private fun PedometerHistoryChart(points: List<StepChartPoint>) {
     if (points.isEmpty()) return
 
     val density = LocalDensity.current
-    val axisDateFormat = remember { SimpleDateFormat("dd/MM", uiLocale()) }
+    val axisDateFormat = remember { SimpleDateFormat(shortDayMonthPattern(), uiLocale()) }
     val tooltipDateFormat = remember { SimpleDateFormat("EEE d MMM", uiLocale()) }
     val maxVal = (points.maxOf { it.steps }.toFloat() * 1.15f).coerceAtLeast(1f)
     val minVal = 0f

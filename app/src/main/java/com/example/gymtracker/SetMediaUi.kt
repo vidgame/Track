@@ -451,7 +451,7 @@ private fun SeriesMediaPage(
                         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text(tr("Charge"), color = TextGray, fontSize = 11.sp)
-                                Text(exercise?.let { formatWeightDisplay(it, record) } ?: "${record.weight} kg",
+                                Text(exercise?.let { formatWeightDisplay(it, record) } ?: "${formatKgNumber(record.weight)} kg",
                                     color = TextWhite, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Column {

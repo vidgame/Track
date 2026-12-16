@@ -15,8 +15,27 @@ class LiftShareDataTest {
     }
 
     @Test fun assistedSetsKeepTheirAssistanceInTheHistoryLabel() {
-        assertEquals("PDC 83.0kg − 15.0kg", formatWeightDisplay(exercise, record.copy(weight = -15f)))
-        assertEquals("PDC − 15.0kg", formatWeightDisplay(exercise, record.copy(weight = -15f, bodyweightKg = 0f)))
+        assertEquals("PDC 83 kg − 15 kg", formatWeightDisplay(exercise, record.copy(weight = -15f)))
+        assertEquals("PDC − 15 kg", formatWeightDisplay(exercise, record.copy(weight = -15f, bodyweightKg = 0f)))
+    }
+
+    @Test fun historyLoadsUseTheDecimalSeparatorOfTheLanguage() {
+        val barbell = exercise.copy(isBodyweight = false)
+        assertEquals("100 kg", formatWeightDisplay(barbell, record.copy(weight = 100f)))
+        assertEquals("102,5 kg", formatWeightDisplay(barbell, record.copy(weight = 102.5f)))
+        assertEquals("PDC 82,5 kg + 12,5 kg", formatWeightDisplay(exercise, record.copy(weight = 12.5f, bodyweightKg = 82.5f)))
+        AppLanguageState.setForTest(AppLanguage.English)
+        try {
+            assertEquals("102.5 kg", formatWeightDisplay(barbell, record.copy(weight = 102.5f)))
+        } finally {
+            AppLanguageState.setForTest(AppLanguage.French)
+        }
+    }
+
+    @Test fun performanceIsRoundedToOneDecimalNotTruncated() {
+        assertEquals("116,7", formatPerformance(calculate1RM(100f, 5)))
+        assertEquals("115,5", formatPerformance(calculate1RM(105f, 3)))
+        assertEquals("100", formatPerformance(100f))
     }
 
     @Test fun bodyMassAndNotesCannotChangePublicShareData() {

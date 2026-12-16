@@ -839,7 +839,8 @@ private fun enPhysiquePhotosUi(): Map<String, String> = mapOf(
     "Photos de physique · récupération %s/%s" to "Physique photos · restoring %s/%s",
     "Physique" to "Physique",
     "Photo Google Drive invalide." to "Invalid Google Drive photo.",
-    "%s ajoutée(s). Envoi vers Google Drive…" to "%s added. Uploading to Google Drive…",
+    "%s photo ajoutée. Envoi vers Google Drive…" to "%s photo added. Uploading to Google Drive…",
+    "%s photos ajoutées. Envoi vers Google Drive…" to "%s photos added. Uploading to Google Drive…",
     "%s · synchronisation Google Drive…" to "%s · syncing with Google Drive…",
     "%s · sauvegardées sur ton Google Drive" to "%s · backed up to your Google Drive",
     "Sauvegarder sur Google Drive" to "Back up to Google Drive",
@@ -852,7 +853,8 @@ private fun enPhysiquePhotosUi(): Map<String, String> = mapOf(
     "%s · suis ton évolution" to "%s · track your progress",
     "Suis l’évolution de ton physique, photo après photo." to "Track how your physique changes, photo by photo.",
     "Ouvrir les photos de physique" to "Open physique photos",
-    "%s ajoutée(s) sur ce téléphone." to "%s added on this phone.",
+    "%s photo ajoutée sur ce téléphone." to "%s photo added on this phone.",
+    "%s photos ajoutées sur ce téléphone." to "%s photos added on this phone.",
     "L’import a échoué. Réessaie." to "Import failed. Try again.",
     "Impossible d’ouvrir tes photos de physique. Réessaie." to "Couldn't open your physique photos. Try again.",
     "%s · sur cet appareil uniquement" to "%s · on this device only",
@@ -954,7 +956,7 @@ private fun enProfileUi(): Map<String, String> = mapOf(
     "Fermer le profil" to "Close profile",
     "Photo de profil" to "Profile picture",
     "Changer la photo de profil" to "Change profile picture",
-    "Edit PDP" to "Edit profile picture",
+    "Modifier la photo de profil" to "Edit profile picture",
     "Edit Pseudo" to "Edit username",
     "Sauvegarde désactivée" to "Backup disabled",
     "Cloud : %s" to "Cloud: %s",
@@ -1230,6 +1232,10 @@ private fun enTimerScreen(): Map<String, String> = mapOf(
     "Relancer" to "Restart",
     "Pause@@bouton du minuteur" to "Pause",
     "Démarrer" to "Start",
+    "Retirer 10 secondes" to "Remove 10 seconds",
+    "Retirer 30 secondes" to "Remove 30 seconds",
+    "Ajouter 10 secondes" to "Add 10 seconds",
+    "Ajouter 30 secondes" to "Add 30 seconds",
     "Réinitialiser" to "Reset",
     "Temps Personnalisé" to "Custom time",
     "Saisis une durée valide supérieure à zéro." to "Enter a valid duration greater than zero.",
@@ -1400,16 +1406,18 @@ private fun enUpdateSignaturePolicy(): Map<String, String> = mapOf(
 // --- WorkoutChartUi.kt ---
 private fun enWorkoutChartUi(): Map<String, String> = mapOf(
     "Performance" to "Performance",
+    "%s point" to "%s point",
+    "%s points" to "%s points",
     "Touchez un point pour voir la séance" to "Touch a point to see the workout",
 )
 
 // --- WorkoutData.kt ---
 private fun enWorkoutData(): Map<String, String> = mapOf(
-    "PDC %skg + %skg" to "BW %skg + %skg",
-    "PDC %skg − %skg" to "BW %skg − %skg",
-    "PDC %skg" to "BW %skg",
-    "PDC + %skg" to "BW + %skg",
-    "PDC − %skg" to "BW − %skg",
+    "PDC %s kg + %s kg" to "BW %s kg + %s kg",
+    "PDC %s kg − %s kg" to "BW %s kg − %s kg",
+    "PDC %s kg" to "BW %s kg",
+    "PDC + %s kg" to "BW + %s kg",
+    "PDC − %s kg" to "BW − %s kg",
     "PDC" to "BW",
     "Compte local non initialisé" to "Local account not initialized",
 )

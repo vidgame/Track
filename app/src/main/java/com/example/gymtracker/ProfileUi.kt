@@ -92,7 +92,7 @@ internal fun ProfileOverview(
                 modifier = Modifier.align(Alignment.BottomEnd).size(40.dp)
                     .background(NeonBlue, CircleShape).border(3.dp, CardBg, CircleShape)
             ) {
-                Icon(Icons.Rounded.Edit, tr("Edit PDP"), tint = DarkBg, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Edit, tr("Modifier la photo de profil"), tint = DarkBg, modifier = Modifier.size(16.dp))
             }
         }
         if (imageLoading) {

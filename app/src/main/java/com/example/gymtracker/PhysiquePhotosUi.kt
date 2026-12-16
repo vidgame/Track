@@ -110,8 +110,8 @@ internal fun PhysiquePhotosDialog(owner: String, driveActions: DriveMediaActions
             var added = 0
             try {
                 uris.forEach { store.add(owner, it, captured); added++ }
-                message = if (driveOn && drive.automatic) tr("%s ajoutée(s). Envoi vers Google Drive…", photoCount(added))
-                    else tr("%s ajoutée(s) sur ce téléphone.", photoCount(added))
+                message = if (driveOn && drive.automatic) trPlural(added, "%s photo ajoutée. Envoi vers Google Drive…", "%s photos ajoutées. Envoi vers Google Drive…")
+                    else trPlural(added, "%s photo ajoutée sur ce téléphone.", "%s photos ajoutées sur ce téléphone.")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 CrashReporting.recordNonFatal(context, "Photos de physique", e)
