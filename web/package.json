@@ -1,0 +1,19 @@
+{
+  "name": "track-web",
+  "private": true,
+  "version": "0.1.0-prealpha",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test --experimental-strip-types src/**/*.test.ts src/*.test.ts"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

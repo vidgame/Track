@@ -1,0 +1,63 @@
+// Entry point: hash routes, bottom navigation (GymBottomBar), redraw on every data change.
+//   #        home              #e/<id>   one exercise
+//   #r       goals and score   #r/best   best sets
+//   #t       rest timer        #p        profile and data
+import "./styles.css";
+import * as store from "./store.ts";
+import { onTimer } from "./timer.ts";
+import { persist } from "./storage.ts";
+import { $, icon } from "./ui/dom.ts";
+import { homeView } from "./ui/home.ts";
+import { exerciseView } from "./ui/exercise.ts";
+import { recordsView } from "./ui/records.ts";
+import { timerTab, timerView } from "./ui/timerView.ts";
+import { profileView } from "./ui/profile.ts";
+
+const nav = $("nav.bottom");
+nav.innerHTML = [["#", "home", "Accueil"], ["#r", "trophy", "Records"], ["#t", "timer", "Minuteur"]]
+  .map(([href, name, label]) => `<a href="${href}" data-tab="${href}">${icon(name as "home")}<span>${label}</span></a>`).join("");
+
+let dispose: (() => void) | void;
+let lastRoute = "";
+
+function render() {
+  const hash = location.hash || "#";
+  const [route, arg] = hash.slice(1).split("/");
+  const main = document.createElement("main");
+  dispose?.();
+  dispose = undefined;
+  if (route === "e" && arg) exerciseView(main, Number(arg));
+  else if (route === "r") recordsView(main, arg === "best" ? "best" : "goals");
+  else if (route === "t") dispose = timerView(main);
+  else if (route === "p") profileView(main);
+  else homeView(main);
+  const tab = route === "r" ? "#r" : route === "t" ? "#t" : "#";
+  nav.querySelectorAll<HTMLElement>("a").forEach(a => {
+    a.classList.toggle("on", a.dataset.tab === tab);
+    if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  $("main").replaceWith(main);
+  // A new screen starts at the top; a redraw of the same screen (data changed) keeps the position.
+  if (hash !== lastRoute) scrollTo(0, 0);
+  lastRoute = hash;
+  timerTab();
+}
+
+addEventListener("hashchange", render);
+store.onChange(() => { if (!document.querySelector("dialog[open]")) render(); else queueRedraw(); });
+onTimer(timerTab);
+
+/** A change made from a dialog is drawn once the dialog closes, so an open form is never replaced. */
+function queueRedraw() {
+  const dialog = document.querySelector("dialog[open]");
+  dialog?.addEventListener("close", () => setTimeout(render), { once: true });
+}
+
+store.load().catch(() => {
+  document.body.insertAdjacentHTML("afterbegin", `<p class="card notice" style="margin:16px">Ce navigateur refuse le stockage local (navigation privée ?) : tes données ne seront pas conservées.</p>`);
+}).finally(render);
+persist();
+
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
