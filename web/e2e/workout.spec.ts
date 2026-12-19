@@ -70,3 +70,40 @@ test("data stays after a reload", async ({ page }) => {
   await page.goto("./");
   await expect(page.locator(".exercise-card")).toContainText("Bras");
 });
+
+test("pro mode: an invalid RIR is refused, a valid one is saved", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const dialog = page.locator("dialog[open]");
+  await dialog.locator("input[name=name]").fill("Presse");
+  await dialog.locator("select[name=category]").selectOption("Jambes");
+  await dialog.getByRole("button", { name: "Créer" }).click();
+
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  const log = page.locator("dialog[open]");
+  await log.locator("input[name=weight]").fill("100");
+  await log.locator("input[name=reps]").fill("5");
+  await log.getByRole("switch", { name: "Mode pro" }).check();
+  await log.getByRole("button", { name: "RIR", exact: true }).click();
+  await log.locator("input[name=effort]").fill("12");
+  await log.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(log.locator(".effort-hint")).toHaveText("Le RIR doit être un nombre entier entre 0 et 10.");
+  await expect(log).toBeVisible();
+  // Switching scale clears the value, as on Android; letters are filtered out of a RIR.
+  await log.getByRole("button", { name: "RPE", exact: true }).click();
+  await expect(log.locator("input[name=effort]")).toHaveValue("");
+  await log.getByRole("button", { name: "RIR", exact: true }).click();
+  await log.locator("input[name=effort]").pressSequentially("2a");
+  await expect(log.locator("input[name=effort]")).toHaveValue("2");
+  await log.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(log).toBeHidden();
+
+  await expect(page.locator(".log")).toContainText("RIR 2");
+  // As on Android, the Performance curve stays plain Epley (100 × (1 + 5/30)): the reserve only
+  // feeds the estimated 1RM of the progression score.
+  await expect(page.getByTestId("workout-progression-chart")).toContainText("116,7");
+  await page.locator(".log").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Modifier" }).click();
+  await expect(page.locator("dialog[open]").getByRole("switch", { name: "Mode pro" })).toBeChecked();
+  await expect(page.locator("dialog[open] input[name=effort]")).toHaveValue("2");
+});

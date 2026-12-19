@@ -183,50 +183,81 @@ export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
   let proMode = existing ? existing.rir != null || existing.rpe != null || pref("proMode", false) : pref("proMode", false);
   let scale: EffortScale = existing?.rpe != null ? "RPE" : existing?.rir != null ? "RIR" : pref<EffortScale>("effortScale", "RIR");
   const effortValue = existing?.rir != null ? String(existing.rir) : existing?.rpe != null ? formatRpe(existing.rpe) : "";
+  // A set that already has a RIR / RPE opens in pro mode on its own scale; changing them then does
+  // not touch the device preferences (as on Android).
+  const savedEffort = existing != null && (existing.rir != null || existing.rpe != null);
+  const kg = (name: string, value: string, label: string, placeholder = "", extra = "") =>
+    `<label class="field outlined"><span>${label}</span><span class="with-suffix"><input type="text" inputmode="decimal" name="${name}" autocomplete="off" value="${value}" placeholder="${placeholder}"${extra}><em>kg</em></span></label>`;
   openDialog(`
-    <h3>${existing ? "Modifier la série" : "Nouvelle série"}</h3>
-    <p class="muted">${esc(exercise.name)}</p>
-    <form method="dialog">
-      <label class="field"><span>Date</span><input type="datetime-local" name="date" required value="${localInputValue(existing?.date ?? Date.now())}"></label>
+    <div class="dialog-head">
+      <span class="dialog-icon">${icon(existing ? "edit" : "plus")}</span>
+      <h3>${existing ? "Modifier la série" : "Nouvelle série"}</h3>
+      <p class="muted">${esc(exercise.name)}</p>
+    </div>
+    <form method="dialog" class="log-form">
+      <label class="date-card">${icon("calendar")}<input type="datetime-local" name="date" required aria-label="Date de la série" value="${localInputValue(existing?.date ?? Date.now())}"></label>
       <div class="grid2">
-        <label class="field"><span>${exercise.isBodyweight ? "Lest (kg)" : "Poids (kg)"}</span><input type="text" inputmode="decimal" name="weight" autocomplete="off" autofocus value="${last ? inputNum(last.weight) : ""}" placeholder="${exercise.isBodyweight ? "0" : ""}"></label>
-        <label class="field"><span>Répétitions</span><input type="text" inputmode="numeric" name="reps" autocomplete="off" value="${last ? last.reps : ""}"></label>
+        ${kg("weight", last ? inputNum(last.weight) : "", exercise.isBodyweight ? "Lest" : "Poids", exercise.isBodyweight ? "0" : "", " autofocus")}
+        <label class="field outlined"><span>Reps</span><input type="text" inputmode="numeric" name="reps" autocomplete="off" value="${last ? last.reps : ""}"></label>
       </div>
-      ${exercise.isBodyweight ? `<label class="field"><span>Poids du corps (kg)</span><input type="text" inputmode="decimal" name="bodyweight" autocomplete="off" value="${defaultBodyweight ? inputNum(defaultBodyweight) : ""}"></label>` : ""}
-      <label class="field"><span>Note (facultative)</span><textarea name="note" maxlength="5000">${esc(existing?.note ?? "")}</textarea></label>
-      <label class="switch"><input type="checkbox" name="pro"${proMode ? " checked" : ""}> Mode pro <button type="button" class="icon-btn" data-info aria-label="À propos du RIR et du RPE">${icon("info")}</button></label>
+      ${exercise.isBodyweight ? kg("bodyweight", defaultBodyweight ? inputNum(defaultBodyweight) : "", "Poids du corps") : ""}
+      <div class="pro-row">
+        <span>Mode pro</span>
+        <button type="button" class="icon-btn" data-info aria-label="À propos du RIR et du RPE">${icon("info")}</button>
+        <label class="toggle"><input type="checkbox" role="switch" name="pro" aria-label="Mode pro"${proMode ? " checked" : ""}><i></i></label>
+      </div>
       <div class="pro" ${proMode ? "" : "hidden"}>
         <div class="chips"><button type="button" class="chip" data-scale="RIR">RIR</button><button type="button" class="chip" data-scale="RPE">RPE</button></div>
-        <label class="field"><span class="effort-label"></span><input type="text" inputmode="decimal" name="effort" autocomplete="off" value="${esc(effortValue)}"></label>
+        <label class="field outlined"><span class="effort-label"></span><input type="text" inputmode="decimal" name="effort" autocomplete="off" value="${esc(effortValue)}"></label>
         <p class="hint effort-hint"></p>
       </div>
+      <label class="field outlined"><span>Notes</span><textarea name="note" maxlength="5000" rows="2">${esc(existing?.note ?? "")}</textarea></label>
       <p class="error" hidden></p>
-      <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">${existing ? "Valider" : "Enregistrer"}</button></div>
+      <button class="btn primary big">${existing ? "Valider" : "Enregistrer"}</button>
     </form>`, (d, close) => {
     const form = $<HTMLFormElement>("form", d);
     const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | null;
+    let effortError = false;
     const drawScale = () => {
-      d.querySelectorAll<HTMLElement>("[data-scale]").forEach(b => b.classList.toggle("on", b.dataset.scale === scale));
+      d.querySelectorAll<HTMLElement>("[data-scale]").forEach(b => {
+        b.classList.toggle("on", b.dataset.scale === scale);
+        b.setAttribute("aria-pressed", String(b.dataset.scale === scale));
+      });
       $(".effort-label", d).textContent = scale === "RIR" ? "RIR (facultatif)" : "RPE (facultatif)";
-      $(".effort-hint", d).textContent = scale === "RIR"
-        ? "Répétitions encore possibles avant l'échec. Laisse vide si tu ne le notes pas."
-        : "Effort ressenti sur 10, demi-points acceptés (9,5). 10 = échec. Laisse vide si tu ne le notes pas.";
+      const hint = $(".effort-hint", d);
+      hint.classList.toggle("bad", effortError);
+      hint.textContent = effortError
+        ? (scale === "RIR" ? "Le RIR doit être un nombre entier entre 0 et 10." : "Le RPE doit être entre 1 et 10, par pas de 0,5.")
+        : scale === "RIR"
+          ? "Répétitions encore possibles avant l'échec. Laisse vide si tu ne le notes pas."
+          : "Effort ressenti sur 10, demi-points acceptés (9,5). 10 = échec. Laisse vide si tu ne le notes pas.";
     };
     drawScale();
     d.querySelectorAll<HTMLElement>("[data-scale]").forEach(b => b.addEventListener("click", () => {
-      scale = b.dataset.scale as EffortScale; setPref("effortScale", scale); drawScale();
+      if (b.dataset.scale === scale) return;
+      scale = b.dataset.scale as EffortScale;
+      field("effort")!.value = "";
+      effortError = false;
+      if (!savedEffort) setPref("effortScale", scale);
+      drawScale();
     }));
+    // Same filtering as the Android field: digits only for a RIR, a decimal separator for a RPE.
+    field("effort")!.addEventListener("input", () => {
+      const input = field("effort")!;
+      input.value = scale === "RIR" ? input.value.replace(/\D/g, "").slice(0, 2) : input.value.replace(/[^\d.,]/g, "").slice(0, 4);
+      if (effortError) { effortError = false; drawScale(); }
+    });
     field("pro")!.addEventListener("change", () => {
-      proMode = field("pro")!.checked; setPref("proMode", proMode); $<HTMLElement>(".pro", d).hidden = !proMode;
+      proMode = field("pro")!.checked;
+      if (!savedEffort) setPref("proMode", proMode);
+      effortError = false; drawScale();
+      $<HTMLElement>(".pro", d).hidden = !proMode;
     });
-    $("[data-info]", d).addEventListener("click", event => {
-      event.preventDefault();
-      infoDialog("Mode pro : RIR et RPE", [
-        "Note l'effort de ta série avec l'une des deux échelles : RIR = répétitions que tu aurais encore pu faire (RIR 2 = il en restait 2) ; RPE = effort ressenti sur 10 (RPE 10 = plus aucune répétition possible, RPE 8 = il en restait 2).",
-        "Ta marge est ajoutée aux répétitions faites pour le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7. Au-delà de 4 répétitions en réserve (RPE inférieur à 6), seules 4 sont comptées.",
-        "⚠️ Évaluer sa marge est difficile : une mauvaise estimation fausse ton 1RM estimé. Ce mode est fait pour les pratiquants expérimentés.",
-      ]);
-    });
+    $("[data-info]", d).addEventListener("click", () => infoDialog("Mode pro : RIR et RPE", [
+      "Note l'effort de ta série avec l'une des deux échelles : RIR = répétitions que tu aurais encore pu faire (RIR 2 = il en restait 2) ; RPE = effort ressenti sur 10 (RPE 10 = plus aucune répétition possible, RPE 8 = il en restait 2).",
+      "Ta marge est ajoutée aux répétitions faites pour le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7. Au-delà de 4 répétitions en réserve (RPE inférieur à 6), seules 4 sont comptées.",
+      "⚠️ Évaluer sa marge est difficile : une mauvaise estimation fausse ton 1RM estimé. Ce mode est fait pour les pratiquants expérimentés.",
+    ]));
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const error = $(".error", d);
@@ -240,7 +271,7 @@ export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
       if (weight == null || reps == null || reps <= 0 || bodyweight == null || (exercise.isBodyweight && bodyweight <= 0) || !Number.isFinite(date)) {
         return show("Saisis un poids valide et au moins 1 répétition. En poids de corps, renseigne aussi ton poids (supérieur à 0).");
       }
-      if (!effort) return show(scale === "RIR" ? "Le RIR doit être un nombre entier entre 0 et 10." : "Le RPE doit être entre 1 et 10, par pas de 0,5.");
+      if (!effort) { effortError = true; drawScale(); return field("effort")!.focus(); }
       const note = (form.elements.namedItem("note") as HTMLTextAreaElement).value.trim() || null;
       const values = { exerciseId: exercise.id, date, weight, reps, bodyweightKg: bodyweight, note, rir: effort.rir, rpe: effort.rpe };
       try {

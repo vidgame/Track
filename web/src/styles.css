@@ -368,3 +368,33 @@ nav.bottom a.on svg.i { background: color-mix(in srgb, var(--tab) 20%, transpare
 .switch.legal a, .legal-notice a { color: var(--blue); text-decoration: underline; }
 .legal-notice { border: 1px solid color-mix(in srgb, var(--blue) 40%, transparent); background: color-mix(in srgb, var(--blue) 8%, var(--card)); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
 .legal-notice p { color: var(--gray); font-size: 13px; margin: 6px 0 10px; }
+
+/* ---------- set dialog (PremiumLogDialog) ---------- */
+.dialog-head { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 18px; }
+.dialog-icon { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); margin-bottom: 14px; }
+.dialog-icon svg.i { width: 32px; height: 32px; }
+.dialog-head h3 { font-size: 22px; margin: 0; }
+.dialog-head .muted { margin: 4px 0 0; }
+.date-card { display: flex; align-items: center; gap: 12px; padding: 0 0 0 16px; border-radius: 16px; background: var(--bg); color: var(--blue); cursor: pointer; margin-bottom: 14px; }
+.date-card input[type=datetime-local] { background: transparent; color: var(--text); font-weight: 500; padding-left: 0; }
+.date-card input::-webkit-calendar-picker-indicator { filter: invert(.7); }
+.log-form .field.outlined { margin: 10px 0; }
+.with-suffix { position: relative; display: block; }
+.with-suffix input { padding-right: 42px; }
+.with-suffix em { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--gray); pointer-events: none; }
+.with-suffix input:focus + em { color: var(--text); }
+.field.outlined:focus-within > span { color: var(--blue); }
+.pro-row { display: flex; align-items: center; gap: 2px; margin: 8px 0 4px; font-weight: 600; font-size: 15px; }
+.pro-row .icon-btn { color: var(--gray); background: transparent; border: 0; }
+.pro-row .toggle { margin-left: auto; }
+.toggle { position: relative; display: inline-block; width: 52px; height: 32px; cursor: pointer; }
+.toggle input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.toggle i { position: absolute; inset: 0; border-radius: 16px; background: var(--bg); border: 2px solid #ffffff22; transition: background .15s; }
+.toggle i::after { content: ""; position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--gray); transition: transform .15s, width .15s, height .15s, top .15s, background .15s; }
+.toggle input:checked + i { background: var(--blue); border-color: var(--blue); }
+.toggle input:checked + i::after { transform: translateX(20px); top: 2px; width: 24px; height: 24px; background: #000; }
+.toggle input:focus-visible + i { outline: 2px solid var(--blue); outline-offset: 2px; }
+.log-form .chips .chip { font-weight: 700; }
+.log-form .chips .chip.on { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--blue); }
+.hint.bad { color: var(--red); }
+.btn.primary.big { width: 100%; min-height: 56px; border-radius: 20px; font-size: 16px; font-weight: 800; margin-top: 18px; }
