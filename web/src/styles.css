@@ -436,3 +436,33 @@ nav.bottom a.on svg.i { background: color-mix(in srgb, var(--tab) 20%, transpare
 .cat-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; border-radius: 8px; border: 0; background: var(--elevated); color: var(--gray); font-size: 11px; cursor: pointer; }
 .cat-tile img { width: 24px; height: 24px; object-fit: contain; }
 .cat-tile.on { background: var(--cat); color: #fff; }
+
+/* ---------- goal dialog (PremiumGoalDialog) ---------- */
+.goal-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.goal-head h3 { margin: 0; font-size: 20px; }
+.goal-icon { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--purple) 15%, transparent); color: var(--purple); flex: none; }
+.field-title.small { font-size: 12px; margin: 12px 0 4px 4px; }
+.field.bad input { border-color: var(--red); }
+.link-card { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 0; border-radius: 18px; background: color-mix(in srgb, var(--elevated) 35%, transparent); border: 1px solid #ffffff10; }
+.link-card.warn { border-color: color-mix(in srgb, var(--orange) 75%, transparent); }
+.link-main { flex: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 8px 14px; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; font-weight: 500; font-size: 15px; }
+.link-main small { color: var(--gray); font-size: 11px; font-weight: 400; min-height: 1em; }
+.link-card .icon-btn { color: var(--blue); background: transparent; border: 0; }
+.link-btn.danger { color: var(--red); }
+.auto-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--elevated); margin-top: 16px; cursor: pointer; }
+.auto-card span { display: flex; flex-direction: column; }
+.auto-card b { font-size: 14px; }
+.auto-card small { color: var(--gray); font-size: 11px; }
+.auto-card.off { background: color-mix(in srgb, var(--elevated) 28%, transparent); }
+.auto-card.off b { color: var(--gray); }
+.toggle.purple input:checked + i { background: color-mix(in srgb, var(--purple) 30%, transparent); border-color: color-mix(in srgb, var(--purple) 30%, transparent); }
+.toggle.purple input:checked + i::after { background: var(--purple); }
+.match-chips { margin-top: 12px; }
+.log-form.goal-form .match-chips .chip.on { background: color-mix(in srgb, var(--purple) 18%, transparent); color: var(--purple); border-color: var(--purple); }
+.goal-hint { margin: 14px 0 0; padding: 12px 16px; border-radius: 18px; font-size: 13px; line-height: 1.4; color: var(--gray); background: color-mix(in srgb, var(--elevated) 28%, transparent); transition: background .16s; }
+.goal-hint[data-tone=off] { background: color-mix(in srgb, var(--elevated) 18%, transparent); }
+.goal-hint[data-tone=exact] { background: color-mix(in srgb, var(--purple) 18%, transparent); color: var(--text); }
+.goal-hint[data-tone=equivalent] { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--text); }
+.btn.big.goal-submit { margin-top: 12px; width: 100%; min-height: 56px; border-radius: 20px; font-size: 16px; font-weight: 800; background: var(--elevated); color: var(--gray); }
+.btn.big.goal-submit.ready { background: var(--purple); border-color: var(--purple); color: #000; }
+.pick-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 50vh; overflow: auto; }

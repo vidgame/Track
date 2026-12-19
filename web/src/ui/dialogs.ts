@@ -1,6 +1,6 @@
 // Dialogs of ExerciseDialogs.kt and GoalDialogs.kt (add or edit an exercise, a set, a goal), on native <dialog>.
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
-import { CATEGORIES, EXERCISE_CATALOG, catalogMatchRanges, catalogSearchKey, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
+import { CATEGORIES, EXERCISE_CATALOG, categoryOf, catalogMatchRanges, catalogSearchKey, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
 import { effortLabel, parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
 import { parseWeight } from "../domain/workout.ts";
 import * as store from "../store.ts";
@@ -408,49 +408,124 @@ export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
 // ---------- goal ----------
 
 /** Add or edit a goal (GoalDialogs.kt): target weight × reps, linked exercise, automatic or manual, exact or equivalent. */
-export function goalDialog(existing?: Goal) {
+/** Picks the exercise linked to a goal (ExerciseSearchDialog): searched by name, accents ignored. */
+function exerciseSearchDialog(selectedId: number | null, onPick: (exercise: Exercise | null) => void) {
   const exercises = store.data().exercises.toSorted((a, b) => a.name.localeCompare(b.name, "fr"));
   openDialog(`
-    <h3>${existing ? "Modifier l’objectif" : "Nouvel objectif"}</h3>
-    <form method="dialog">
-      <label class="field"><span>Exercice</span><select name="exercise">
-        <option value="">Aucun (objectif libre)</option>
-        ${exercises.map(e => `<option value="${e.id}"${e.id === existing?.linkedExerciseId ? " selected" : ""}>${esc(e.name)}</option>`).join("")}
-      </select></label>
-      <label class="field"><span>Nom</span><input type="text" name="name" maxlength="200" value="${esc(existing?.name ?? "")}" placeholder="Ex. : Squat à 100 kg"></label>
+    <h3>Rechercher un exo</h3>
+    <label class="search-input">${icon("search")}<input type="search" name="q" autocomplete="off" aria-label="Nom de l'exercice" placeholder="Nom de l'exercice"></label>
+    <div class="pick-list" role="list"></div>
+    <div class="actions"><button type="button" class="btn" data-none>Aucun</button><button type="button" class="btn" data-close>Fermer</button></div>`, (d, close) => {
+    const search = $<HTMLInputElement>("input", d);
+    const list = $(".pick-list", d);
+    const draw = () => {
+      const q = catalogSearchKey(search.value);
+      const shown = exercises.filter(e => !q || catalogSearchKey(e.name).includes(q));
+      list.innerHTML = shown.length ? shown.map(e => `<button type="button" class="entry${e.id === selectedId ? " on" : ""}" data-id="${e.id}" role="listitem" style="--cat:${categoryOf(e.category)?.color ?? "var(--blue)"}">
+          <span><span class="entry-name">${highlighted(e.name, search.value)}</span><small>${esc(e.category)}${e.id === selectedId ? " · Sélection actuelle" : ""}</small></span>${e.id === selectedId ? icon("check") : ""}</button>`).join("")
+        : `<p class="muted empty-small">Aucun exercice trouvé.</p>`;
+    };
+    search.addEventListener("input", draw);
+    list.addEventListener("click", event => {
+      const id = (event.target as Element).closest<HTMLElement>("[data-id]")?.dataset.id;
+      if (id) { onPick(exercises.find(e => String(e.id) === id) ?? null); close(); }
+    });
+    $("[data-none]", d).addEventListener("click", () => { onPick(null); close(); });
+    draw();
+    search.focus();
+  });
+}
+
+/**
+ * Add or edit a goal (PremiumGoalDialog): name, target weight × reps, optional linked exercise. Linking
+ * an exercise turns on automatic validation, by equivalent performance (Epley) or exact match.
+ */
+export function goalDialog(existing?: Goal) {
+  const exercises = store.data().exercises;
+  let linked = exercises.find(e => e.id === existing?.linkedExerciseId) ?? null;
+  let autoValidate = existing?.autoValidate ?? false;
+  let exactMatch = existing?.exactMatch ?? false;
+  let warning = false;
+  let attempted = false;
+  openDialog(`
+    <div class="goal-head"><span class="goal-icon">${icon("trophy")}</span><h3>${existing ? "Modifier l’objectif" : "Nouvel objectif"}</h3></div>
+    <form method="dialog" class="log-form goal-form">
+      <label class="field outlined"><span>Nom de l’objectif</span><input type="text" name="name" maxlength="200" autocomplete="off" value="${esc(existing?.name ?? "")}" autofocus></label>
       <div class="grid2">
-        <label class="field"><span>Poids visé (kg)</span><input type="text" inputmode="decimal" name="weight" value="${existing ? inputNum(existing.targetWeight) : ""}"></label>
-        <label class="field"><span>Répétitions</span><input type="text" inputmode="numeric" name="reps" value="${existing?.targetReps ?? 1}"></label>
+        <label class="field outlined"><span class="weight-label"></span><span class="with-suffix"><input type="text" inputmode="decimal" name="weight" autocomplete="off" value="${existing ? inputNum(existing.targetWeight) : ""}"><em>kg</em></span></label>
+        <label class="field outlined"><span>Répétitions</span><input type="text" inputmode="numeric" name="reps" autocomplete="off" value="${existing?.targetReps ?? ""}"></label>
       </div>
-      <label class="switch"><input type="checkbox" name="auto"${existing?.autoValidate ?? true ? " checked" : ""}> Validation automatique</label>
-      <label class="switch"><input type="checkbox" name="exact"${existing?.exactMatch ? " checked" : ""}> Exactement ce poids et ces répétitions</label>
-      <p class="hint">Sinon, une performance équivalente (Epley) suffit : 110 kg × 3 valide 100 kg × 5.</p>
+      <p class="hint bw-hint" hidden>Pour un exercice au poids du corps, ce champ représente le lest.</p>
+      <span class="field-title small">Lier un exo (facultatif)</span>
+      <div class="link-card">
+        <button type="button" class="link-main" data-search><span class="link-name"></span><small class="link-cat"></small></button>
+        <button type="button" class="icon-btn" data-search aria-label="Rechercher">${icon("search")}</button>
+        <button type="button" class="link-btn danger" data-unlink>Retirer</button>
+      </div>
+      <div class="auto-card" role="button" tabindex="0">
+        <span><b>Validation auto</b><small class="auto-state"></small></span>
+        <label class="toggle purple"><input type="checkbox" role="switch" name="auto" aria-label="Validation auto"><i></i></label>
+      </div>
+      <div class="chips match-chips"><button type="button" class="chip" data-exact="false">Équivalente</button><button type="button" class="chip" data-exact="true">Précise</button></div>
+      <p class="goal-hint"></p>
       <p class="error" hidden></p>
-      <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">${existing ? "Valider" : "Ajouter"}</button></div>
+      <button class="btn big goal-submit">${existing ? "Mettre à jour" : "Créer"}</button>
     </form>`, (d, close) => {
     const form = $<HTMLFormElement>("form", d);
     const get = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
-    const exerciseSelect = form.elements.namedItem("exercise") as HTMLSelectElement;
-    const autoName = () => {
-      const e = exercises.find(x => String(x.id) === exerciseSelect.value);
-      const w = parseWeight(get("weight").value);
-      if (e && !existing) get("name").placeholder = `${e.name}${w != null ? ` · ${inputNum(w)} kg × ${get("reps").value || 1}` : ""}`;
+    const auto = get("auto");
+    const complete = () => get("name").value.trim() !== "" && parseWeight(get("weight").value) != null && /^\s*\d+\s*$/.test(get("reps").value) && Number(get("reps").value) > 0;
+    const draw = () => {
+      const can = linked != null;
+      $(".weight-label", d).textContent = linked?.isBodyweight ? "Lest cible" : "Poids cible";
+      $(".bw-hint", d).hidden = !linked?.isBodyweight;
+      $(".link-name", d).textContent = linked?.name ?? "Aucun exercice lié";
+      $(".link-cat", d).textContent = linked?.category ?? "";
+      $<HTMLElement>("[data-unlink]", d).hidden = !can;
+      $(".link-card", d).classList.toggle("warn", warning && !can);
+      auto.checked = can && autoValidate;
+      $(".auto-card", d).classList.toggle("off", !can);
+      $(".auto-state", d).textContent = can ? (autoValidate ? "Active" : "Désactivée") : "Exercice requis";
+      $<HTMLElement>(".match-chips", d).hidden = !(can && autoValidate);
+      d.querySelectorAll<HTMLElement>("[data-exact]").forEach(b => {
+        const on = (b.dataset.exact === "true") === exactMatch;
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+      });
+      const hint = $(".goal-hint", d);
+      hint.dataset.tone = !can ? "none" : !autoValidate ? "off" : exactMatch ? "exact" : "equivalent";
+      hint.textContent = !can ? "Ajoute un exercice pour activer la validation auto."
+        : !autoValidate ? "Active la validation auto pour ne pas devoir valider toi même."
+        : exactMatch ? "Même charge et même nombre de répétitions." : "Valide si la performance est au moins équivalente.";
+      $(".goal-submit", d).classList.toggle("ready", complete());
+      for (const n of ["name", "weight", "reps"]) {
+        const bad = attempted && (n === "name" ? !get(n).value.trim() : n === "weight" ? parseWeight(get(n).value) == null : !(Number(get(n).value) > 0));
+        get(n).closest(".field")!.classList.toggle("bad", bad);
+      }
     };
-    form.addEventListener("input", autoName);
+    const setAuto = (on: boolean) => { if (linked) autoValidate = on; else warning = true; draw(); };
+    d.querySelectorAll("[data-search]").forEach(b => b.addEventListener("click", () => exerciseSearchDialog(linked?.id ?? null, pick => {
+      linked = pick; warning = false; autoValidate = pick != null; draw();
+    })));
+    $("[data-unlink]", d).addEventListener("click", () => { linked = null; warning = false; draw(); });
+    auto.addEventListener("change", () => setAuto(auto.checked));
+    const card = $(".auto-card", d);
+    card.addEventListener("click", event => { if (!(event.target as Element).closest(".toggle")) setAuto(!autoValidate); });
+    card.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setAuto(!autoValidate); } });
+    d.querySelectorAll<HTMLElement>("[data-exact]").forEach(b => b.addEventListener("click", () => { exactMatch = b.dataset.exact === "true"; draw(); }));
+    form.addEventListener("input", draw);
+    draw();
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      const error = $(".error", d);
-      const weight = parseWeight(get("weight").value);
-      const reps = /^\s*\d+\s*$/.test(get("reps").value) ? Number(get("reps").value) : null;
-      const linked = exerciseSelect.value ? Number(exerciseSelect.value) : null;
-      const name = get("name").value.trim() || (linked != null ? get("name").placeholder : "");
-      if (!name || weight == null || reps == null || reps <= 0) {
-        error.hidden = false; error.textContent = "Saisis un nom, un poids valide et au moins 1 répétition."; return;
-      }
-      const input = { name, targetWeight: weight, targetReps: reps, linkedExerciseId: linked, autoValidate: linked != null && get("auto").checked, exactMatch: get("exact").checked };
-      const goal = existing ? await store.updateGoal(existing.id, input) : await store.addGoal(input);
-      close();
-      if (goal?.isCompleted && !existing?.isCompleted) toast("🎯 Déjà atteint avec une de tes séries !");
+      if (!complete()) { attempted = true; draw(); return; }
+      const input = {
+        name: get("name").value.trim(), targetWeight: parseWeight(get("weight").value)!, targetReps: Number(get("reps").value),
+        linkedExerciseId: linked?.id ?? null, autoValidate: linked != null && autoValidate, exactMatch,
+      };
+      try {
+        const goal = existing ? await store.updateGoal(existing.id, input) : await store.addGoal(input);
+        close();
+        if (goal?.isCompleted && !existing?.isCompleted) toast("🎯 Déjà atteint avec une de tes séries !");
+      } catch (e) { const error = $(".error", d); error.hidden = false; error.textContent = errorText(e); }
     });
   });
 }

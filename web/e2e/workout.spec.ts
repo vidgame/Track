@@ -119,3 +119,44 @@ test("pro mode: an invalid RIR is refused, a valid one is saved", async ({ page 
   await expect(page.locator("dialog[open]").getByRole("switch", { name: "Mode pro" })).toBeChecked();
   await expect(page.locator("dialog[open] input[name=effort]")).toHaveValue("2");
 });
+
+test("a goal linked to an exercise is validated automatically", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await page.locator("dialog[open]").getByRole("searchbox", { name: "Rechercher un exercice" }).fill("tractions");
+  await page.locator("dialog[open] .entry").filter({ has: page.locator(".entry-name", { hasText: /^Tractions$/ }) }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Créer" }).click();
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  const log = page.locator("dialog[open]");
+  await log.locator("input[name=weight]").fill("10");
+  await log.locator("input[name=reps]").fill("6");
+  await log.locator("input[name=bodyweight]").fill("75");
+  await log.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(log).toBeHidden();
+
+  await page.getByRole("link", { name: "Fermer" }).click();
+  await page.getByRole("link", { name: "Records" }).click();
+  await page.getByRole("button", { name: "Nouvel objectif" }).click();
+  const goal = page.locator("dialog[open]");
+  // Without a linked exercise, automatic validation cannot be turned on.
+  await goal.getByRole("switch", { name: "Validation auto" }).click({ force: true });
+  await expect(goal.locator(".auto-state")).toHaveText("Exercice requis");
+  await expect(goal.locator(".link-card")).toHaveClass(/warn/);
+  await goal.getByRole("button", { name: "Créer" }).click();
+  await expect(goal.locator(".field.bad")).toHaveCount(3);
+
+  await goal.locator("input[name=name]").fill("Tractions lestées");
+  await goal.locator("input[name=weight]").fill("10");
+  await goal.locator("input[name=reps]").fill("5");
+  await goal.getByRole("button", { name: "Rechercher" }).click();
+  await page.locator("dialog[open]").getByRole("searchbox", { name: "Nom de l'exercice" }).fill("trac");
+  await page.locator("dialog[open]").getByRole("listitem").filter({ hasText: "Tractions" }).click();
+  await expect(goal.locator(".link-name")).toHaveText("Tractions");
+  await expect(goal.locator(".weight-label")).toHaveText("Lest cible");
+  await expect(goal.getByRole("switch", { name: "Validation auto" })).toBeChecked();
+  await expect(goal.locator(".goal-hint")).toHaveText("Valide si la performance est au moins équivalente.");
+  await goal.getByRole("button", { name: "Créer" }).click();
+  // 10 kg × 6 already beats 10 kg × 5.
+  await expect(page.locator(".toast")).toContainText("Déjà atteint");
+  await expect(page.locator(".goal-card", { hasText: "Tractions lestées" })).toBeVisible();
+});
