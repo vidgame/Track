@@ -60,13 +60,13 @@ Steps, calories, favorites and current weight are not in the Android app's cloud
 - Goals: progress based on actual sets, with minimum reps or exact match.
 - Lab: interactive per-exercise scatter plots (gap between days, bodyweight, previous sets and same-day sets), descriptive correlations, strength relative to bodyweight, first/last set evolution at identical reps and a theoretical load table.
 - Log: search in exercises and notes, sorting, favorites and pagination.
-- Export: page as PDF, filtered sets as Excel-compatible CSV, Markdown summary and full source as JSON.
+- Export: page as PDF, filtered sets as Excel-compatible CSV, Markdown summary and full source as JSON (RIR and RPE included, in the phone app's format, so the file can be imported back without changing any estimate).
 
 Periods of 4 weeks, 12 weeks, 6 months, full history or custom dates. Group filter on the relevant views. Goals always use the full history. Comparisons have their own dates and keep the group filter.
 
 ## Methods and limitations
 
-Epley: load × (1 + reps/30), only from 1 to 12 reps; a single rep keeps its actual load. Bodyweight: historical body mass + added load, negative assistance allowed, minimum zero. Without historical body mass, load calculations are excluded, with no substitution by the current weight. Tonnage does not measure muscle growth. RPE, RIR, secondary muscles, actual duration, pain, sleep and nutrition are not available; no medical conclusion or injury prediction is produced.
+Epley: load × (1 + reps/30), only from 1 to 12 reps; a single rep keeps its actual load. Bodyweight: historical body mass + added load, negative assistance allowed, minimum zero. Without historical body mass, load calculations are excluded, with no substitution by the current weight. Tonnage does not measure muscle growth. A noted RIR or RPE adds the reps in reserve to the estimate (4 at most, 12 reps in total), with the same validation as the app: an invalid value, or both at once, is ignored. Secondary muscles, actual duration, pain, sleep and nutrition are not available; no medical conclusion or injury prediction is produced.
 
 Sessions are estimates based on the filtered sets. The first historical performance of an exercise is a baseline, not a new PR. Records take into account performances prior to the selected period; the filter does not reset the baseline. Notes are displayed as plain text and never interpreted. Demo data is synthetic and flagged by a permanent banner.
 
@@ -83,7 +83,7 @@ Only one window is open at a time: a second launch brings the first one to the f
 ## Performance and memory
 
 - Single executable of about 17 MB (Linux release build), native GPU-drawn UI (egui, OpenGL), no Chromium or Node: a single process, about 41 MB of private memory once the window is open (measured on Linux with Mesa's software OpenGL rendering), and near-instant startup.
-- The local copy is reread in the already-validated compact binary format (`postcard`), with no JSON parsing or full normalization.
+- The local copy is reread in the already-validated compact binary format (`postcard`), with no JSON parsing or full normalization. A copy written by an older version (format 1, reps in reserve only) is converted on reading: a whole reserve becomes a RIR, a half-point one an RPE.
 - Sets are stored in compact structures (precomputed local day and time, shared notes and names); analyses are computed once per selection and kept in a small cache (6 entries), reused by exports.
 - Pages are built only when the selection changes; the display only redraws on interaction. Import, cloud, sign-in and exports run on a worker thread: the UI never freezes.
 - The PDF report is produced directly (A4 landscape, light theme, selectable text), with a subset of the system fonts: a report weighs a few tens of KB.

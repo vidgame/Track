@@ -148,6 +148,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      # firebase-tools 16 refuses Java versions before 25 ("no longer supports Java version before 25").
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

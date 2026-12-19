@@ -166,3 +166,29 @@ fn statistics_helpers() {
     assert_eq!(js_round(-2.5), -2.0, "Math.round arrondit vers +∞ à égalité");
     assert_eq!(js_round(-2.6), -3.0);
 }
+
+/// Issue #91 : l'export JSON garde le RIR et le RPE saisis, au format de l'app (`null` sans
+/// saisie), et sa relecture donne le même 1RM estimé.
+#[test]
+fn json_export_keeps_rir_and_rpe() {
+    let d = dataset(
+        json!([
+            { "id": 1, "exerciseId": 1, "date": t("2026-10-01T10:00Z"), "weight": 100, "reps": 5, "rir": 2 },
+            { "id": 2, "exerciseId": 1, "date": t("2026-10-02T10:00Z"), "weight": 100, "reps": 5, "rpe": 8.5 },
+            { "id": 3, "exerciseId": 1, "date": t("2026-10-03T10:00Z"), "weight": 100, "reps": 5 },
+            { "id": 4, "exerciseId": 1, "date": t("2026-10-04T10:00Z"), "weight": 100, "reps": 5, "rir": 0 },
+        ]),
+        json!([{ "id": 1, "name": "Développé couché", "category": "Pectoraux" }]),
+        json!({}),
+    );
+    let text = export::json(&d, "fichier.json");
+    let v: Value = serde_json::from_str(&text).unwrap();
+    let records = v["records"].as_array().unwrap();
+    let effort: Vec<(Value, Value)> = records.iter().map(|r| (r["rir"].clone(), r["rpe"].clone())).collect();
+    assert_eq!(effort, [(json!(2), Value::Null), (Value::Null, json!(8.5)), (Value::Null, Value::Null), (json!(0), Value::Null)]);
+    let again = normalize(&RawExport::from_value(&v)).unwrap();
+    assert_eq!(again.records, d.records, "relecture identique");
+    let e = &again.exercises[0];
+    let first = track_desktop::data::e1rm(e, &again.records[0]).unwrap();
+    assert!((first - 123.333).abs() < 0.001, "100 × 5 RIR 2 : {first}");
+}
