@@ -1,6 +1,6 @@
 // Dialogs of ExerciseDialogs.kt and GoalDialogs.kt (add or edit an exercise, a set, a goal), on native <dialog>.
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
-import { CATEGORIES, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
+import { CATEGORIES, EXERCISE_CATALOG, catalogMatchRanges, catalogSearchKey, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
 import { effortLabel, parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
 import { parseWeight } from "../domain/workout.ts";
 import * as store from "../store.ts";
@@ -56,58 +56,178 @@ export function showSyncConflict() {
   dialog.dataset.conflict = "";
 }
 
-const categoryOptions = (selected: string) =>
-  CATEGORIES.map(c => `<option value="${esc(c.name)}"${c.name === selected ? " selected" : ""}>${esc(c.name)}</option>`).join("");
-
 // ---------- exercise ----------
 
 /** New exercise: pick one from the catalogue or type a name (AddExerciseDialog), or edit an existing one. */
 export function exerciseDialog(existing?: Exercise, onCreated?: (e: Exercise) => void) {
+  if (!existing) return addExerciseDialog(onCreated);
   openDialog(`
-    <h3>${existing ? "Modifier l’exercice" : "Nouvel exercice"}</h3>
-    <form method="dialog">
-      <label class="field"><span>Nom</span><input type="text" name="name" maxlength="200" autocomplete="off" required value="${esc(existing?.name ?? "")}" placeholder="Rechercher ou saisir un nom"></label>
-      ${existing ? "" : `<div class="catalog" role="listbox" aria-label="Exercices du catalogue"></div>`}
-      <label class="field"><span>Groupe musculaire</span><select name="category">${categoryOptions(existing?.category ?? CATEGORIES[0].name)}</select></label>
-      <label class="switch"><input type="checkbox" name="bw"${existing?.isBodyweight ? " checked" : ""}> Exercice au poids du corps</label>
+    <div class="dialog-head">
+      <span class="dialog-icon">${icon("edit")}</span>
+      <h3>Modifier l’exercice</h3>
+    </div>
+    <form method="dialog" class="log-form">
+      <label class="field outlined"><span>Nom</span><input type="text" name="name" maxlength="200" autocomplete="off" required value="${esc(existing.name)}"></label>
+      <span class="field-title">Catégorie</span>
+      <div class="cat-grid">${categoryGrid(existing.category)}</div>
+      <div class="pro-row"><span>Poids de corps</span><label class="toggle"><input type="checkbox" role="switch" name="bw" aria-label="Poids de corps"${existing.isBodyweight ? " checked" : ""}><i></i></label></div>
       <p class="hint">Au poids du corps, la charge d’une série est ton poids + le lest.</p>
       <p class="error" hidden></p>
-      <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">${existing ? "Valider" : "Créer"}</button></div>
+      <button class="btn primary big">Valider</button>
     </form>`, (d, close) => {
     const form = $<HTMLFormElement>("form", d);
     const name = form.elements.namedItem("name") as HTMLInputElement;
-    const category = form.elements.namedItem("category") as HTMLSelectElement;
     const bw = form.elements.namedItem("bw") as HTMLInputElement;
-    const list = d.querySelector<HTMLElement>(".catalog");
-    let shown: CatalogExercise[] = [];
-    const drawCatalog = () => {
-      if (!list) return;
-      shown = filterExerciseCatalog(name.value, null).slice(0, 60);
-      list.hidden = !shown.length;
-      list.innerHTML = shown.map((c, i) => `<button type="button" data-i="${i}">${esc(c.name)}<small>${esc(c.category)}${c.isBodyweight ? " · PDC" : ""}</small></button>`).join("");
-    };
-    list?.addEventListener("click", event => {
-      const button = (event.target as Element).closest<HTMLElement>("[data-i]");
-      if (!button) return;
-      const pick = shown[Number(button.dataset.i)];
-      name.value = pick.name; category.value = pick.category; bw.checked = pick.isBodyweight;
-      list.querySelectorAll(".on").forEach(b => b.classList.remove("on"));
-      button.classList.add("on");
-    });
-    name.addEventListener("input", drawCatalog);
-    drawCatalog();
+    let category = existing.category;
+    bindCategoryGrid(d, value => { category = value; });
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const error = $(".error", d);
       if (!name.value.trim()) { error.hidden = false; error.textContent = "Donne un nom à l’exercice."; return; }
+      try { await store.editExercise(existing.id, name.value, category, bw.checked); close(); }
+      catch (e) { error.hidden = false; error.textContent = errorText(e); }
+    });
+  });
+}
+
+/** Muscle groups as a 3-column grid of tiles (custom entry of PremiumAddExerciseDialog). */
+const categoryGrid = (selected: string) => CATEGORIES.map(c =>
+  `<button type="button" class="cat-tile${c.name === selected ? " on" : ""}" data-cat="${esc(c.name)}" aria-pressed="${c.name === selected}" style="--cat:${c.color}"><img src="img/${c.image}.webp" alt="">${esc(c.name)}</button>`).join("");
+
+function bindCategoryGrid(root: HTMLElement, onPick: (category: string) => void) {
+  root.querySelectorAll<HTMLElement>("[data-cat]").forEach(tile => tile.addEventListener("click", () => {
+    root.querySelectorAll<HTMLElement>("[data-cat]").forEach(t => { t.classList.toggle("on", t === tile); t.setAttribute("aria-pressed", String(t === tile)); });
+    onPick(tile.dataset.cat!);
+  }));
+}
+
+/** Name with the matched letters highlighted (highlightCatalogMatch). */
+function highlighted(label: string, query: string) {
+  let html = "", at = 0;
+  for (const [from, to] of catalogMatchRanges(label, query)) {
+    html += esc(label.slice(at, from)) + `<mark>${esc(label.slice(from, to))}</mark>`;
+    at = to;
+  }
+  return html + esc(label.slice(at));
+}
+
+/**
+ * New exercise (PremiumAddExerciseDialog): from the catalogue, browsed by muscle or searched, or typed
+ * freely. An exercise already in the list cannot be picked again from the catalogue.
+ */
+function addExerciseDialog(onCreated?: (e: Exercise) => void) {
+  const existingKeys = new Set(store.data().exercises.map(e => catalogSearchKey(e.name)));
+  const alreadyAdded = (entry: CatalogExercise) => existingKeys.has(catalogSearchKey(entry.name));
+  let mode: "catalog" | "custom" = "catalog";
+  let query = "";
+  let expanded: string | null = null;
+  let selected: CatalogExercise | null = null;
+  let category = CATEGORIES[0].name;
+  let saving = false;
+  openDialog(`
+    <h3>Nouvel exercice</h3>
+    <div class="segmented" role="group" aria-label="Mode de création">
+      <button type="button" data-mode="catalog">Catalogue</button><button type="button" data-mode="custom">Saisie libre</button>
+    </div>
+    <form method="dialog" class="log-form">
+      <div data-pane="catalog">
+        <label class="search-input">${icon("search")}<input type="search" name="q" autocomplete="off" aria-label="Rechercher un exercice" placeholder="Rechercher un exercice"></label>
+        <p class="hint list-hint"></p>
+        <div class="muscles" role="list"></div>
+      </div>
+      <div data-pane="custom" hidden>
+        <label class="field outlined"><span>Nom</span><input type="text" name="name" maxlength="200" autocomplete="off"></label>
+        <span class="field-title">Catégorie</span>
+        <div class="cat-grid">${categoryGrid(category)}</div>
+        <div class="pro-row"><span>Poids de corps</span><label class="toggle"><input type="checkbox" role="switch" name="bw" aria-label="Poids de corps"><i></i></label></div>
+        <p class="hint bw-hint" hidden>Le poids du corps se définit dans le profil.</p>
+      </div>
+      <p class="error" hidden></p>
+      <button class="btn primary big" data-create>Créer</button>
+    </form>`, (d, close) => {
+    const form = $<HTMLFormElement>("form", d);
+    const search = form.elements.namedItem("q") as HTMLInputElement;
+    const name = form.elements.namedItem("name") as HTMLInputElement;
+    const bw = form.elements.namedItem("bw") as HTMLInputElement;
+    const muscles = $(".muscles", d);
+    const create = $<HTMLButtonElement>("[data-create]", d);
+    const canCreate = () => !saving && (mode === "catalog" ? selected != null : name.value.trim() !== "");
+    const drawButton = () => { create.disabled = !canCreate(); create.textContent = saving ? "Enregistrement…" : "Créer"; };
+    const drawMode = () => {
+      d.querySelectorAll<HTMLElement>("[data-mode]").forEach(b => { b.classList.toggle("on", b.dataset.mode === mode); b.setAttribute("aria-pressed", String(b.dataset.mode === mode)); });
+      d.querySelectorAll<HTMLElement>("[data-pane]").forEach(p => { p.hidden = p.dataset.pane !== mode; });
+      drawButton();
+    };
+    const drawCatalog = () => {
+      const results = filterExerciseCatalog(query, null);
+      const searching = query.trim() !== "";
+      // Only a visible entry not yet added can be created: a search that hides it cancels the choice.
+      if (selected && (!results.includes(selected) || alreadyAdded(selected) || (!searching && expanded !== selected.category))) selected = null;
+      $(".list-hint", d).textContent = searching ? "Résultats par muscle" : "Choisis un muscle";
+      if (!results.length) {
+        muscles.innerHTML = `<div class="empty-small"><p class="muted">Aucun exercice trouvé.</p><button type="button" class="link-btn" data-custom>Créer un exercice personnalisé</button></div>`;
+        drawButton();
+        return;
+      }
+      muscles.innerHTML = CATEGORIES.map(cat => {
+        const entries = results.filter(e => e.category === cat.name);
+        if (!entries.length) return "";
+        const open = searching || expanded === cat.name;
+        const hasSelection = selected?.category === cat.name;
+        return `<div class="muscle${open ? " open" : ""}${hasSelection ? " picked" : ""}" style="--cat:${cat.color}" role="listitem">
+          <button type="button" class="muscle-head" data-muscle="${esc(cat.name)}" aria-expanded="${open}"${searching ? " disabled" : ""}>
+            <span class="muscle-icon"><img src="img/${cat.image}.webp" alt=""></span>
+            <span class="muscle-text"><b>${esc(cat.name)}</b><small>${entries.length} exercice${entries.length > 1 ? "s" : ""}</small></span>
+            <svg class="i expand" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          ${open ? `<div class="entries">${entries.map(e => {
+            const added = alreadyAdded(e);
+            const on = e === selected;
+            const details = [e.isBodyweight ? "Poids de corps" : "", added ? "Déjà ajouté" : ""].filter(Boolean).join(" · ");
+            return `<button type="button" class="entry${on ? " on" : ""}" data-entry="${esc(e.name)}" aria-pressed="${on}"${added ? " disabled" : ""}>
+              <span><span class="entry-name">${highlighted(e.name, query)}</span>${details ? `<small>${details}</small>` : ""}</span>${on ? icon("check") : ""}</button>`;
+          }).join("")}</div>` : ""}
+        </div>`;
+      }).join("");
+      drawButton();
+    };
+    d.querySelectorAll<HTMLElement>("[data-mode]").forEach(b => b.addEventListener("click", () => { mode = b.dataset.mode as typeof mode; drawMode(); }));
+    search.addEventListener("input", () => { query = search.value; drawCatalog(); });
+    muscles.addEventListener("click", event => {
+      const target = event.target as Element;
+      if (target.closest("[data-custom]")) { name.value = query.trim(); mode = "custom"; drawMode(); name.focus(); return; }
+      const head = target.closest<HTMLElement>("[data-muscle]");
+      if (head) {
+        expanded = expanded === head.dataset.muscle ? null : head.dataset.muscle!;
+        drawCatalog();
+        // The opened muscle moves to the top of the list so its exercises are visible.
+        muscles.querySelector<HTMLElement>(`[data-muscle="${CSS.escape(expanded ?? "")}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+        return;
+      }
+      const entry = target.closest<HTMLElement>("[data-entry]");
+      if (entry) {
+        const pick = EXERCISE_CATALOG.find(e => e.name === entry.dataset.entry)!;
+        selected = selected === pick ? null : pick;
+        drawCatalog();
+      }
+    });
+    name.addEventListener("input", drawButton);
+    bw.addEventListener("change", () => { $(".bw-hint", d).hidden = !bw.checked; });
+    bindCategoryGrid(d, value => { category = value; });
+    drawMode();
+    drawCatalog();
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!canCreate()) return;
+      const error = $(".error", d);
+      const values = mode === "catalog" ? { name: selected!.name, category: selected!.category, bw: selected!.isBodyweight } : { name: name.value, category, bw: bw.checked };
+      saving = true; drawButton();
       try {
-        if (existing) await store.editExercise(existing.id, name.value, category.value, bw.checked);
-        else {
-          const created = await store.addExercise(name.value, category.value, bw.checked);
-          if (created) onCreated?.(created);
-        }
+        const created = await store.addExercise(values.name, values.category, values.bw);
+        if (created) onCreated?.(created);
         close();
       } catch (e) { error.hidden = false; error.textContent = errorText(e); }
+      finally { saving = false; if (d.open) drawButton(); }
     });
   });
 }

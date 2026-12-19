@@ -89,3 +89,13 @@ export function filterExerciseCatalog(query: string, category: string | null, ca
     .toSorted((a, b) => order.indexOf(a.category) - order.indexOf(b.category) ||
       (catalogSearchKey(a.name) < catalogSearchKey(b.name) ? -1 : catalogSearchKey(a.name) > catalogSearchKey(b.name) ? 1 : 0));
 }
+
+/** Where a search matches a displayed name, as [start, end) ranges, accents ignored (catalogMatchRanges). */
+export function catalogMatchRanges(text: string, query: string): [number, number][] {
+  const q = catalogSearchKey(query);
+  if (!q) return [];
+  const folded = Array.from(text, c => { const k = catalogSearchKey(c); return k.length === 1 ? k : " "; }).join("");
+  const ranges: [number, number][] = [];
+  for (let from = 0, i; (i = folded.indexOf(q, from)) >= 0; from = i + q.length) ranges.push([i, i + q.length]);
+  return ranges;
+}

@@ -25,6 +25,7 @@ async function addSet(page: Page, exerciseName: string, weight: string, reps: st
   if (await card.count()) await card.click();
   else {
     await page.getByRole("button", { name: "Ajouter" }).click();
+    await page.locator("dialog[open]").getByRole("button", { name: "Saisie libre" }).click();
     await page.locator("dialog[open] input[name=name]").fill(exerciseName);
     await page.locator("dialog[open]").getByRole("button", { name: "Créer" }).click();
   }

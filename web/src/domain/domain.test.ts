@@ -8,7 +8,7 @@ import { calculate1RM, calculatePerformance, formatWeightDisplay, parseTimerDura
 import { calculateProgressionScore, estimatedOneRepMax } from "./progression.ts";
 import { parseSetEffort, effortLabel } from "./effort.ts";
 import { buildDashboardExerciseRows, chartRangeForHistory, dayKey, groupWorkoutHistoryByDay } from "./history.ts";
-import { EXERCISE_CATALOG, filterExerciseCatalog } from "./catalog.ts";
+import { EXERCISE_CATALOG, catalogMatchRanges, filterExerciseCatalog } from "./catalog.ts";
 import { fingerprint, fromExportJson, matchesStoredFingerprint, toExportJson, validate, withoutEffort } from "./snapshot.ts";
 
 const exercise = (over: Partial<Exercise> = {}): Exercise => ({ id: 1, name: "Squat", category: "Jambes", isBodyweight: false, bodyweightKg: 0, ...over });
@@ -129,4 +129,11 @@ test("progression labels (ProgressionScore.progressLabel / progressScale)", asyn
   const top = { ...score, points: 1200, level: PROGRESSION_LEVELS[4], nextLevel: null, progress: 1 };
   assert.equal(progressScale(top), "Athlète · 1000 pts");
   assert.equal(progressLabel(top), "Tous les niveaux atteints");
+});
+
+test("search matches are highlighted where they are, accents ignored (ExerciseCatalogTest)", () => {
+  assert.deepEqual(catalogMatchRanges("Élévations latérales", "elev"), [[0, 4]]);
+  assert.deepEqual(catalogMatchRanges("Pull-over à la poulie", "pull over"), [[0, 9]]);
+  assert.deepEqual(catalogMatchRanges("Rowing T-bar rowing", "rowing"), [[0, 6], [13, 19]]);
+  assert.deepEqual(catalogMatchRanges("Squat", "  "), []);
 });

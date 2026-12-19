@@ -8,8 +8,10 @@ test("create an exercise, log sets, edit and delete one", async ({ page }) => {
 
   await page.getByRole("button", { name: "Ajouter" }).click();
   const dialog = page.locator("dialog[open]");
-  await dialog.locator("input[name=name]").fill("squat");
-  await dialog.locator(".catalog button", { hasText: /^Squat/ }).first().click();
+  await expect(dialog.getByRole("button", { name: "Créer" })).toBeDisabled();
+  await dialog.getByRole("searchbox", { name: "Rechercher un exercice" }).fill("squat");
+  await expect(dialog.locator(".list-hint")).toHaveText("Résultats par muscle");
+  await dialog.getByRole("button", { name: "Squat", exact: true }).click();
   await dialog.getByRole("button", { name: "Créer" }).click();
   await expect(page).toHaveURL(/#e\/\d+$/);
   await expect(page.locator("h1")).toHaveText("Squat");
@@ -61,22 +63,32 @@ test("data stays after a reload", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Ajouter" }).click();
   const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("button", { name: "Saisie libre" }).click();
   await dialog.locator("input[name=name]").fill("Mon exercice maison");
-  await dialog.locator("select[name=category]").selectOption("Bras");
+  await dialog.getByRole("button", { name: "Bras" }).click();
   await dialog.getByRole("button", { name: "Créer" }).click();
   await expect(page.locator("h1")).toHaveText("Mon exercice maison");
   await page.reload();
   await expect(page.locator("h1")).toHaveText("Mon exercice maison");
   await page.goto("./");
   await expect(page.locator(".exercise-card")).toContainText("Bras");
+  // Closing the muscle hides its exercises, so the choice is cancelled (as on Android).
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await page.locator("dialog[open] .muscle-head", { hasText: "Pecs" }).click();
+  await expect(page.locator("dialog[open] .muscle-head", { hasText: "Pecs" })).toHaveAttribute("aria-expanded", "true");
+  await page.locator("dialog[open]").getByRole("button", { name: "Développé couché", exact: true }).click();
+  await expect(page.locator("dialog[open] .entry.on")).toHaveCount(1);
+  await page.locator("dialog[open] .muscle-head", { hasText: "Pecs" }).click();
+  await expect(page.locator("dialog[open]").getByRole("button", { name: "Créer" })).toBeDisabled();
 });
 
 test("pro mode: an invalid RIR is refused, a valid one is saved", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Ajouter" }).click();
   const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("button", { name: "Saisie libre" }).click();
   await dialog.locator("input[name=name]").fill("Presse");
-  await dialog.locator("select[name=category]").selectOption("Jambes");
+  await dialog.getByRole("button", { name: "Jambes" }).click();
   await dialog.getByRole("button", { name: "Créer" }).click();
 
   await page.getByRole("button", { name: "Nouvelle série" }).click();
