@@ -34,7 +34,8 @@ const LEGACY_ACCOUNT_BIN: &str = "account.bin";
 
 const MAGIC_SEALED: &[u8; 4] = b"TRK\x01";
 const MAGIC_PLAIN: &[u8; 4] = b"TRP\x01";
-const FORMAT_VERSION: u8 = 1;
+/// 2 : RIR et RPE d'origine conservés (la version 1 ne gardait que la réserve calculée).
+const FORMAT_VERSION: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
@@ -274,10 +275,11 @@ impl Storage {
             Ok(bytes) => {
                 let plain = if bytes.starts_with(MAGIC_SEALED) { open(&*self.key(false)?, b"snapshot", &bytes)? } else { unwrap_plain(&bytes)? };
                 let (&version, body) = plain.split_first()?;
-                if version != FORMAT_VERSION {
-                    return None;
-                }
-                let mut payload: Payload = postcard::from_bytes(body).ok()?;
+                let mut payload: Payload = match version {
+                    FORMAT_VERSION => postcard::from_bytes(body).ok()?,
+                    1 => postcard::from_bytes::<v1::Payload>(body).ok()?.into(),
+                    _ => return None,
+                };
                 payload.finish().ok()?;
                 Some(payload)
             }
@@ -421,5 +423,152 @@ fn remove(path: &Path) -> Result<(), String> {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("Suppression impossible ({}) : {e}", path.display())),
+    }
+}
+
+/// Copie locale au format 1 : relue une fois, puis remplacée au prochain enregistrement.
+mod v1 {
+    use crate::data::{self, Activity, Exercise, Goal};
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct Record {
+        id: i64,
+        date: i64,
+        weight: f64,
+        bodyweight_kg: f64,
+        note: u32,
+        ex: u32,
+        reps: u16,
+        reserve: f32,
+    }
+
+    #[derive(Deserialize)]
+    struct Dataset {
+        exercises: Vec<Exercise>,
+        records: Vec<Record>,
+        notes: Vec<Box<str>>,
+        goals: Vec<Goal>,
+        daily_activity: Vec<Activity>,
+        timezone_raw: Option<String>,
+        current_bodyweight_kg: Option<f64>,
+        exported_at: Option<String>,
+        favorite_record_ids: Vec<i64>,
+        rejected: u32,
+    }
+
+    #[derive(Deserialize)]
+    pub struct Payload {
+        source: super::Source,
+        filename: Option<String>,
+        email: Option<String>,
+        uid: Option<String>,
+        imported_at: i64,
+        last_sync: Option<f64>,
+        active: Option<String>,
+        data: Dataset,
+        alternative: Option<Dataset>,
+    }
+
+    impl From<Record> for data::Record {
+        /// Seule la réserve était gardée : un entier redevient un RIR, une demi-valeur un RPE.
+        /// Une réserve nulle (RIR 0 ou RPE 10) ne se distingue pas d'une série sans saisie.
+        fn from(r: Record) -> data::Record {
+            let reserve = f64::from(r.reserve);
+            let (rir, rpe) = if !(reserve > 0.0 && reserve <= 10.0) {
+                (None, None)
+            } else if reserve.fract() == 0.0 {
+                (Some(reserve as u8), None)
+            } else {
+                (None, Some((10.0 - reserve) as f32))
+            };
+            data::Record {
+                id: r.id,
+                date: r.date,
+                weight: r.weight,
+                bodyweight_kg: r.bodyweight_kg,
+                note: r.note,
+                ex: r.ex,
+                day: 0,
+                reps: r.reps,
+                hour: 0,
+                rir,
+                rpe,
+            }
+        }
+    }
+
+    impl From<Dataset> for data::Dataset {
+        fn from(d: Dataset) -> data::Dataset {
+            data::Dataset {
+                exercises: d.exercises,
+                records: d.records.into_iter().map(Into::into).collect(),
+                notes: d.notes,
+                goals: d.goals,
+                daily_activity: d.daily_activity,
+                timezone_raw: d.timezone_raw,
+                current_bodyweight_kg: d.current_bodyweight_kg,
+                exported_at: d.exported_at,
+                favorite_record_ids: d.favorite_record_ids,
+                rejected: d.rejected,
+                zone: None,
+            }
+        }
+    }
+
+    impl From<Payload> for super::Payload {
+        fn from(p: Payload) -> super::Payload {
+            super::Payload {
+                source: p.source,
+                filename: p.filename,
+                email: p.email,
+                uid: p.uid,
+                imported_at: p.imported_at,
+                last_sync: p.last_sync,
+                active: p.active,
+                data: p.data.into(),
+                alternative: p.alternative.map(Into::into),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une copie au format 1 (réserve seule) est relue : la réserve redevient un RIR ou un RPE.
+    #[test]
+    fn format_1_snapshot_is_migrated() {
+        #[derive(Serialize)]
+        struct R(i64, i64, f64, f64, u32, u32, u16, f32);
+        #[derive(Serialize)]
+        struct D(
+            Vec<data::Exercise>,
+            Vec<R>,
+            Vec<Box<str>>,
+            Vec<data::Goal>,
+            Vec<data::Activity>,
+            Option<String>,
+            Option<f64>,
+            Option<String>,
+            Vec<i64>,
+            u32,
+        );
+        #[derive(Serialize)]
+        struct P(Source, Option<String>, Option<String>, Option<String>, i64, Option<f64>, Option<String>, D, Option<D>);
+        let ex = data::Exercise { id: 1, name: "x".into(), category: "y".into(), is_bodyweight: false, bodyweight_kg: 0.0 };
+        let records = vec![R(1, 1_000, 100.0, 0.0, 0, 0, 5, 2.0), R(2, 2_000, 100.0, 0.0, 0, 0, 5, 1.5), R(3, 3_000, 100.0, 0.0, 0, 0, 5, 0.0)];
+        let d = D(vec![ex], records, vec![], vec![], vec![], Some("UTC".into()), None, None, vec![], 0);
+        let p = P(Source::File, Some("a.json".into()), None, None, 0, None, None, d, None);
+        let plain = postcard::to_extend(&p, vec![1u8]).unwrap();
+        let dir = std::env::temp_dir().join(format!("track-v1-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(SNAPSHOT), wrap_plain(&plain)).unwrap();
+        let payload = Storage::new(dir.clone(), Box::new(NoKeyring)).load_snapshot().expect("copie relue");
+        let effort: Vec<_> = payload.data.records.iter().map(|r| (r.rir, r.rpe)).collect();
+        assert_eq!(effort, [(Some(2), None), (None, Some(8.5)), (None, None)]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

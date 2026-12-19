@@ -1,6 +1,6 @@
 //! Historique validé : exercices, séries, objectifs et activité.
 //!
-//! Les séries sont stockées dans une structure compacte de 48 octets ; le jour et l'heure locaux
+//! Les séries sont stockées dans une structure compacte ; le jour et l'heure locaux
 //! sont calculés une seule fois au chargement (la version Electron reformatait chaque date avec
 //! `Intl.DateTimeFormat` à chaque rendu).
 
@@ -35,9 +35,27 @@ pub struct Record {
     /// Heure locale (calculée).
     #[serde(skip)]
     pub hour: u8,
+    /// RIR saisi (0 à 10), tel quel.
+    pub rir: Option<u8>,
+    /// RPE saisi (1 à 10 par pas de 0,5), tel quel. Jamais en même temps qu'un RIR.
+    pub rpe: Option<f32>,
+}
+
+impl Record {
     /// Répétitions en réserve notées (RIR, ou 10 − RPE) ; 0 sans saisie.
-    #[serde(default)]
-    pub reserve: f32,
+    #[inline]
+    pub fn reserve(&self) -> f64 {
+        match (self.rir, self.rpe) {
+            (Some(v), _) => f64::from(v),
+            (None, Some(v)) => 10.0 - f64::from(v),
+            (None, None) => 0.0,
+        }
+    }
+}
+
+/// RPE valide : 1 à 10 par pas de 0,5 (faux pour NaN).
+pub fn valid_rpe(v: f64) -> bool {
+    (1.0..=10.0).contains(&v) && (v * 2.0).fract() == 0.0
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -207,8 +225,9 @@ impl Dataset {
         }
         let n = self.exercises.len() as u32;
         let notes = self.notes.len() as u32;
-        // `contains` est faux pour NaN : une réserve non finie est rejetée aussi.
-        if self.records.iter().any(|r| r.ex >= n || r.note > notes || r.reps == 0 || r.reps > 1000 || !(0.0..=10.0).contains(&r.reserve))
+        let bad_effort =
+            |r: &Record| r.rir.is_some_and(|v| v > 10) || r.rpe.is_some_and(|v| !valid_rpe(f64::from(v))) || (r.rir.is_some() && r.rpe.is_some());
+        if self.records.iter().any(|r| r.ex >= n || r.note > notes || r.reps == 0 || r.reps > 1000 || bad_effort(r))
             || self.records.windows(2).any(|w| (w[0].date, w[0].id) > (w[1].date, w[1].id))
         {
             return bad();
@@ -303,12 +322,12 @@ pub fn normalize_at(raw: &RawExport, now: i64) -> Result<Dataset, String> {
         // RIR (0 à 10) ou RPE (1 à 10 par pas de 0,5), mêmes règles que l'app : une valeur
         // invalide, ou un RIR et un RPE à la fois, est ignorée, pas la série.
         let rir = r.rir.integer().filter(|v| (0.0..=10.0).contains(v));
-        let rpe = r.rpe.num().filter(|v| (1.0..=10.0).contains(v) && (v * 2.0).fract() == 0.0);
-        let reserve = match (rir, rpe) {
-            (Some(v), None) => v,
-            (None, Some(v)) => 10.0 - v,
-            _ => 0.0,
-        } as f32;
+        let rpe = r.rpe.num().filter(|v| valid_rpe(*v));
+        let (rir, rpe) = match (rir, rpe) {
+            (Some(v), None) => (Some(v as u8), None),
+            (None, Some(v)) => (None, Some(v as f32)),
+            _ => (None, None),
+        };
         records.push(Record {
             id: id as i64,
             date: date as i64,
@@ -319,7 +338,8 @@ pub fn normalize_at(raw: &RawExport, now: i64) -> Result<Dataset, String> {
             day: 0,
             reps: reps as u16,
             hour: 0,
-            reserve,
+            rir,
+            rpe,
         });
     }
     records.sort_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
@@ -379,7 +399,7 @@ pub fn e1rm(e: &Exercise, r: &Record) -> Option<f64> {
     let w = load_for(e, r)?;
     // Total plafonné à 12 : au-delà, Epley n'est plus fiable.
     // Réserve comptée pour 4 au plus (RIR 4, RPE 6) : au-delà, la marge ressentie est trop imprécise.
-    let reps = (f64::from(r.reps) + f64::from(r.reserve).min(4.0)).min(12.0);
+    let reps = (f64::from(r.reps) + r.reserve().min(4.0)).min(12.0);
     if r.reps > 12 {
         None
     } else if reps == 1.0 {

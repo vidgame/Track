@@ -201,6 +201,9 @@ struct JsonRecord<'a> {
     reps: u16,
     bodyweight_kg: Value,
     note: &'a str,
+    /// `null` sans saisie, comme l'export de l'app.
+    rir: Option<u8>,
+    rpe: Option<f32>,
 }
 
 #[derive(Serialize)]
@@ -253,6 +256,8 @@ pub fn json(data: &Dataset, source_name: &str) -> String {
                 reps: r.reps,
                 bodyweight_kg: number(r.bodyweight_kg),
                 note: data.note(r),
+                rir: r.rir,
+                rpe: r.rpe,
             })
             .collect(),
         goals: data.goals.iter().map(|g| serde_json::from_str(&g.json).unwrap_or(Value::Null)).collect(),
