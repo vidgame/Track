@@ -6,7 +6,7 @@ The rules (`../firestore.rules`) are tested against the **local emulator** only,
 
 - Node.js 20 or later;
 - [Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`);
-- Java 21 or later (required by the Firestore emulator).
+- Java 25 or later (required by firebase-tools 16 for the Firestore emulator; with Java 21, use `npm i -g firebase-tools@15`).
 
 ## Running the tests
 
