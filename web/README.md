@@ -9,7 +9,8 @@ C’est une **pré-alpha** : l’app Android reste la référence. Le site ne fa
 | Fait | Pas sur le web (et pourquoi) |
 | --- | --- |
 | Accueil : logo et avatar, cartes « Progression 30 jours » par groupe musculaire, cartes d’exercice avec tendance, filtre par catégorie, recherche | Podomètre, photos et vidéos des séries, Amis, Rewind, analyse IA : capteurs du téléphone, Google Drive ou serveur |
-| Fiche exercice : graphiques **Progression** (périodes 1 semaine → depuis toujours) et **Rep Max** (base PR ou plus récent), point sélectionnable au doigt ou au clavier, historique par jour avec médailles PR 🏆 / 🥈 / 🥉, actions d’une série | Image de partage d’un record (LiftShare) : le site partage un texte |
+| Fiche exercice : graphiques **Progression** (périodes 1 semaine → depuis toujours) et **Rep Max** (base PR ou plus récent), point sélectionnable au doigt ou au clavier, historique par jour avec médailles PR 🏆 / 🥈 / 🥉, actions d’une série | |
+| **Image de partage** d’une série (`ui/share.ts`, comme `LiftShare.kt`) : même carte 1080 × 810, date et badge PR facultatifs, poids du corps jamais montré ; Enregistrer (JPEG) ou Partager (feuille de partage du système, sinon l’image est enregistrée) | |
 | Dialogues de l’app : nouvelle série (mode pro RIR / RPE), nouvel exercice (catalogue par muscle ou saisie libre), objectif (exercice lié, validation auto équivalente ou précise) | Anglais (le site est en français seulement) |
 | Records : carte « Ta progression » et niveaux, objectifs (auto / manuel, précis / équivalent), records par groupe musculaire avec recherche | Sonnerie du minuteur onglet fermé : il faudrait un serveur Web Push |
 | Minuteur « Pause » : ±10 s (double appui ±30 s), préréglages, son, vibration, notification si autorisée | Suppression du compte : depuis l’app Android |

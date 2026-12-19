@@ -96,3 +96,28 @@ test("profile: bodyweight and settings", async ({ page }) => {
   await page.getByRole("link", { name: "Retour" }).click();
   await expect(page).toHaveURL(/#p$/);
 });
+
+test("share: a personal record becomes an image, the body mass stays private", async ({ page }) => {
+  await page.goto("#r/best");
+  await page.locator(".pr-card", { hasText: "Tractions" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Partager" }).click();
+  const sheet = page.locator("dialog.share-dialog[open]");
+  await expect(sheet.getByRole("heading", { name: "Aperçu du partage" })).toBeVisible();
+  await expect(sheet.getByRole("img", { name: "Carte : Tractions lestées, PDC + 15 kg, 10 répétitions" })).toBeVisible();
+  await expect(sheet).toContainText("Votre poids reste privé");
+  await expect(sheet.getByRole("switch", { name: "Badge record perso" })).toBeChecked();
+  const save = sheet.getByRole("button", { name: "Enregistrer" });
+  await expect(save).toBeEnabled();
+  // The card is really drawn: 1080 × 810, and the badge corner is no longer the plain background.
+  const badgePixel = () => sheet.locator("canvas").evaluate((c: HTMLCanvasElement) =>
+    [c.width, c.height, ...c.getContext("2d")!.getImageData(820, 74, 1, 1).data.slice(0, 3)]);
+  const withBadge = await badgePixel();
+  expect(withBadge.slice(0, 2)).toEqual([1080, 810]);
+  await sheet.getByRole("switch", { name: "Badge record perso" }).uncheck();
+  await expect(save).toBeEnabled();
+  expect(await badgePixel()).not.toEqual(withBadge);
+  const download = page.waitForEvent("download");
+  await save.click();
+  expect((await download).suggestedFilename()).toMatch(/^Track-lift-\d+\.jpg$/);
+  await expect(sheet.getByRole("status")).toHaveText("Image enregistrée");
+});

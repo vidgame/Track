@@ -7,6 +7,7 @@ import * as store from "../store.ts";
 import * as cloud from "../cloud/session.ts";
 import { pref, setPref } from "../storage.ts";
 import { $, esc, errorText, icon, inputNum, toast } from "./dom.ts";
+import { liftShareDialog } from "./share.ts";
 
 /** Opens a modal dialog; it is removed from the page once closed. */
 export function openDialog(html: string, setup: (dialog: HTMLDialogElement, close: () => void) => void = () => {}) {
@@ -254,7 +255,7 @@ export interface RecordActions {
   onOpenExercise?: () => void;
 }
 
-/** Actions on one set (RecordActionDialog): favourite, edit, delete, share. Media stay on the phone. */
+/** Actions on one set (RecordActionDialog): favourite, edit, delete, share as an image (LiftShareDialog). Media stay on the phone. */
 export function recordActionDialog(exercise: Exercise, record: WorkoutRecord, actions: RecordActions) {
   const effort = effortLabel(record);
   const favorite = () => (store.data().favoriteRecordIds ?? []).includes(record.id);
@@ -284,13 +285,7 @@ export function recordActionDialog(exercise: Exercise, record: WorkoutRecord, ac
     $("[data-edit-set]", d).addEventListener("click", () => { close(); actions.onEdit(); });
     $("[data-delete-set]", d).addEventListener("click", () => { close(); actions.onDelete(); });
     d.querySelector("[data-open-exercise]")?.addEventListener("click", () => { close(); actions.onOpenExercise?.(); });
-    $("[data-share]", d).addEventListener("click", async () => {
-      const text = `${actions.personalRecord ? "🏆 Record personnel" : "💪 Série"} sur ${exercise.name} : ${actions.label}${effort ? ` (${effort})` : ""}, le ${fullDate.format(record.date)}. Suivi avec Track.`;
-      try {
-        if (navigator.share) await navigator.share({ title: "Track", text });
-        else { await navigator.clipboard.writeText(text); toast("Texte copié : colle-le où tu veux le partager."); }
-      } catch (e) { if ((e as Error).name !== "AbortError") toast("Partage impossible sur ce navigateur."); }
-    });
+    $("[data-share]", d).addEventListener("click", () => { close(); liftShareDialog(exercise, record, actions.personalRecord); });
   });
 }
 
