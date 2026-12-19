@@ -16,7 +16,7 @@ async function signIn(page: Page) {
   await expect(signIn).toBeDisabled();
   await page.getByRole("checkbox", { name: /J’ai lu et j’accepte/ }).check();
   await signIn.click();
-  await expect(page.locator(".sync-state")).toHaveText(/À jour|Cloud vide/, { timeout: 20_000 });
+  await expect(page.locator(".sync-pill")).toHaveText(/Cloud : (À jour|Cloud vide)/, { timeout: 20_000 });
 }
 
 async function addSet(page: Page, exerciseName: string, weight: string, reps: string) {
@@ -37,7 +37,7 @@ async function addSet(page: Page, exerciseName: string, weight: string, reps: st
 }
 
 async function syncNow(page: Page) {
-  await page.goto("#p");
+  await page.goto("#p/s");
   await page.getByRole("button", { name: "Synchroniser maintenant" }).click();
   await expect(page.locator(".sync-state")).toHaveText(/À jour|fusionnées/, { timeout: 20_000 });
 }
@@ -50,7 +50,7 @@ test("a set logged in one browser reaches the other, in both directions", async 
   const backup = first.waitForResponse(r => r.url().includes(":commit") && r.ok(), { timeout: 20_000 });
   await addSet(first, "Développé couché", "80", "5");
   await backup;
-  await first.goto("#p");
+  await first.goto("#p/s");
   await expect(first.locator(".sync-state")).toHaveText("À jour", { timeout: 20_000 });
   await expect(first.getByText(/Dernière sauvegarde/)).toBeVisible();
 

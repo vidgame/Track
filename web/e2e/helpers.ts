@@ -7,7 +7,7 @@ export const demoExport = () => execFileSync(process.execPath, ["--experimental-
 
 /** Imports the demo data from the profile screen, as a user importing the phone's export would. */
 export async function importDemo(page: Page) {
-  await page.goto("#p");
+  await page.goto("#p/s");
   await page.locator("html[data-ready]").waitFor({ state: "attached" });
   await page.locator("input[type=file]").setInputFiles({ name: "track-export.json", mimeType: "application/json", buffer: demoExport() });
   // The browser always asks before replacing its data (the dialog opens once the file is read).

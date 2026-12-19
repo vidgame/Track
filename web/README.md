@@ -10,11 +10,11 @@ C’est une **pré-alpha** : l’app Android reste la référence. Le site ne fa
 | --- | --- |
 | Accueil : logo et avatar, cartes « Progression 30 jours » par groupe musculaire, cartes d’exercice avec tendance, filtre par catégorie, recherche | Podomètre, photos et vidéos des séries, Amis, Rewind, analyse IA : capteurs du téléphone, Google Drive ou serveur |
 | Fiche exercice : graphiques **Progression** (périodes 1 semaine → depuis toujours) et **Rep Max** (base PR ou plus récent), point sélectionnable au doigt ou au clavier, historique par jour avec médailles PR 🏆 / 🥈 / 🥉, actions d’une série | Image de partage d’un record (LiftShare) : le site partage un texte |
-| Séries : poids du corps + lest, note, date, mode pro RIR / RPE | Anglais (le site est en français seulement) |
+| Dialogues de l’app : nouvelle série (mode pro RIR / RPE), nouvel exercice (catalogue par muscle ou saisie libre), objectif (exercice lié, validation auto équivalente ou précise) | Anglais (le site est en français seulement) |
 | Records : carte « Ta progression » et niveaux, objectifs (auto / manuel, précis / équivalent), records par groupe musculaire avec recherche | Sonnerie du minuteur onglet fermé : il faudrait un serveur Web Push |
 | Minuteur « Pause » : ±10 s (double appui ±30 s), préréglages, son, vibration, notification si autorisée | Suppression du compte : depuis l’app Android |
 | **Sauvegarde cloud** : connexion Google, synchronisation automatique, fusion des modifications des deux côtés, choix en cas de conflit (comme un deuxième téléphone) | |
-| Export / import JSON (même fichier que le téléphone et l’app PC) | |
+| Profil (`#p`) : photo et nom du compte, état du cloud, poids du corps ; Paramètres (`#p/s`) : sauvegarde auto, synchronisation, export / import JSON (même fichier que le téléphone et l’app PC), copies avant import, installation | |
 
 ## Synchronisation cloud
 
@@ -57,7 +57,7 @@ Points de sécurité :
   | `store.ts` | opérations de `GymViewModel.kt` (ajout, modification, suppression, validation automatique des objectifs) |
   | `timer.ts` | `TimerManager.kt` |
 
-- **Interface** : une vue par fichier dans `src/ui/` (`home.ts` ↔ `DashboardScreen.kt`, `exercise.ts` + `chart.ts` ↔ `ExerciseDetailScreen.kt` + `WorkoutChartUi.kt`, `records.ts` ↔ `PerformanceScreen.kt` + `RecordsUi.kt`, `timerView.ts` ↔ `TimerScreen.kt`, `profile.ts` ↔ `ProfileDialog.kt`), en chaînes HTML échappées par `esc()`, routage par `#`, événements délégués (aucun gestionnaire en ligne, à cause de la CSP). Couleurs, rayons et tailles viennent de `AppTheme.kt` et des composables.
+- **Interface** : une vue par fichier dans `src/ui/` (`home.ts` ↔ `DashboardScreen.kt`, `exercise.ts` + `chart.ts` ↔ `ExerciseDetailScreen.kt` + `WorkoutChartUi.kt`, `records.ts` ↔ `PerformanceScreen.kt` + `RecordsUi.kt`, `timerView.ts` ↔ `TimerScreen.kt`, `profile.ts` ↔ `ProfileUi.kt` + `ProfileDialog.kt`, `dialogs.ts` ↔ `ExerciseDialogs.kt` + `GoalDialogs.kt` + `ExerciseSearchDialog.kt`), en chaînes HTML échappées par `esc()`, routage par `#`, événements délégués (aucun gestionnaire en ligne, à cause de la CSP). Couleurs, rayons et tailles viennent de `AppTheme.kt` et des composables.
 - **Données dans le navigateur** : un seul objet (le `WorkoutSnapshot`) dans IndexedDB, écrit en une transaction avant d’être affiché. Trois copies sont gardées avant chaque import ou restauration, comme les `before_restore` du téléphone.
 
 ## Tests

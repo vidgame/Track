@@ -78,3 +78,21 @@ test("timer: presets wait for play, ±10 s and the tab shows the time left", asy
   await page.getByRole("button", { name: "Réinitialiser" }).click();
   await expect(page.locator(".time b")).toHaveText("02:10");
 });
+
+test("profile: bodyweight and settings", async ({ page }) => {
+  // A second import replaces data: the previous data is kept as a copy that can be restored.
+  await importDemo(page);
+  await page.goto("#p");
+  await expect(page.locator(".profile-name")).toHaveText("Mode Invité");
+  await expect(page.locator(".bodyweight-panel b")).toHaveText("78,2 kg");
+  await page.getByRole("button", { name: "Modifier" }).click();
+  await page.locator("dialog[open] input[name=kg]").fill("80,5");
+  await page.locator("dialog[open]").getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.locator(".bodyweight-panel b")).toHaveText("80,5 kg");
+  await page.getByRole("link", { name: "Paramètres" }).click();
+  await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Exporter mes données" })).toBeVisible();
+  await expect(page.locator(".copies")).toContainText("Restaurer");
+  await page.getByRole("link", { name: "Retour" }).click();
+  await expect(page).toHaveURL(/#p$/);
+});

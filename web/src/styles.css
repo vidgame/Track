@@ -466,3 +466,50 @@ nav.bottom a.on svg.i { background: color-mix(in srgb, var(--tab) 20%, transpare
 .btn.big.goal-submit { margin-top: 12px; width: 100%; min-height: 56px; border-radius: 20px; font-size: 16px; font-weight: 800; background: var(--elevated); color: var(--gray); }
 .btn.big.goal-submit.ready { background: var(--purple); border-color: var(--purple); color: #000; }
 .pick-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 50vh; overflow: auto; }
+
+/* ---------- profile (ProfileUi.kt) ---------- */
+.profile { padding: 20px 20px calc(var(--nav) + 24px); max-width: 560px; margin: 0 auto; }
+.profile-top { display: flex; align-items: center; }
+.overline { flex: 1; color: var(--gray); font-size: 11px; letter-spacing: 1.8px; font-weight: 600; }
+h2.overline { display: block; margin: 26px 4px 10px; }
+.icon-btn.plain { background: transparent; border: 0; color: var(--gray); }
+.profile-avatar { width: 108px; height: 108px; margin: 4px auto 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent); padding: 6px; display: grid; place-items: center; }
+.profile-avatar img, .profile-avatar svg.i { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--elevated); }
+.profile-avatar svg.i { padding: 26px; color: var(--gray); }
+.profile-avatar.real svg.i { color: var(--blue); }
+.profile-name { text-align: center; font-size: 20px; margin: 12px 0 0; }
+.profile-email { text-align: center; color: var(--gray); font-size: 12px; margin: 2px 0 0; }
+.sync-pill { display: flex; width: max-content; margin: 8px auto 0; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 99px; font-size: 11px; color: var(--gray); --dot: var(--orange); background: color-mix(in srgb, var(--dot) 8%, transparent); }
+.sync-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
+.sync-pill.ok { --dot: var(--green); }
+.sync-pill.bad { --dot: var(--red); }
+.profile .legal-notice { margin-top: 18px; }
+.panel { background: var(--card); border: 1px solid #ffffff0d; border-radius: 20px; margin-top: 12px; overflow: hidden; }
+.profile > .panel:first-of-type, .bodyweight-panel { margin-top: 24px; }
+.panel > .hint, .panel > .btn, .panel > .row, .panel > .sync-state, .panel > .pro-row { margin-left: 16px; margin-right: 16px; }
+.panel > .btn.wide { width: calc(100% - 32px); }
+.panel > :first-child:not(.action-row) { margin-top: 14px; }
+.panel > :last-child:not(.action-row) { margin-bottom: 14px; }
+.bodyweight-panel { display: flex; align-items: center; padding: 16px; }
+.bodyweight-panel > span { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.bodyweight-panel small { color: var(--gray); font-size: 12px; }
+.bodyweight-panel b { font-size: 24px; font-weight: 600; }
+.bodyweight-panel b.unset { font-size: 19px; }
+.bodyweight-panel .link-btn { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; margin: 0; }
+.bodyweight-panel .link-btn svg.i { width: 15px; height: 15px; }
+.action-row { display: flex; align-items: center; gap: 14px; padding: 16px; color: var(--text); text-decoration: none; }
+.action-row + .action-row { border-top: 1px solid #ffffff0d; }
+.action-row > svg.i { color: var(--gray); }
+.action-icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
+.text-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin: 16px auto 0; border: 0; background: none; color: var(--gray); font-size: 13px; cursor: pointer; text-decoration: none; }
+.text-btn.danger { color: var(--red); }
+.sign-in { margin-top: 16px; }
+.profile-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: #5b6170; font-size: 10px; }
+.profile-foot .text-btn { margin: 0; font-size: 12px; }
+.settings-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.settings-head h1 { margin: 0; font-size: 24px; }
+.settings-head small { color: var(--gray); font-size: 12px; }
+.icon-btn.round { width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--elevated) 60%, transparent); }
+.pro-row.setting small { display: block; color: var(--gray); font-size: 12px; font-weight: 400; }
+.about a { color: var(--blue); }
+.action-row .grow { flex: 1; }

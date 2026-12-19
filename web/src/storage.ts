@@ -1,6 +1,6 @@
 // Browser storage. The whole snapshot is one IndexedDB value, written in one transaction: no partial write, and
 // room for years of sets (localStorage stops at about 5 MB). Small device preferences stay in localStorage.
-import type { Snapshot } from "./domain/model.ts";
+import { isEmptySnapshot, type Snapshot } from "./domain/model.ts";
 
 const DB = "track";
 const STORE = "kv";
@@ -36,11 +36,12 @@ export const writeSnapshot = (snapshot: Snapshot) => run("readwrite", s => { s.p
 
 export interface RestoreCopy { key: string; at: number; source: string; snapshot: Snapshot }
 
-/** Replaces the data and keeps the previous version among the last copies, in the same transaction. */
+/** Replaces the data and keeps the previous version among the last copies, in the same transaction (an empty one
+ * has nothing to restore and is not kept). */
 export function replaceSnapshot(next: Snapshot, previous: Snapshot, source: string): Promise<unknown> {
   return run("readwrite", s => {
     const at = Date.now();
-    s.put({ key: `before_restore:${at}`, at, source, snapshot: previous } satisfies RestoreCopy, `before_restore:${at}`);
+    if (!isEmptySnapshot(previous)) s.put({ key: `before_restore:${at}`, at, source, snapshot: previous } satisfies RestoreCopy, `before_restore:${at}`);
     s.put(next, SNAPSHOT);
     const keys = s.getAllKeys(IDBKeyRange.bound("before_restore:", "before_restore:\uffff"));
     keys.onsuccess = () => {

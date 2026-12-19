@@ -7,7 +7,7 @@ import * as cloud from "../cloud/session.ts";
 import { isUpToDate, syncLabel } from "../cloud/sync-engine.ts";
 import * as store from "../store.ts";
 import { eraseAll, restoreCopies } from "../storage.ts";
-import { confirmDialog, showSyncConflict } from "./dialogs.ts";
+import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { $, errorText, esc, icon, inputNum, toast } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
@@ -30,112 +30,167 @@ async function replaceWith(next: Snapshot, source: string, what: string) {
   toast("Données importées ✅");
 }
 
-/** Returns the function that stops following the cloud status when the screen is left. */
-export function profileView(main: HTMLElement): () => void {
+const TERMS = "https://track-44dc4.web.app/terms.html";
+const PRIVACY = "https://track-44dc4.web.app/privacy.html";
+
+/** Bodyweight dialog of the profile (BodyweightDialog): empty clears it. */
+function bodyweightDialog() {
+  const current = store.data().currentBodyweightKg;
+  openDialog(`<h3>Poids du corps</h3>
+    <form method="dialog" class="log-form">
+      <label class="field outlined"><span>Poids du corps (kg)</span><span class="with-suffix"><input type="text" inputmode="decimal" name="kg" autocomplete="off" autofocus value="${current ? inputNum(current) : ""}" placeholder="Ex. : 75,5"><em>kg</em></span></label>
+      <p class="hint">Proposé dans les séries des exercices au poids du corps.</p>
+      <p class="error" hidden></p>
+      <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">Enregistrer</button></div>
+    </form>`, (d, close) => {
+    $<HTMLFormElement>("form", d).addEventListener("submit", async event => {
+      event.preventDefault();
+      const text = $<HTMLInputElement>("input", d).value;
+      const kg = text.trim() ? parseWeight(text) : null;
+      if (text.trim() && (kg == null || kg <= 0)) { const e = $(".error", d); e.hidden = false; e.textContent = "Poids invalide."; return; }
+      await store.setBodyweight(kg);
+      close();
+      toast("Poids enregistré");
+    });
+  });
+}
+
+const legalCheckbox = () => {
+  const [terms, privacy] = cloud.legalVersionsForSignIn();
+  return `<label class="switch legal"><input type="checkbox" data-legal${legalChecked ? " checked" : ""}>
+    <span>J’ai lu et j’accepte les <a href="${TERMS}" target="_blank" rel="noopener">conditions d’utilisation</a> (v${esc(terms)})
+    et la <a href="${PRIVACY}" target="_blank" rel="noopener">politique de confidentialité</a> (v${esc(privacy)}) de Track.</span></label>`;
+};
+
+const legalNotice = () => {
+  const legal = cloud.legalState();
+  if (!cloud.currentAccount() || legal.kind === "upToDate") return "";
+  return `<div class="legal-notice">
+    <b>${legal.kind === "required" || legal.inForce ? "Nouvelles conditions d’utilisation en vigueur" : `Nouvelles conditions le ${esc(legal.published.effectiveAt ?? "")}`}</b>
+    <p>Version ${esc(legal.published.terms)}. Lis-les et accepte-les.
+      <a href="${TERMS}" target="_blank" rel="noopener">Conditions</a> · <a href="${PRIVACY}" target="_blank" rel="noopener">Confidentialité</a></p>
+    <button class="btn wide primary" data-legal-accept>J’accepte</button></div>`;
+};
+
+/** "Mon profil" (ProfileUi.kt): photo, name and cloud state, bodyweight, settings, sign in or out. */
+function drawProfile(main: HTMLElement) {
+  const user = cloud.currentAccount();
+  const status = cloud.status();
+  const kg = store.data().currentBodyweightKg ?? 0;
+  const auto = cloud.autoSync();
+  const tone = !auto ? "bad" : isUpToDate(status) ? "ok" : status.kind === "error" || status.kind === "choiceRequired" ? "bad" : "busy";
+  const busy = ["syncing", "restoring", "signingIn"].includes(status.kind);
+  main.innerHTML = `
+    <div class="profile">
+      <div class="profile-top"><span class="overline">MON PROFIL</span><a class="icon-btn plain" href="#" aria-label="Fermer le profil">${icon("close")}</a></div>
+      <div class="profile-avatar${user ? " real" : ""}">${user?.photo ? `<img src="${esc(user.photo)}" alt="Photo de profil" referrerpolicy="no-referrer">` : icon("user")}</div>
+      <h1 class="profile-name">${esc(user ? user.name ?? "Athlète" : "Mode Invité")}</h1>
+      ${user ? `<p class="profile-email">${esc(user.email ?? "")}</p>
+        <p class="sync-pill ${tone}" role="status"><i></i>${!auto ? "Sauvegarde désactivée" : `Cloud : ${esc(syncLabel(status))}`}</p>` : ""}
+      ${legalNotice()}
+      <section class="panel bodyweight-panel">
+        <span><small>Poids du corps</small><b class="${kg > 0 ? "" : "unset"}">${kg > 0 ? `${esc(inputNum(kg))} kg` : "Non défini"}</b></span>
+        <button type="button" class="link-btn" data-bodyweight>Modifier ${icon("edit")}</button>
+      </section>
+      <section class="panel">
+        <a class="action-row" href="#p/s"><span class="action-icon">${icon("settings")}</span><span class="grow">Paramètres</span>${icon("chevron")}</a>
+      </section>
+      ${user ? `<button type="button" class="text-btn danger" data-cloud-out>${icon("logout")} Se déconnecter</button>`
+        : cloud.available() ? `<div class="sign-in">
+          <p class="hint">Connecte-toi avec le compte Google de l’app Android : ce navigateur et le téléphone partageront les mêmes exercices, séries, objectifs et favoris.</p>
+          ${legalCheckbox()}
+          <button class="btn wide primary big-login" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button></div>` : ""}
+      <div class="profile-foot"><span>Version ${esc(__APP_VERSION__)}</span><a class="text-btn" href="#">Fermer</a></div>
+    </div>`;
+}
+
+/** Settings (ProfileSettings): cloud and data, application. */
+function drawSettings(main: HTMLElement) {
+  const user = cloud.currentAccount();
+  const status = cloud.status();
+  const engine = cloud.sync();
+  const last = engine?.lastBackup();
+  const busy = ["syncing", "restoring", "signingIn"].includes(status.kind);
   const s = store.data();
   main.innerHTML = `
-    <header class="top"><a class="icon-btn" href="#" aria-label="Retour">${icon("back")}</a><h1>Profil</h1></header>
-    <section class="card notice">
-      <b>Track web · pré-alpha</b>
-      <p class="hint">${cloud.available()
-        ? "Tes données sont gardées dans ce navigateur et, si tu te connectes avec ton compte Google, synchronisées avec l’app Android comme sur un deuxième téléphone."
-        : "Tes données restent dans ce navigateur. Exporte-les régulièrement."}</p>
-    </section>
-    <h2>Mon poids</h2>
-    <form class="card" data-weight>
-      <label class="field" style="margin-top:0"><span>Poids du corps actuel (kg), proposé dans les séries au poids du corps</span>
-        <input type="text" inputmode="decimal" name="kg" value="${s.currentBodyweightKg ? inputNum(s.currentBodyweightKg) : ""}" placeholder="Ex. : 75,5"></label>
-      <button class="btn wide">Enregistrer</button>
-    </form>
-    ${cloud.available() ? `<h2>Sauvegarde cloud</h2><section class="card" data-cloud></section>` : ""}
-    <h2>Mes données</h2>
-    <section class="card">
-      <p class="hint">${esc(summary(s))}. Le fichier JSON est le même que l’export du téléphone (Profil → Exporter mes données) : l’app PC Track Analytics le lit aussi.</p>
-      <button class="btn wide" data-export>${icon("download")} Exporter (JSON)</button>
-      <button class="btn wide" data-import>${icon("upload")} Importer un export du téléphone</button>
-      <input type="file" accept="application/json,.json" hidden>
-    </section>
-    <div class="copies"></div>
-    <h2>Application</h2>
-    <section class="card">
-      ${installed() ? `<p class="hint">Track est installé sur cet appareil.</p>`
-        : `<button class="btn wide" data-install>Installer Track sur cet appareil</button>
-           <p class="hint">Sur iPhone : bouton Partager, puis « Sur l’écran d’accueil ».</p>`}
-      <button class="btn wide danger" data-erase>${icon("trash")} Effacer les données de ce navigateur</button>
-      <p class="hint">Track · logiciel libre (GPL-3.0) · <a href="https://github.com/vidgame/Track" style="color:var(--blue)">code source</a> · version ${esc(__APP_VERSION__)}</p>
-    </section>`;
-
+    <div class="profile settings">
+      <header class="settings-head"><a class="icon-btn round" href="#p" aria-label="Retour">${icon("back")}</a>
+        <span><h1>Paramètres</h1><small>Préférences de l’application</small></span></header>
+      <section class="card notice">
+        <b>Track web · pré-alpha</b>
+        <p class="hint">${cloud.available()
+          ? "Tes données sont gardées dans ce navigateur et, si tu te connectes avec ton compte Google, synchronisées avec l’app Android comme sur un deuxième téléphone."
+          : "Tes données restent dans ce navigateur. Exporte-les régulièrement."}</p>
+      </section>
+      <h2 class="overline">CLOUD ET DONNÉES</h2>
+      <section class="panel">
+        ${user ? `
+          <div class="row account">${user.photo ? `<img src="${esc(user.photo)}" alt="" referrerpolicy="no-referrer">` : icon("user")}
+            <span class="grow">${esc(user.name ?? "Compte Google")}<small>${esc(user.email ?? "")}</small></span></div>
+          <p class="sync-state ${isUpToDate(status) ? "ok" : status.kind === "error" || status.kind === "choiceRequired" ? "bad" : ""}" role="status">
+            ${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon(isUpToDate(status) ? "check" : "cloud")} ${esc(syncLabel(status))}</p>
+          ${last ? `<p class="hint">Dernière sauvegarde : ${esc(fullDate.format(last))}</p>` : ""}
+          <div class="pro-row setting"><span class="grow">Sauvegarde auto<small>Après chaque modification et à chaque retour sur le site.</small></span>
+            <label class="toggle"><input type="checkbox" role="switch" data-auto aria-label="Sauvegarde auto"${cloud.autoSync() ? " checked" : ""}><i></i></label></div>
+          <button class="btn wide primary" data-sync${busy ? " disabled" : ""}>${icon("cloud")} Synchroniser maintenant</button>
+          ${engine?.conflict ? `<button class="btn wide" data-choice>Choisir la version à conserver</button>` : ""}`
+        : `<p class="hint">${cloud.available() ? "Connecte-toi depuis ton profil pour accéder aux paramètres Cloud et de synchronisation." : "La synchronisation cloud n’est pas configurée pour ce site."}</p>`}
+        <p class="hint">${esc(summary(s))}. Le fichier JSON est le même que l’export du téléphone (Profil → Exporter mes données) : l’app PC Track Analytics le lit aussi.</p>
+        <button class="btn wide" data-export>${icon("download")} Exporter mes données</button>
+        <button class="btn wide" data-import>${icon("upload")} Importer un export du téléphone</button>
+        <input type="file" accept="application/json,.json" hidden>
+      </section>
+      <div class="copies"></div>
+      <h2 class="overline">APPLICATION</h2>
+      <section class="panel">
+        ${installed() ? `<p class="hint">Track est installé sur cet appareil.</p>`
+          : `<button class="btn wide" data-install>Installer Track sur cet appareil</button>
+             <p class="hint">Sur iPhone : bouton Partager, puis « Sur l’écran d’accueil ».</p>`}
+        <button class="btn wide danger" data-erase>${icon("trash")} Effacer les données de ce navigateur</button>
+      </section>
+      <h2 class="overline">CONFIDENTIALITÉ</h2>
+      <section class="panel">
+        <a class="action-row" href="${TERMS}" target="_blank" rel="noopener"><span class="grow">Conditions d’utilisation</span>${icon("chevron")}</a>
+        <a class="action-row" href="${PRIVACY}" target="_blank" rel="noopener"><span class="grow">Politique de confidentialité</span>${icon("chevron")}</a>
+      </section>
+      <p class="hint about">Track · logiciel libre (GPL-3.0) · <a href="https://github.com/vidgame/Track">code source</a> · version ${esc(__APP_VERSION__)}</p>
+    </div>`;
   restoreCopies().then(copies => {
     if (!copies.length) return;
-    $(".copies", main).innerHTML = `<h2>Copies avant import</h2><section class="card flat">${copies.map(c => `
+    $(".copies", main).innerHTML = `<h2 class="overline">COPIES AVANT IMPORT</h2><section class="card flat">${copies.map(c => `
       <div class="row"><span class="grow">${esc(fullDate.format(c.at))}<small>Avant : ${esc(c.source)} · ${esc(summary(c.snapshot))}</small></span>
       <button class="btn" data-restore="${esc(c.key)}">Restaurer</button></div>`).join("")}</section>`;
-    main.addEventListener("click", async event => {
-      const key = (event.target as Element).closest<HTMLElement>("[data-restore]")?.dataset.restore;
-      const copy = copies.find(c => c.key === key);
-      if (copy) await replaceWith(copy.snapshot, "restauration d’une copie", "Copie du " + fullDate.format(copy.at));
-    });
+    copiesShown = copies;
   }).catch(() => {});
+}
 
-  const cloudCard = main.querySelector<HTMLElement>("[data-cloud]");
-  // The sign-in checkbox (LoginScreen on the phone): the versions it names come from the site when it can be read.
-  if (cloudCard && !cloud.currentAccount()) void cloud.fetchPublishedLegal().then(published => { if (published) drawCloud(); });
-  const drawCloud = () => {
-    if (!cloudCard) return;
-    const user = cloud.currentAccount();
-    const status = cloud.status();
-    const engine = cloud.sync();
-    const last = engine?.lastBackup();
-    const busy = ["syncing", "restoring", "signingIn"].includes(status.kind);
-    const [terms, privacy] = cloud.legalVersionsForSignIn();
-    cloudCard.innerHTML = user ? `
-      <div class="row account">${user.photo ? `<img src="${esc(user.photo)}" alt="" referrerpolicy="no-referrer">` : icon("user")}
-        <span class="grow">${esc(user.name ?? "Compte Google")}<small>${esc(user.email ?? "")}</small></span></div>
-      <p class="sync-state ${isUpToDate(status) ? "ok" : status.kind === "error" || status.kind === "choiceRequired" ? "bad" : ""}" role="status">
-        ${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon(isUpToDate(status) ? "check" : "cloud")} ${esc(syncLabel(status))}</p>
-      ${last ? `<p class="hint">Dernière sauvegarde : ${esc(fullDate.format(last))}</p>` : ""}
-      <label class="switch"><input type="checkbox" data-auto${cloud.autoSync() ? " checked" : ""}> Synchronisation automatique</label>
-      <p class="hint">Après chaque modification et à chaque retour sur le site. Sans elle, utilise le bouton ci-dessous.</p>
-      <button class="btn wide primary" data-sync${busy ? " disabled" : ""}>${icon("cloud")} Synchroniser maintenant</button>
-      ${engine?.conflict ? `<button class="btn wide" data-choice>Choisir la version à conserver</button>` : ""}
-      <button class="btn wide" data-cloud-out>Se déconnecter</button>
-      <p class="hint">La déconnexion arrête la synchronisation ; tes données restent dans ce navigateur.</p>`
-      : `<p class="hint">Connecte-toi avec le compte Google de l’app Android : ce navigateur et le téléphone partageront les mêmes exercices, séries, objectifs et favoris. Les modifications des deux côtés sont fusionnées ; en cas de vrai conflit, tu choisis.</p>
-      <label class="switch legal"><input type="checkbox" data-legal${legalChecked ? " checked" : ""}>
-        <span>J’ai lu et j’accepte les <a href="https://track-44dc4.web.app/terms.html" target="_blank" rel="noopener">conditions d’utilisation</a> (v${esc(terms)})
-        et la <a href="https://track-44dc4.web.app/privacy.html" target="_blank" rel="noopener">politique de confidentialité</a> (v${esc(privacy)}) de Track.</span></label>
-      <button class="btn wide primary" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>`;
-    if (user) {
-      const legal = cloud.legalState();
-      if (legal.kind !== "upToDate") cloudCard.insertAdjacentHTML("afterbegin", `<div class="legal-notice">
-        <b>${legal.kind === "required" || legal.inForce ? "Nouvelles conditions d’utilisation en vigueur" : `Nouvelles conditions le ${esc(legal.published.effectiveAt ?? "")}`}</b>
-        <p>Version ${esc(legal.published.terms)}. Lis-les et accepte-les.
-          <a href="https://track-44dc4.web.app/terms.html" target="_blank" rel="noopener">Conditions</a> ·
-          <a href="https://track-44dc4.web.app/privacy.html" target="_blank" rel="noopener">Confidentialité</a></p>
-        <button class="btn wide primary" data-legal-accept>J’accepte</button></div>`);
-    }
+let copiesShown: Awaited<ReturnType<typeof restoreCopies>> = [];
+
+/** Returns the function that stops following the cloud status when the screen is left. */
+export function profileView(main: HTMLElement, page: "profile" | "settings" = "profile"): () => void {
+  const draw = () => {
+    if (page === "settings") {
+      // Keep the scroll position and the file input: only redraw when the cloud card changes.
+      drawSettings(main);
+      bindFile();
+    } else drawProfile(main);
   };
-  drawCloud();
-  const stopCloud = cloud.onChange(drawCloud);
-  $<HTMLFormElement>("[data-weight]", main).addEventListener("submit", async event => {
-    event.preventDefault();
-    const text = ((event.target as HTMLFormElement).elements.namedItem("kg") as HTMLInputElement).value;
-    const kg = text.trim() ? parseWeight(text) : null;
-    if (text.trim() && (kg == null || kg <= 0)) { toast("Poids invalide."); return; }
-    await store.setBodyweight(kg);
-    toast("Poids enregistré");
-  });
-
-  const file = $<HTMLInputElement>("input[type=file]", main);
-  file.addEventListener("change", async () => {
-    const f = file.files?.[0];
-    file.value = "";
-    if (!f) return;
-    try {
-      if (f.size > 100 * 1024 * 1024) throw new Error("Fichier trop volumineux (100 Mo au plus).");
-      await replaceWith(fromExportJson(await f.text()), "import d’un fichier", `Fichier « ${f.name} »`);
-    } catch (e) { toast(errorText(e)); }
-  });
+  // The sign-in checkbox (LoginScreen on the phone): the versions it names come from the site when it can be read.
+  if (page === "profile" && cloud.available() && !cloud.currentAccount()) void cloud.fetchPublishedLegal().then(published => { if (published) draw(); });
+  const bindFile = () => {
+    const file = $<HTMLInputElement>("input[type=file]", main);
+    file.addEventListener("change", async () => {
+      const f = file.files?.[0];
+      file.value = "";
+      if (!f) return;
+      try {
+        if (f.size > 100 * 1024 * 1024) throw new Error("Fichier trop volumineux (100 Mo au plus).");
+        await replaceWith(fromExportJson(await f.text()), "import d’un fichier", `Fichier « ${f.name} »`);
+      } catch (e) { toast(errorText(e)); }
+    });
+  };
+  draw();
+  const stopCloud = cloud.onChange(draw);
 
   main.addEventListener("change", event => {
     const t = event.target as HTMLInputElement;
@@ -155,7 +210,12 @@ export function profileView(main: HTMLElement): () => void {
       a.download = `track-donnees-${new Date().toLocaleDateString("sv-SE")}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    } else if (t.closest("[data-import]")) file.click();
+    } else if (t.closest("[data-import]")) $<HTMLInputElement>("input[type=file]", main).click();
+    else if (t.closest("[data-bodyweight]")) bodyweightDialog();
+    else if (t.closest("[data-restore]")) {
+      const copy = copiesShown.find(c => c.key === t.closest<HTMLElement>("[data-restore]")!.dataset.restore);
+      if (copy) await replaceWith(copy.snapshot, "restauration d’une copie", "Copie du " + fullDate.format(copy.at));
+    }
     else if (t.closest("[data-install]")) {
       if (installPrompt) { await installPrompt.prompt(); installPrompt = null; }
       else toast("Utilise le menu du navigateur : « Installer l’application » ou « Ajouter à l’écran d’accueil ».");

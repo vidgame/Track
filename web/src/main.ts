@@ -1,7 +1,7 @@
 // Entry point: hash routes, bottom navigation (GymBottomBar), redraw on every data change.
 //   #        home              #e/<id>   one exercise
 //   #r       goals and score   #r/best   best sets
-//   #t       rest timer        #p        profile and data
+//   #t       rest timer        #p        profile           #p/s      settings and data
 import "./styles.css";
 import * as store from "./store.ts";
 import { onTimer } from "./timer.ts";
@@ -32,7 +32,7 @@ function render() {
   if (route === "e" && arg) dispose = exerciseView(main, Number(arg));
   else if (route === "r") recordsView(main, arg === "best" ? "best" : "goals");
   else if (route === "t") dispose = timerView(main);
-  else if (route === "p") dispose = profileView(main);
+  else if (route === "p") dispose = profileView(main, arg === "s" ? "settings" : "profile");
   else homeView(main);
   const tab = route === "r" ? "#r" : route === "t" ? "#t" : "#";
   nav.querySelectorAll<HTMLElement>("a").forEach(a => {
