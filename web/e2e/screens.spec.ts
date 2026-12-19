@@ -121,3 +121,54 @@ test("share: a personal record becomes an image, the body mass stays private", a
   expect((await download).suggestedFilename()).toMatch(/^Track-lift-\d+\.jpg$/);
   await expect(sheet.getByRole("status")).toHaveText("Image enregistrée");
 });
+
+test("AI analysis: the file is previewed, saved, remembered and can be limited to an exercise", async ({ page }) => {
+  await page.goto("#p");
+  await page.getByRole("button", { name: "Analyser avec une IA" }).click();
+  const sheet = page.locator("dialog.analysis-dialog[open]");
+  await expect(sheet.getByRole("heading", { name: "Analyse avec une IA" })).toBeVisible();
+  await expect(sheet.getByRole("radio", { name: /Bilan/ })).toHaveAttribute("aria-checked", "true");
+  await sheet.getByRole("button", { name: "Tout", exact: true }).click();
+  await expect(sheet.locator("[data-stats]")).toContainText("8 exercices");
+  // A free question needs text before anything can be sent.
+  await sheet.getByRole("radio", { name: /Question libre/ }).click();
+  await expect(sheet.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+  await sheet.getByRole("textbox", { name: "Ta question" }).fill("Pourquoi mon squat stagne ?");
+  await expect(sheet.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+
+  await sheet.getByRole("button", { name: "Voir le contenu" }).click();
+  const preview = page.locator("dialog[open] .analysis-preview pre");
+  await expect(preview).toContainText("# Demande\n\nPourquoi mon squat stagne ?");
+  await expect(preview).toContainText("## Par exercice");
+  await page.locator("dialog[open] .analysis-preview").getByRole("button", { name: "Fermer" }).click();
+
+  // Limit to one exercise with the picker.
+  await sheet.getByRole("button", { name: /Tous les exercices/ }).click();
+  const picker = page.locator("dialog[open] .analysis-picker");
+  await picker.getByRole("checkbox", { name: /Squat/ }).first().check();
+  await picker.getByRole("button", { name: "Analyser 1 exercice" }).click();
+  await expect(sheet.locator("[data-stats]")).toContainText("1 exercice ·");
+
+  const download = page.waitForEvent("download");
+  await sheet.getByRole("button", { name: "Enregistrer" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^Track - Squat - \d{4}-\d\d-\d\d\.txt$/);
+  const text = (await import("node:fs")).readFileSync((await file.path())!, "utf8");
+  expect(text).toContain("Export limité à l'exercice « Squat ».");
+  expect(JSON.parse(text.split("```json\n")[1].split("\n```")[0]).schema).toBe("track-analysis/2");
+  await expect(sheet.getByRole("status")).toContainText("Fichier enregistré");
+
+  // The choice is remembered for "Relancer ma dernière analyse".
+  await sheet.getByRole("button", { name: "Retour au profil" }).click();
+  await page.getByRole("button", { name: "Analyser avec une IA" }).click();
+  await expect(sheet.getByRole("button", { name: /Relancer ma dernière analyse/ })).toContainText("Question libre · Squat · Tout");
+
+  // From an exercise page, the export stays on that exercise.
+  await sheet.getByRole("button", { name: "Retour au profil" }).click();
+  await page.goto("./");
+  await page.locator(".exercise-card", { hasText: "Développé couché" }).first().click();
+  await page.getByRole("button", { name: "Analyser avec une IA" }).click();
+  await expect(sheet.locator(".analysis-top small")).toHaveText("Développé couché");
+  await expect(sheet.getByRole("button", { name: /Tous les exercices/ })).toHaveCount(0);
+  await expect(sheet.locator("[data-stats]")).toContainText("1 exercice ·");
+});

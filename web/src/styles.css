@@ -534,3 +534,54 @@ dialog.share-dialog { width: min(560px, calc(100vw - 16px)); }
 .share-status[data-tone=bad] { color: var(--red); }
 .share-actions { display: flex; gap: 12px; }
 .share-actions .btn { flex: 1; min-height: 54px; }
+
+/* AI analysis (TrackAnalysisDialog): presets, exercises, period, assistant, then send or save one text file. */
+dialog.analysis-dialog { width: min(440px, calc(100vw - 16px)); border-radius: 30px; padding: 16px 18px; }
+.analysis-top { display: flex; align-items: center; gap: 12px; }
+.analysis-top h3 { margin: 0; font-size: 17px; }
+.analysis-top > span { flex: 1; min-width: 0; }
+.analysis-top small { display: block; color: var(--gray); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.analysis-preview .analysis-top h3 { flex: 1; }
+.analysis-title { color: var(--gray); font-size: 12px; font-weight: 600; margin: 14px 0 6px; }
+.analysis-replay, .analysis-pick, .preset { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; color: var(--text); cursor: pointer; text-align: left; }
+.analysis-replay { margin-top: 14px; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--blue) 10%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 25%, transparent); }
+.analysis-replay > svg.i:first-child { color: var(--blue); }
+.analysis-replay > span { flex: 1; min-width: 0; }
+.analysis-replay b { display: block; font-size: 13px; }
+.analysis-replay small { display: block; color: var(--gray); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.analysis-replay > svg.i:last-child, .analysis-pick > svg.i:last-child { color: var(--gray); }
+.preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.preset { padding: 11px 12px; border-radius: 14px; background: color-mix(in srgb, var(--elevated) 50%, transparent); border: 1px solid #fafafa0a; color: var(--gray); font-size: 13px; }
+.preset .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset.on { background: color-mix(in srgb, var(--blue) 12%, transparent); border-color: color-mix(in srgb, var(--blue) 40%, transparent); color: var(--text); font-weight: 600; }
+.preset.on svg.i { color: var(--blue); width: 16px; height: 16px; }
+.analysis textarea { width: 100%; margin-top: 6px; border-radius: 14px; border: 1px solid #fafafa1f; background: var(--bg); color: var(--text); padding: 10px 12px; font: inherit; font-size: 13px; resize: vertical; }
+.analysis textarea:focus { border-color: var(--blue); outline: none; }
+.analysis-pick { padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, var(--elevated) 50%, transparent); border: 1px solid #fafafa0a; font-size: 13px; }
+.analysis-pick.on { border-color: color-mix(in srgb, var(--blue) 40%, transparent); }
+.analysis-pick > svg.i:first-child { color: var(--blue); }
+.analysis-pick .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.analysis-pick em { font-style: normal; color: var(--blue); font-size: 12px; font-weight: 600; }
+.analysis-file { margin-top: 12px; padding: 10px 12px 4px; border-radius: 14px; background: color-mix(in srgb, var(--elevated) 50%, transparent); }
+.analysis-file > p:first-child { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 12px; }
+.analysis-file > p:first-child svg.i { color: var(--blue); width: 16px; height: 16px; flex: none; }
+.analysis-warn { color: var(--orange); font-size: 11px; margin: 6px 0 0; }
+.analysis-links { display: flex; gap: 4px; flex-wrap: wrap; }
+.analysis-links .link-btn { font-size: 12px; padding: 8px 4px; }
+.analysis-links .link-btn.muted { color: var(--gray); }
+.analysis-file .hint { font-size: 12px; margin: 0 0 8px; }
+.analysis-message { font-size: 12px; margin: 10px 0 0; min-height: 0; }
+.analysis-message:empty { display: none; }
+.analysis-actions { display: flex; gap: 8px; margin-top: 14px; }
+.analysis-actions .btn { min-height: 50px; border-radius: 16px; font-size: 14px; white-space: nowrap; }
+.analysis-actions .btn.primary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.analysis > [data-body] > .hint:last-child, .analysis .hint:last-child { color: var(--gray); font-size: 11px; margin: 10px 0 0; }
+.analysis-preview pre { margin: 10px 0 0; max-height: 70dvh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 15px; color: var(--gray); }
+.pick-row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; cursor: pointer; }
+.pick-row input { width: 20px; height: 20px; accent-color: var(--blue); flex: none; }
+.pick-row.all { border-bottom: 1px solid #fafafa0f; font-size: 14px; }
+.pick-row small { display: block; color: var(--gray); font-size: 11px; }
+.pick-name { display: block; font-size: 14px; }
+.pick-list { max-height: 50dvh; overflow: auto; }
+.analysis-picker .search-field { margin-top: 12px; }
+button.action-row { width: 100%; background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }

@@ -7,6 +7,7 @@ import { CHART_RANGES, chartRangeForHistory, dayKey, getRangeStart, groupWorkout
 import { calculatePerformance, estimatedWeightForReps, formatWeightDisplay } from "../domain/workout.ts";
 import * as store from "../store.ts";
 import { mountPlot } from "./chart.ts";
+import { analysisDialog } from "./analysis.ts";
 import { confirmDialog, exerciseDialog, infoDialog, recordActionDialog, recordDialog } from "./dialogs.ts";
 import { clockTime, esc, icon, num } from "./dom.ts";
 
@@ -81,6 +82,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
     <header class="top center">
       <a class="icon-btn ghost" href="#" aria-label="Fermer">${icon("close")}</a>
       <h1>${esc(exercise.name)}</h1>
+      <button class="icon-btn ghost accent" data-analysis aria-label="Analyser avec une IA">${icon("insights")}</button>
       <button class="icon-btn ghost accent" data-methods aria-label="Comment Track calcule">${icon("info")}</button>
       <button class="icon-btn ghost accent" data-edit aria-label="Modifier l’exercice">${icon("edit")}</button>
       <button class="icon-btn ghost danger" data-delete aria-label="Supprimer l’exercice">${icon("trash")}</button>
@@ -177,6 +179,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
     };
     if (t.closest("[data-add]")) recordDialog(exercise);
     else if (t.closest("[data-edit]")) exerciseDialog(exercise);
+    else if (t.closest("[data-analysis]")) analysisDialog(exercise);
     else if (t.closest("[data-methods]")) infoDialog("Comment Track calcule", [
       "Performance (records, médailles, objectifs, courbe Progression) : formule d'Epley, charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions.",
       "Rep Max : poids estimé pour 1 à 20 répétitions à partir de ta meilleure performance (PR) ou de ta série la plus récente sur la période.",
