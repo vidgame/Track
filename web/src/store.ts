@@ -11,6 +11,10 @@ const listeners = new Set<() => void>();
 export const data = () => state;
 export const onChange = (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); };
 
+/** Changes made by the user (not by the cloud sync itself): each one schedules a sync, as maybeAutoSync on the phone. */
+const editListeners = new Set<() => void>();
+export const onEdit = (listener: () => void) => { editListeners.add(listener); return () => editListeners.delete(listener); };
+
 export async function load() {
   const saved = await readSnapshot();
   if (saved) state = saved;
@@ -21,6 +25,7 @@ async function commit(next: Snapshot) {
   await writeSnapshot(next);
   state = next;
   listeners.forEach(l => l());
+  editListeners.forEach(l => l());
 }
 
 // Writes run one after the other, each on the result of the previous one (dataMutex on the phone).
@@ -155,6 +160,24 @@ export function setBodyweight(kg: number | null) {
   return write(s => kg != null && (!Number.isFinite(kg) || kg < 0) ? null : { next: { ...s, currentBodyweightKg: kg }, result: true });
 }
 
+/**
+ * Runs `work` with no other change in between (dataMutex on the phone): the cloud sync reads, decides and replaces
+ * the data in one step. A returned snapshot replaces the data, keeping a copy of the previous one.
+ */
+export function exclusive(work: (current: Snapshot) => Promise<{ next: Snapshot; source: string } | null>): Promise<boolean> {
+  const run = queue.then(async () => {
+    const out = await work(state);
+    if (!out) return false;
+    validate(out.next);
+    await replaceSnapshot(out.next, state, out.source);
+    state = out.next;
+    listeners.forEach(l => l());
+    return true;
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+
 /** Replaces all the data (import of a file or of the cloud backup), keeping a copy of what was there. */
 export function replaceAll(next: Snapshot, source: string) {
   validate(next);
@@ -162,6 +185,7 @@ export function replaceAll(next: Snapshot, source: string) {
     await replaceSnapshot(next, state, source);
     state = next;
     listeners.forEach(l => l());
+    editListeners.forEach(l => l());
   });
   queue = run.catch(() => {});
   return run;

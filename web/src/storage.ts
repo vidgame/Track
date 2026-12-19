@@ -29,6 +29,9 @@ function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
 }
 
 export const readSnapshot = () => run<Snapshot>("readonly", s => s.get(SNAPSHOT));
+/** Other values kept in the same store (sync base and cloud cache of an account). */
+export const readValue = <T>(key: string) => run<T>("readonly", s => s.get(key));
+export const writeValue = (key: string, value: unknown) => run("readwrite", s => { if (value === undefined) s.delete(key); else s.put(value, key); });
 export const writeSnapshot = (snapshot: Snapshot) => run("readwrite", s => { s.put(snapshot, SNAPSHOT); });
 
 export interface RestoreCopy { key: string; at: number; source: string; snapshot: Snapshot }

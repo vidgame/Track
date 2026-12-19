@@ -1,12 +1,13 @@
-// Profile and data (ProfileDialog.kt, DataExportUi.kt): bodyweight, JSON export and import, reading the phone's cloud
-// backup, copies kept before an import, install, erase.
+// Profile and data (ProfileDialog.kt, DataExportUi.kt): bodyweight, Google account and cloud sync, JSON export and
+// import, copies kept before an import, install, erase.
 import { isEmptySnapshot, type Snapshot } from "../domain/model.ts";
 import { fromExportJson, toExportJson } from "../domain/snapshot.ts";
 import { parseWeight } from "../domain/workout.ts";
-import * as cloud from "../cloud.ts";
+import * as cloud from "../cloud/session.ts";
+import { isUpToDate, syncLabel } from "../cloud/sync-engine.ts";
 import * as store from "../store.ts";
 import { eraseAll, restoreCopies } from "../storage.ts";
-import { confirmDialog } from "./dialogs.ts";
+import { confirmDialog, showSyncConflict } from "./dialogs.ts";
 import { $, errorText, esc, icon, inputNum, toast } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
@@ -27,13 +28,16 @@ async function replaceWith(next: Snapshot, source: string, what: string) {
   toast("Données importées ✅");
 }
 
-export function profileView(main: HTMLElement) {
+/** Returns the function that stops following the cloud status when the screen is left. */
+export function profileView(main: HTMLElement): () => void {
   const s = store.data();
   main.innerHTML = `
     <header class="top"><a class="icon-btn" href="#" aria-label="Retour">${icon("back")}</a><h1>Profil</h1></header>
     <section class="card notice">
       <b>Track web · pré-alpha</b>
-      <p class="hint">Tes données restent dans ce navigateur. Ce site ne modifie jamais ta sauvegarde cloud : il peut seulement la lire. Exporte régulièrement tes données.</p>
+      <p class="hint">${cloud.available()
+        ? "Tes données sont gardées dans ce navigateur et, si tu te connectes avec ton compte Google, synchronisées avec l’app Android comme sur un deuxième téléphone."
+        : "Tes données restent dans ce navigateur. Exporte-les régulièrement."}</p>
     </section>
     <h2>Mon poids</h2>
     <form class="card" data-weight>
@@ -41,13 +45,7 @@ export function profileView(main: HTMLElement) {
         <input type="text" inputmode="decimal" name="kg" value="${s.currentBodyweightKg ? inputNum(s.currentBodyweightKg) : ""}" placeholder="Ex. : 75,5"></label>
       <button class="btn wide">Enregistrer</button>
     </form>
-    ${cloud.cloudConfig ? `<h2>Sauvegarde du téléphone</h2>
-    <section class="card" data-cloud>
-      <p class="hint">Récupère la dernière sauvegarde cloud de l’app Android (compte Google). Lecture seule : rien n’est envoyé au cloud.</p>
-      <p class="cloud-user hint"></p>
-      <button class="btn wide primary" data-cloud-read>${icon("cloud")} Récupérer ma sauvegarde</button>
-      <button class="btn wide" data-cloud-out hidden>Déconnecter le compte Google</button>
-    </section>` : ""}
+    ${cloud.available() ? `<h2>Sauvegarde cloud</h2><section class="card" data-cloud></section>` : ""}
     <h2>Mes données</h2>
     <section class="card">
       <p class="hint">${esc(summary(s))}. Le fichier JSON est le même que l’export du téléphone (Profil → Exporter mes données) : l’app PC Track Analytics le lit aussi.</p>
@@ -77,17 +75,32 @@ export function profileView(main: HTMLElement) {
     });
   }).catch(() => {});
 
-  const showUser = async () => {
-    if (!cloud.cloudConfig) return;
-    try {
-      const user = await cloud.currentUser();
-      $(".cloud-user", main).textContent = user ? `Connecté : ${user.email ?? user.uid}` : "";
-      $<HTMLElement>("[data-cloud-out]", main).hidden = !user;
-    } catch { /* offline: Firebase not loaded */ }
+  const cloudCard = main.querySelector<HTMLElement>("[data-cloud]");
+  const drawCloud = () => {
+    if (!cloudCard?.isConnected) return;
+    const user = cloud.currentAccount();
+    const status = cloud.status();
+    const engine = cloud.sync();
+    const last = engine?.lastBackup();
+    const busy = ["syncing", "restoring", "signingIn"].includes(status.kind);
+    cloudCard.innerHTML = user ? `
+      <div class="row account">${user.photo ? `<img src="${esc(user.photo)}" alt="" referrerpolicy="no-referrer">` : icon("user")}
+        <span class="grow">${esc(user.name ?? "Compte Google")}<small>${esc(user.email ?? "")}</small></span></div>
+      <p class="sync-state ${isUpToDate(status) ? "ok" : status.kind === "error" || status.kind === "choiceRequired" ? "bad" : ""}" role="status">
+        ${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon(isUpToDate(status) ? "check" : "cloud")} ${esc(syncLabel(status))}</p>
+      ${last ? `<p class="hint">Dernière sauvegarde : ${esc(fullDate.format(last))}</p>` : ""}
+      <label class="switch"><input type="checkbox" data-auto${cloud.autoSync() ? " checked" : ""}> Synchronisation automatique</label>
+      <p class="hint">Après chaque modification et à chaque retour sur le site. Sans elle, utilise le bouton ci-dessous.</p>
+      <button class="btn wide primary" data-sync${busy ? " disabled" : ""}>${icon("cloud")} Synchroniser maintenant</button>
+      ${engine?.conflict ? `<button class="btn wide" data-choice>Choisir la version à conserver</button>` : ""}
+      <button class="btn wide" data-cloud-out>Se déconnecter</button>
+      <p class="hint">La déconnexion arrête la synchronisation ; tes données restent dans ce navigateur.</p>`
+      : `<p class="hint">Connecte-toi avec le compte Google de l’app Android : ce navigateur et le téléphone partageront les mêmes exercices, séries, objectifs et favoris. Les modifications des deux côtés sont fusionnées ; en cas de vrai conflit, tu choisis.</p>
+      <button class="btn wide primary" data-cloud-in${busy ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>
+      <p class="hint">En te connectant, tu acceptes les <a href="https://track-44dc4.web.app/terms.html" target="_blank" rel="noopener">conditions d’utilisation</a> et la <a href="https://track-44dc4.web.app/privacy.html" target="_blank" rel="noopener">politique de confidentialité</a> de Track.</p>`;
   };
-  // Firebase is only downloaded when the cloud was already used on this device.
-  if (localStorage.getItem("track.cloudUsed")) showUser();
-
+  drawCloud();
+  const stopCloud = cloud.onChange(drawCloud);
   $<HTMLFormElement>("[data-weight]", main).addEventListener("submit", async event => {
     event.preventDefault();
     const text = ((event.target as HTMLFormElement).elements.namedItem("kg") as HTMLInputElement).value;
@@ -106,6 +119,11 @@ export function profileView(main: HTMLElement) {
       if (f.size > 100 * 1024 * 1024) throw new Error("Fichier trop volumineux (100 Mo au plus).");
       await replaceWith(fromExportJson(await f.text()), "import d’un fichier", `Fichier « ${f.name} »`);
     } catch (e) { toast(errorText(e)); }
+  });
+
+  main.addEventListener("change", event => {
+    const t = event.target as HTMLInputElement;
+    if (t.matches("[data-auto]")) cloud.setAutoSync(t.checked);
   });
 
   main.addEventListener("click", async event => {
@@ -127,23 +145,16 @@ export function profileView(main: HTMLElement) {
         location.reload();
       }
     } else if (t.closest("[data-cloud-out]")) {
-      await cloud.signOut();
-      localStorage.removeItem("track.cloudUsed");
-      showUser();
-    } else if (t.closest("[data-cloud-read]")) {
-      const button = t.closest<HTMLButtonElement>("[data-cloud-read]")!;
-      button.disabled = true;
-      try {
-        if (!await cloud.currentUser()) await cloud.signIn();
-        localStorage.setItem("track.cloudUsed", "1");
-        showUser();
-        button.textContent = "Lecture de la sauvegarde…";
-        const read = await cloud.readMyBackup();
-        if (isEmptySnapshot(read.snapshot)) toast("Aucune donnée dans la sauvegarde cloud de ce compte.");
-        else await replaceWith(read.snapshot, "récupération du cloud",
-          `Sauvegarde cloud${read.lastSync ? ` du ${fullDate.format(read.lastSync)}` : ""}`);
-      } catch (e) { toast(errorText(e)); }
-      finally { button.disabled = false; button.innerHTML = `${icon("cloud")} Récupérer ma sauvegarde`; }
+      if (await confirmDialog("Se déconnecter ?", "La synchronisation s’arrête. Tes données restent dans ce navigateur et dans le cloud.", "Se déconnecter")) {
+        try { await cloud.signOut(); } catch (e) { toast(errorText(e)); }
+      }
+    } else if (t.closest("[data-cloud-in]")) {
+      try { await cloud.signIn(); } catch (e) { toast(errorText(e)); }
+    } else if (t.closest("[data-sync]")) {
+      void cloud.sync()?.triggerSync();
+    } else if (t.closest("[data-choice]")) {
+      showSyncConflict();
     }
   });
+  return stopCloud;
 }

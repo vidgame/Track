@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv, type Plugin } from "vite";
-import { parseCloudConfig } from "./src/cloud.ts";
+import { parseCloudConfig } from "./src/cloud/config.ts";
 
 /**
  * Content-Security-Policy as a <meta> tag (static hosts such as GitHub Pages cannot send headers), as in LETEC+ web.
  * Scripts: this site's files and the inline script of index.html (by hash). Network: this site only, plus Google
  * sign-in and Firestore when a Firebase configuration is built in.
  */
-function contentSecurityPolicy(firebaseConfig: string | undefined): Plugin {
+function contentSecurityPolicy(firebaseConfig: string | undefined, emulator: string | undefined): Plugin {
   const cloud = parseCloudConfig(firebaseConfig);
+  // Local emulators (tests only): Firestore and Authentication ports of ../firebase.json.
+  const local = cloud && emulator ? ` http://${emulator}:8088 http://${emulator}:9098` : "";
   return {
     name: "track-csp",
     apply: "build",
@@ -23,9 +25,10 @@ function contentSecurityPolicy(firebaseConfig: string | undefined): Plugin {
           // apis.google.com: the Google sign-in window of Firebase Authentication.
           `script-src 'self' ${hashes.join(" ")}${cloud ? " https://apis.google.com" : ""}`,
           "style-src 'self' 'unsafe-inline'",
-          `connect-src 'self'${cloud ? " https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com" : ""}`,
-          `frame-src ${cloud ? `https://${cloud.authDomain} https://apis.google.com` : "'none'"}`,
-          "img-src 'self' data: blob:",
+          `connect-src 'self'${cloud ? " https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com" : ""}${local}`,
+          `frame-src ${cloud ? `https://${cloud.authDomain} https://apis.google.com${local}` : "'none'"}`,
+          // lh3.googleusercontent.com: the photo of the Google account, shown in the profile.
+          `img-src 'self' data: blob:${cloud ? " https://lh3.googleusercontent.com" : ""}`,
           "font-src 'self'",
           "object-src 'none'",
           "base-uri 'self'",
@@ -45,6 +48,9 @@ const { version } = JSON.parse(readFileSync(new URL("./package.json", import.met
 export default defineConfig(({ mode }) => ({
   base: "./",
   define: { __APP_VERSION__: JSON.stringify(version) },
-  plugins: [contentSecurityPolicy(loadEnv(mode, process.cwd(), "VITE_").VITE_TRACK_FIREBASE_CONFIG)],
+  plugins: [(() => {
+    const env = loadEnv(mode, process.cwd(), "VITE_");
+    return contentSecurityPolicy(env.VITE_TRACK_FIREBASE_CONFIG, env.VITE_TRACK_FIREBASE_EMULATOR);
+  })()],
   build: { target: "es2022" },
 }));

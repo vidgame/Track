@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test --experimental-strip-types src/**/*.test.ts src/*.test.ts"
+    "test": "node --test --experimental-strip-types 'src/**/*.test.ts'",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-track-web --config ../firebase.json \"node --test --test-concurrency=1 --experimental-strip-types 'src/**/*.emulator.ts'\""
   },
   "dependencies": {
     "firebase": "^13.5.1"

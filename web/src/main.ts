@@ -12,6 +12,8 @@ import { exerciseView } from "./ui/exercise.ts";
 import { recordsView } from "./ui/records.ts";
 import { timerTab, timerView } from "./ui/timerView.ts";
 import { profileView } from "./ui/profile.ts";
+import * as cloud from "./cloud/session.ts";
+import { showSyncConflict } from "./ui/dialogs.ts";
 
 const nav = $("nav.bottom");
 nav.innerHTML = [["#", "home", "Accueil"], ["#r", "trophy", "Records"], ["#t", "timer", "Minuteur"]]
@@ -29,7 +31,7 @@ function render() {
   if (route === "e" && arg) exerciseView(main, Number(arg));
   else if (route === "r") recordsView(main, arg === "best" ? "best" : "goals");
   else if (route === "t") dispose = timerView(main);
-  else if (route === "p") profileView(main);
+  else if (route === "p") dispose = profileView(main);
   else homeView(main);
   const tab = route === "r" ? "#r" : route === "t" ? "#t" : "#";
   nav.querySelectorAll<HTMLElement>("a").forEach(a => {
@@ -55,8 +57,15 @@ function queueRedraw() {
 
 store.load().catch(() => {
   document.body.insertAdjacentHTML("afterbegin", `<p class="card notice" style="margin:16px">Ce navigateur refuse le stockage local (navigation privée ?) : tes données ne seront pas conservées.</p>`);
-}).finally(render);
+}).finally(() => { render(); void cloud.resume(); });
 persist();
+// The cloud session of a previous visit, and the choice to make when both sides changed the same data.
+let shownConflict: string | null = null;
+cloud.onChange(() => {
+  const conflict = cloud.sync()?.conflict;
+  if (conflict && conflict.revision !== shownConflict) { shownConflict = conflict.revision; showSyncConflict(); }
+});
+
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

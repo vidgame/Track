@@ -4,6 +4,7 @@ import { CATEGORIES, filterExerciseCatalog, type CatalogExercise } from "../doma
 import { parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
 import { parseWeight } from "../domain/workout.ts";
 import * as store from "../store.ts";
+import * as cloud from "../cloud/session.ts";
 import { pref, setPref } from "../storage.ts";
 import { $, esc, errorText, icon, inputNum, toast } from "./dom.ts";
 
@@ -35,6 +36,24 @@ export function confirmDialog(title: string, text: string, action = "Supprimer")
 export function infoDialog(title: string, paragraphs: string[]) {
   openDialog(`<h3>${esc(title)}</h3>${paragraphs.map(p => `<p class="muted">${esc(p)}</p>`).join("")}
     <div class="actions"><button class="btn primary" data-close>Compris</button></div>`);
+}
+
+/** "Different backups" (GymApp.kt): keep this browser's data or the cloud's; the other is kept as a copy. */
+export function showSyncConflict() {
+  const engine = cloud.sync();
+  const conflict = engine?.conflict;
+  if (!engine || !conflict || document.querySelector("dialog[data-conflict]")) return;
+  const dialog = openDialog(`<h3>Sauvegardes différentes</h3>
+    <p class="muted">${esc(conflict.message)}</p>
+    <div class="stack">
+      <button class="btn wide" data-keep-local>Remplacer le cloud par ce navigateur</button>
+      <button class="btn wide" data-keep-cloud>Remplacer ce navigateur par le cloud</button>
+    </div>
+    <div class="actions"><button class="btn" data-close>Plus tard</button></div>`, (d, close) => {
+    $("[data-keep-local]", d).addEventListener("click", () => { close(); void engine.keepLocal(conflict.revision); });
+    $("[data-keep-cloud]", d).addEventListener("click", () => { close(); engine.dismissConflict(); void engine.restoreFromCloud(); });
+  });
+  dialog.dataset.conflict = "";
 }
 
 const categoryOptions = (selected: string) =>
