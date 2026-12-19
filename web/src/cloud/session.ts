@@ -7,6 +7,11 @@ import * as store from "../store.ts";
 import { pref, readValue, setPref, writeValue } from "../storage.ts";
 import { cloudConfig, emulatorHost } from "./config.ts";
 import { SyncEngine, type SyncMemory, type SyncStatus } from "./sync-engine.ts";
+import { WEB_DATA_VERSION } from "../domain/sync.ts";
+import {
+  cloudLegalFields, isNewerLegalAcceptance, LEGAL_ACCEPTANCE_FIELD, LEGAL_VERSION_URL, legalStatus, legalVersionsToAccept,
+  parseCloudLegalAcceptance, parsePublishedLegalVersion, type LegalAcceptance, type LegalStatus, type PublishedLegalVersion,
+} from "../domain/legal.ts";
 
 export interface CloudAccount { uid: string; email: string | null; name: string | null; photo: string | null }
 
@@ -14,6 +19,8 @@ type Firebase = {
   auth: import("firebase/auth").Auth;
   authModule: typeof import("firebase/auth");
   createStore: () => import("./firestore-store.ts").CloudStore;
+  db: import("firebase/firestore/lite").Firestore;
+  firestore: typeof import("firebase/firestore/lite");
 };
 
 let firebase: Promise<Firebase> | undefined;
@@ -56,7 +63,7 @@ function load(): Promise<Firebase> {
         firestore.connectFirestoreEmulator(db, emulatorHost, 8088);
       }
       await auth.authStateReady();
-      return { auth, authModule, createStore: () => storeModule.createFirestoreStore(db) };
+      return { auth, authModule, createStore: () => storeModule.createFirestoreStore(db), db, firestore };
     });
   firebase.catch(() => { firebase = undefined; });
   return firebase;
@@ -81,6 +88,76 @@ function start(user: import("firebase/auth").User, fb: Firebase) {
   engine.onChange(emit);
   emit();
   if (autoSync()) void engine.triggerSync();
+  void refreshLegal(user.uid, fb);
+}
+
+// ---------- terms of use and privacy policy (LegalAcceptanceController.kt) ----------
+
+/** Version label written with the acceptance (app_version, at most 32 characters). */
+const WEB_APP_VERSION = `web ${Math.floor(WEB_DATA_VERSION / 10000)}.${Math.floor(WEB_DATA_VERSION / 100) % 100}`;
+let legal: LegalStatus = { kind: "upToDate" };
+/** What the account must accept now (a new major version in force), or a banner; "upToDate" otherwise. */
+export const legalState = () => legal;
+
+/** Last published versions read from the site (localStorage), so the sign-in checkbox names them even offline. */
+const cachedPublished = () => { const raw = pref<string | null>("legalPublished", null); return raw ? parsePublishedLegalVersion(raw) : null; };
+
+/** Reads legal-version.json at most once a day; null when the site cannot be read (nothing blocks then). */
+export async function fetchPublishedLegal(force = false): Promise<PublishedLegalVersion | null> {
+  const last = pref("legalRefreshedAt", 0);
+  if (!force && last > 0 && Date.now() >= last && Date.now() - last < 86_400_000) return null;
+  try {
+    const response = await fetch(LEGAL_VERSION_URL, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) return null;
+    const raw = await response.text();
+    if (raw.length > 64 * 1024 || !parsePublishedLegalVersion(raw)) return null;
+    setPref("legalPublished", raw);
+    setPref("legalRefreshedAt", Date.now());
+    return parsePublishedLegalVersion(raw);
+  } catch { return null; }
+}
+
+/** Versions named by the sign-in checkbox: the site's when known, else the bundled ones. */
+export const legalVersionsForSignIn = () => legalVersionsToAccept(cachedPublished());
+
+const newAcceptance = (versions: [string, string]): LegalAcceptance =>
+  ({ terms: versions[0], privacy: versions[1], acceptedAtMillis: Date.now(), appVersion: WEB_APP_VERSION });
+
+async function uploadAcceptance(uid: string, fb: Firebase, acceptance: LegalAcceptance) {
+  const { doc, setDoc, serverTimestamp } = fb.firestore;
+  await setDoc(doc(fb.db, "users", uid), { [LEGAL_ACCEPTANCE_FIELD]: { ...cloudLegalFields(acceptance), accepted_at: serverTimestamp() } }, { merge: true });
+}
+
+/** The cloud value is authoritative; an acceptance given at sign-in and not sent yet is published first. */
+async function refreshLegal(uid: string, fb: Firebase) {
+  try {
+    const { doc, getDoc } = fb.firestore;
+    const snapshot = await getDoc(doc(fb.db, "users", uid));
+    const raw = snapshot.get(LEGAL_ACCEPTANCE_FIELD);
+    let cloud = parseCloudLegalAcceptance(raw, raw?.accepted_at?.toMillis?.() ?? null);
+    const pending = pref<LegalAcceptance | null>(`legalPending.${uid}`, null);
+    if (pending && isNewerLegalAcceptance(pending, cloud)) {
+      await uploadAcceptance(uid, fb, pending);
+      cloud = pending;
+    }
+    setPref(`legalPending.${uid}`, null);
+    const published = await fetchPublishedLegal(true);
+    if (account?.uid !== uid) return;
+    legal = legalStatus(published ?? cachedPublished(), cloud, new Date().toISOString().slice(0, 10), published != null);
+    emit();
+  } catch {
+    // Offline or refused: the acceptance stays pending and is sent at the next start (it never blocks offline).
+  }
+}
+
+/** "J’accepte" on the new-terms screen: the published versions, sent to the account. */
+export async function acceptLegal() {
+  const fb = await load();
+  if (!account || legal.kind === "upToDate") return;
+  const acceptance = newAcceptance([legal.published.terms, legal.published.privacy]);
+  await uploadAcceptance(account.uid, fb, acceptance);
+  legal = { kind: "upToDate" };
+  emit();
 }
 
 /** Resumes the session of a previous visit (only if the cloud was used here: otherwise nothing is downloaded). */
@@ -94,7 +171,9 @@ export async function resume() {
   }
 }
 
+/** Signs in with Google; the terms accepted on the sign-in card are recorded for the account. */
 export async function signIn() {
+  const accepted = newAcceptance(legalVersionsForSignIn());
   signingIn = true;
   emit();
   try {
@@ -111,6 +190,7 @@ export async function signIn() {
         return provider;
       })());
     setPref("cloudUsed", true);
+    setPref(`legalPending.${user.uid}`, accepted);
     signingIn = false;
     start(user, fb);
   } catch (error: any) {
@@ -130,6 +210,7 @@ export async function signOut() {
   engine?.dispose();
   engine = null;
   account = null;
+  legal = { kind: "upToDate" };
   await fb.authModule.signOut(fb.auth);
   emit();
 }

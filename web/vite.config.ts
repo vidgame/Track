@@ -25,7 +25,7 @@ function contentSecurityPolicy(firebaseConfig: string | undefined, emulator: str
           // apis.google.com: the Google sign-in window of Firebase Authentication.
           `script-src 'self' ${hashes.join(" ")}${cloud ? " https://apis.google.com" : ""}`,
           "style-src 'self' 'unsafe-inline'",
-          `connect-src 'self'${cloud ? " https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com" : ""}${local}`,
+          `connect-src 'self'${cloud ? " https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com https://track-44dc4.web.app" : ""}${local}`,
           `frame-src ${cloud ? `https://${cloud.authDomain} https://apis.google.com${local}` : "'none'"}`,
           // lh3.googleusercontent.com: the photo of the Google account, shown in the profile.
           `img-src 'self' data: blob:${cloud ? " https://lh3.googleusercontent.com" : ""}`,

@@ -1,0 +1,96 @@
+// Cloud backup between two browsers of the same Google account, against the Firestore and Authentication
+// emulators with the real security rules (npm run test:e2e:cloud). Each test uses its own account.
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+async function device(browser: Browser, account: string): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("#p");
+  await page.evaluate(user => localStorage.setItem("track.e2eUser", JSON.stringify(user)), account);
+  return page;
+}
+
+async function signIn(page: Page) {
+  await page.goto("#p");
+  const signIn = page.getByRole("button", { name: "Se connecter avec Google" });
+  await expect(signIn).toBeDisabled();
+  await page.getByRole("checkbox", { name: /J’ai lu et j’accepte/ }).check();
+  await signIn.click();
+  await expect(page.locator(".sync-state")).toHaveText(/À jour|Cloud vide/, { timeout: 20_000 });
+}
+
+async function addSet(page: Page, exerciseName: string, weight: string, reps: string) {
+  await page.goto("./");
+  const card = page.locator(".exercise-card", { hasText: exerciseName });
+  if (await card.count()) await card.click();
+  else {
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    await page.locator("dialog[open] input[name=name]").fill(exerciseName);
+    await page.locator("dialog[open]").getByRole("button", { name: "Créer" }).click();
+  }
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  await page.locator("dialog[open] input[name=weight]").fill(weight);
+  await page.locator("dialog[open] input[name=reps]").fill(reps);
+  await page.locator("dialog[open]").getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+}
+
+async function syncNow(page: Page) {
+  await page.goto("#p");
+  await page.getByRole("button", { name: "Synchroniser maintenant" }).click();
+  await expect(page.locator(".sync-state")).toHaveText(/À jour|fusionnées/, { timeout: 20_000 });
+}
+
+test("a set logged in one browser reaches the other, in both directions", async ({ browser }) => {
+  const account = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const first = await device(browser, account);
+  await signIn(first);
+  // Automatic backup a few seconds after the change, as on the phone: wait for its Firestore commit.
+  const backup = first.waitForResponse(r => r.url().includes(":commit") && r.ok(), { timeout: 20_000 });
+  await addSet(first, "Développé couché", "80", "5");
+  await backup;
+  await first.goto("#p");
+  await expect(first.locator(".sync-state")).toHaveText("À jour", { timeout: 20_000 });
+  await expect(first.getByText(/Dernière sauvegarde/)).toBeVisible();
+
+  // The terms ticked at sign-in are recorded for the account, with the server time (checked by the rules).
+  const uid = await first.evaluate(() => Object.keys(localStorage).find(k => k.startsWith("track.sync."))!.slice("track.sync.".length));
+  await expect.poll(async () => {
+    const response = await fetch(`http://127.0.0.1:8088/v1/projects/demo-track-web/databases/(default)/documents/users/${uid}`, { headers: { Authorization: "Bearer owner" } });
+    const fields = (await response.json()).fields?.legal_acceptance?.mapValue?.fields;
+    return fields ? [fields.terms_version.stringValue, "accepted_at" in fields] : null;
+  }, { timeout: 10_000 }).toEqual([expect.any(String), true]);
+
+  const second = await device(browser, account);
+  await signIn(second);
+  await second.goto("./");
+  await expect(second.locator(".exercise-card")).toContainText("Développé couché");
+
+  await addSet(second, "Développé couché", "82,5", "5");
+  await syncNow(second);
+  await syncNow(first);
+  await first.goto("./");
+  await first.locator(".exercise-card", { hasText: "Développé couché" }).click();
+  await expect(first.locator(".daycard-head")).toContainText("2 séries");
+  await expect(first.locator(".daycard-head")).toContainText("82,5 kg");
+});
+
+test("changes made on both sides without syncing are merged", async ({ browser }) => {
+  const account = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const first = await device(browser, account);
+  await signIn(first);
+  await addSet(first, "Squat", "100", "5");
+  await syncNow(first);
+  const second = await device(browser, account);
+  await signIn(second);
+  // Both browsers now share the same base; each adds its own exercise before the other syncs.
+  await addSet(first, "Rowing barre", "60", "8");
+  await addSet(second, "Curl incliné", "14", "10");
+  await syncNow(first);
+  await syncNow(second);
+  await syncNow(first);
+  for (const page of [first, second]) {
+    await page.goto("./");
+    await expect(page.locator(".exercise-card")).toHaveCount(3);
+  }
+});

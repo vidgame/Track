@@ -361,3 +361,10 @@ nav.bottom a.on svg.i { background: color-mix(in srgb, var(--tab) 20%, transpare
 
 .toast { width: max-content; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav) + 16px + env(safe-area-inset-bottom)); background: var(--elevated); border: 1px solid var(--line); padding: 12px 18px; border-radius: 16px; z-index: 20; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px #0008; }
 .notice { border: 1px solid color-mix(in srgb, var(--orange) 60%, transparent); background: color-mix(in srgb, var(--orange) 10%, var(--card)); }
+
+/* ---------- terms of use (LegalAcceptanceUi.kt) ---------- */
+.switch.legal { align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--gray); }
+.switch.legal input { margin-top: 1px; flex: none; }
+.switch.legal a, .legal-notice a { color: var(--blue); text-decoration: underline; }
+.legal-notice { border: 1px solid color-mix(in srgb, var(--blue) 40%, transparent); background: color-mix(in srgb, var(--blue) 8%, var(--card)); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+.legal-notice p { color: var(--gray); font-size: 13px; margin: 6px 0 10px; }

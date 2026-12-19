@@ -12,6 +12,8 @@ import { $, errorText, esc, icon, inputNum, toast } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
 const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
+/** The terms checkbox of the sign-in card, kept while the card is redrawn. */
+let legalChecked = false;
 
 /** Chrome / Android offer this event when the site can be installed. */
 let installPrompt: (Event & { prompt: () => Promise<void> }) | null = null;
@@ -76,6 +78,8 @@ export function profileView(main: HTMLElement): () => void {
   }).catch(() => {});
 
   const cloudCard = main.querySelector<HTMLElement>("[data-cloud]");
+  // The sign-in checkbox (LoginScreen on the phone): the versions it names come from the site when it can be read.
+  if (cloudCard && !cloud.currentAccount()) void cloud.fetchPublishedLegal().then(published => { if (published) drawCloud(); });
   const drawCloud = () => {
     if (!cloudCard) return;
     const user = cloud.currentAccount();
@@ -83,6 +87,7 @@ export function profileView(main: HTMLElement): () => void {
     const engine = cloud.sync();
     const last = engine?.lastBackup();
     const busy = ["syncing", "restoring", "signingIn"].includes(status.kind);
+    const [terms, privacy] = cloud.legalVersionsForSignIn();
     cloudCard.innerHTML = user ? `
       <div class="row account">${user.photo ? `<img src="${esc(user.photo)}" alt="" referrerpolicy="no-referrer">` : icon("user")}
         <span class="grow">${esc(user.name ?? "Compte Google")}<small>${esc(user.email ?? "")}</small></span></div>
@@ -96,8 +101,19 @@ export function profileView(main: HTMLElement): () => void {
       <button class="btn wide" data-cloud-out>Se déconnecter</button>
       <p class="hint">La déconnexion arrête la synchronisation ; tes données restent dans ce navigateur.</p>`
       : `<p class="hint">Connecte-toi avec le compte Google de l’app Android : ce navigateur et le téléphone partageront les mêmes exercices, séries, objectifs et favoris. Les modifications des deux côtés sont fusionnées ; en cas de vrai conflit, tu choisis.</p>
-      <button class="btn wide primary" data-cloud-in${busy ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>
-      <p class="hint">En te connectant, tu acceptes les <a href="https://track-44dc4.web.app/terms.html" target="_blank" rel="noopener">conditions d’utilisation</a> et la <a href="https://track-44dc4.web.app/privacy.html" target="_blank" rel="noopener">politique de confidentialité</a> de Track.</p>`;
+      <label class="switch legal"><input type="checkbox" data-legal${legalChecked ? " checked" : ""}>
+        <span>J’ai lu et j’accepte les <a href="https://track-44dc4.web.app/terms.html" target="_blank" rel="noopener">conditions d’utilisation</a> (v${esc(terms)})
+        et la <a href="https://track-44dc4.web.app/privacy.html" target="_blank" rel="noopener">politique de confidentialité</a> (v${esc(privacy)}) de Track.</span></label>
+      <button class="btn wide primary" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>`;
+    if (user) {
+      const legal = cloud.legalState();
+      if (legal.kind !== "upToDate") cloudCard.insertAdjacentHTML("afterbegin", `<div class="legal-notice">
+        <b>${legal.kind === "required" || legal.inForce ? "Nouvelles conditions d’utilisation en vigueur" : `Nouvelles conditions le ${esc(legal.published.effectiveAt ?? "")}`}</b>
+        <p>Version ${esc(legal.published.terms)}. Lis-les et accepte-les.
+          <a href="https://track-44dc4.web.app/terms.html" target="_blank" rel="noopener">Conditions</a> ·
+          <a href="https://track-44dc4.web.app/privacy.html" target="_blank" rel="noopener">Confidentialité</a></p>
+        <button class="btn wide primary" data-legal-accept>J’accepte</button></div>`);
+    }
   };
   drawCloud();
   const stopCloud = cloud.onChange(drawCloud);
@@ -124,6 +140,10 @@ export function profileView(main: HTMLElement): () => void {
   main.addEventListener("change", event => {
     const t = event.target as HTMLInputElement;
     if (t.matches("[data-auto]")) cloud.setAutoSync(t.checked);
+    if (t.matches("[data-legal]")) {
+      legalChecked = t.checked;
+      main.querySelector<HTMLButtonElement>("[data-cloud-in]")!.disabled = !legalChecked || cloud.isSigningIn();
+    }
   });
 
   main.addEventListener("click", async event => {
@@ -148,6 +168,8 @@ export function profileView(main: HTMLElement): () => void {
       if (await confirmDialog("Se déconnecter ?", "La synchronisation s’arrête. Tes données restent dans ce navigateur et dans le cloud.", "Se déconnecter")) {
         try { await cloud.signOut(); } catch (e) { toast(errorText(e)); }
       }
+    } else if (t.closest("[data-legal-accept]")) {
+      try { await cloud.acceptLegal(); toast("Merci, c’est enregistré."); } catch (e) { toast(errorText(e)); }
     } else if (t.closest("[data-cloud-in]")) {
       try { await cloud.signIn(); } catch (e) { toast(errorText(e)); }
     } else if (t.closest("[data-sync]")) {

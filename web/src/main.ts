@@ -58,7 +58,11 @@ function queueRedraw() {
 
 store.load().catch(() => {
   document.body.insertAdjacentHTML("afterbegin", `<p class="card notice" style="margin:16px">Ce navigateur refuse le stockage local (navigation privée ?) : tes données ne seront pas conservées.</p>`);
-}).finally(() => { render(); void cloud.resume(); });
+}).finally(() => {
+  render();
+  document.documentElement.dataset.ready = ""; // data loaded and drawn (end-to-end tests wait for it)
+  void cloud.resume();
+});
 persist();
 // The cloud session of a previous visit, and the choice to make when both sides changed the same data.
 let shownConflict: string | null = null;

@@ -1,0 +1,72 @@
+// The everyday path on an empty browser: create an exercise from the catalogue, log sets, see them in the history,
+// the chart and the records, then edit and delete them.
+import { expect, test } from "@playwright/test";
+
+test("create an exercise, log sets, edit and delete one", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByText("Bienvenue dans Track")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const dialog = page.locator("dialog[open]");
+  await dialog.locator("input[name=name]").fill("squat");
+  await dialog.locator(".catalog button", { hasText: /^Squat/ }).first().click();
+  await dialog.getByRole("button", { name: "Créer" }).click();
+  await expect(page).toHaveURL(/#e\/\d+$/);
+  await expect(page.locator("h1")).toHaveText("Squat");
+  await expect(page.getByText("Aucune série enregistrée").first()).toBeVisible();
+
+  for (const [weight, reps] of [["100", "5"], ["105", "5"]]) {
+    await page.getByRole("button", { name: "Nouvelle série" }).click();
+    const log = page.locator("dialog[open]");
+    await log.locator("input[name=weight]").fill(weight);
+    await log.locator("input[name=reps]").fill(reps);
+    await log.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(log).toBeHidden();
+  }
+  // Two sets on the same day: one day card, the best set first, with the gold medal.
+  await expect(page.locator(".daycard")).toHaveCount(1);
+  await expect(page.locator(".daycard-head")).toContainText("2 séries");
+  await expect(page.locator(".daycard-head")).toContainText("105 kg");
+  await expect(page.locator(".daycard-head .medal-text")).toHaveText("PR 🏆");
+  await expect(page.getByTestId("workout-progression-chart")).toContainText("122,5");
+
+  await page.locator(".daycard-head").click();
+  await expect(page.locator(".setrow")).toHaveCount(2);
+  await page.locator(".setrow", { hasText: "100 kg x 5" }).click();
+  const actions = page.locator("dialog[open]");
+  await actions.getByRole("button", { name: "Ajouter aux Favoris" }).click();
+  await expect(actions.getByRole("button", { name: "Retirer des Favoris" })).toBeVisible();
+  await actions.getByRole("button", { name: "Modifier" }).click();
+  const edit = page.locator("dialog[open]");
+  await edit.locator("input[name=reps]").fill("8");
+  await edit.getByRole("button", { name: "Valider" }).click();
+  await expect(page.locator(".setrow", { hasText: "100 kg x 8" })).toBeVisible();
+  await expect(page.locator(".setrow", { hasText: "100 kg x 8" }).locator(".flag.fav")).toBeVisible();
+
+  await page.locator(".setrow", { hasText: "105 kg x 5" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Supprimer" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Supprimer" }).click();
+  await expect(page.locator(".log")).toHaveCount(1);
+  await expect(page.locator(".log")).toContainText("100 kg");
+
+  await page.getByRole("link", { name: "Fermer" }).click();
+  await expect(page.locator(".exercise-card")).toContainText("Squat");
+  await page.getByRole("link", { name: "Records" }).click();
+  await page.getByRole("link", { name: "Mes records" }).click();
+  await expect(page.locator(".pr-card")).toContainText("100 kg");
+  await expect(page.locator(".pr-card")).toContainText("× 8 répétitions");
+});
+
+test("data stays after a reload", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const dialog = page.locator("dialog[open]");
+  await dialog.locator("input[name=name]").fill("Mon exercice maison");
+  await dialog.locator("select[name=category]").selectOption("Bras");
+  await dialog.getByRole("button", { name: "Créer" }).click();
+  await expect(page.locator("h1")).toHaveText("Mon exercice maison");
+  await page.reload();
+  await expect(page.locator("h1")).toHaveText("Mon exercice maison");
+  await page.goto("./");
+  await expect(page.locator(".exercise-card")).toContainText("Bras");
+});
