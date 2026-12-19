@@ -107,7 +107,9 @@ test("stored fingerprints of older versions still verify the data they covered",
   assert.ok(await matchesStoredFingerprint(pro, await fingerprint(withoutEffort(pro))));
   assert.ok(await matchesStoredFingerprint(pro, "v2:2e6ae7247cc357b78b5b992727f11be30d1541e88d2f228137c6f41e40612c7b"));
   assert.ok(!await matchesStoredFingerprint({ ...pro, records: [{ ...pro.records[0], reps: 6 }] }, v5));
-  assert.ok(!await matchesStoredFingerprint(pro, "1238c84ee19af44aba46b45669b8808df7c8db2ada771cb951ae6dca4093e35b"));
+  // The untyped v1 covers the workouts only, like on the phone (RIR / RPE, profile and favorites are not in it).
+  assert.ok(await matchesStoredFingerprint(pro, "1238c84ee19af44aba46b45669b8808df7c8db2ada771cb951ae6dca4093e35b"));
+  assert.ok(!await matchesStoredFingerprint({ ...pro, records: [{ ...pro.records[0], reps: 6 }] }, "1238c84ee19af44aba46b45669b8808df7c8db2ada771cb951ae6dca4093e35b"));
 });
 
 test("JSON export round trip keeps everything, and invalid files are refused", () => {

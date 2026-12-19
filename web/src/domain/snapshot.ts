@@ -1,8 +1,8 @@
 // Reading, checking and writing a snapshot (WorkoutSnapshot.kt, CloudProfileBackup.kt):
 //  - fromFields / fromExportJson: rows of the cloud backup or of the app's JSON export;
 //  - validate: storage integrity, as on the phone (historical oddities are kept, not refused);
-//  - fingerprint: the typed SHA-256 (v2 to v5) the phone writes next to each cloud backup. The untyped v1 of the
-//    very first versions (Java Float.toString) is not ported: track-desktop/src/integrity.rs has it if ever needed.
+//  - fingerprint: the typed SHA-256 (v2 to v5) the phone writes next to each cloud backup, and legacyFingerprint, the
+//    untyped v1 of the very first versions (Java Float.toString), still written in every backup and in the revision.
 import { MAX_RIR, type Exercise, type Goal, type Snapshot, type WorkoutRecord } from "./model.ts";
 import { isValidRpe } from "./effort.ts";
 
@@ -196,10 +196,75 @@ export function fingerprintFields(s: Snapshot): { fields: Field[]; prefix: strin
   return { fields, prefix };
 }
 
+const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+
 export async function fingerprint(s: Snapshot): Promise<string> {
   const { fields, prefix } = fingerprintFields(s);
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encodeFields(fields) as BufferSource));
-  return prefix + [...digest].map(b => b.toString(16).padStart(2, "0")).join("");
+  return prefix + hex(await crypto.subtle.digest("SHA-256", encodeFields(fields) as BufferSource));
+}
+
+/**
+ * Java's Float.toString of the binary32 value (track-desktop/src/integrity.rs, java_float): the fewest significant
+ * digits (at least two outside [10^-3, 10^7)) that round back to the same float, ties to even.
+ */
+export function javaFloat(value: number): string {
+  const f = Math.fround(value);
+  if (!Number.isFinite(f)) throw new SnapshotError("Poids non fini dans la sauvegarde.");
+  if (f === 0) return Object.is(f, -0) ? "-0.0" : "0.0";
+  const view = new DataView(new ArrayBuffer(4));
+  view.setFloat32(0, Math.abs(f));
+  const bits = view.getUint32(0);
+  const exp = (bits >>> 23) & 255;
+  const mantissa = BigInt((bits & 0x7f_ffff) + (exp !== 0 ? 0x80_0000 : 0));
+  const power = exp !== 0 ? exp - 150 : -149;
+  const numerator = power >= 0 ? mantissa << BigInt(power) : mantissa;
+  const denominator = power < 0 ? 1n << BigInt(-power) : 1n;
+  const abs = Math.abs(f);
+  const decimalExponent = Math.floor(Math.log10(abs));
+  const inFixedRange = abs >= 1e-3 && abs < 1e7;
+  let shortest = f;
+  for (let p = inFixedRange ? 1 : 2; p <= 9; p++) {
+    const scale = p - 1 - decimalExponent;
+    const n = scale >= 0 ? numerator * 10n ** BigInt(scale) : numerator;
+    const d = scale < 0 ? denominator * 10n ** BigInt(-scale) : denominator;
+    let rounded = n / d;
+    const twice = (n % d) * 2n;
+    if (twice > d || (twice === d && rounded % 2n !== 0n)) rounded += 1n;
+    const candidate = Number(`${f < 0 ? "-" : ""}${rounded}e${-scale}`);
+    if (Math.fround(candidate) === f) { shortest = candidate; break; }
+  }
+  if (Math.abs(shortest) >= 1e-3 && Math.abs(shortest) < 1e7) {
+    const fixed = String(shortest);
+    return fixed.includes(".") ? fixed : `${fixed}.0`;
+  }
+  const [m, e] = shortest.toExponential().split("e");
+  return `${m}${m.includes(".") ? "" : ".0"}E${Number(e)}`;
+}
+
+/** The untyped v1 fingerprint (WorkoutSnapshot.fingerprint(version = 1)): workouts only, Java strings, "<null>". */
+export async function legacyFingerprint(s: Snapshot): Promise<string> {
+  const encoder = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  const field = (value: string | number | boolean | null, isFloat = false) => {
+    const text = value == null ? "<null>" : isFloat ? javaFloat(value as number) : String(value);
+    const bytes = encoder.encode(text);
+    parts.push(encoder.encode(`${bytes.length}:`), bytes);
+  };
+  field("exercises");
+  for (const e of byId(s.exercises)) { field(e.id); field(e.name); field(e.category); field(e.isBodyweight); field(e.bodyweightKg, true); }
+  field("records");
+  for (const r of byId(s.records)) {
+    field(r.id); field(r.exerciseId); field(r.date); field(r.weight, true); field(r.reps); field(r.bodyweightKg, true); field(r.note);
+  }
+  field("goals");
+  for (const g of s.goals.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    field(g.id); field(g.name); field(g.targetWeight, true); field(g.targetReps); field(g.isCompleted);
+    field(g.linkedExerciseId); field(g.autoValidate); field(g.exactMatch);
+  }
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let offset = 0;
+  for (const p of parts) { out.set(p, offset); offset += p.length; }
+  return hex(await crypto.subtle.digest("SHA-256", out as BufferSource));
 }
 
 export const withoutFavorites = (s: Snapshot): Snapshot => ({ ...s, favoriteRecordIds: null });
@@ -207,14 +272,16 @@ export const withoutEffort = (s: Snapshot): Snapshot =>
   ({ ...s, records: s.records.map(r => (r.rir == null && r.rpe == null ? r : { ...r, rir: null, rpe: null })) });
 export const withoutProfile = (s: Snapshot): Snapshot => ({ ...s, currentBodyweightKg: null });
 
-/** matchesStoredFingerprint, without the untyped v1 (false: the caller asks for a sync on the phone). */
+export const hasEffort = (s: Snapshot) => s.records.some(r => r.rir != null || r.rpe != null);
+
+/** matchesStoredFingerprint: v5 to v2, else the untyped v1. */
 export async function matchesStoredFingerprint(s: Snapshot, stored: string | null | undefined): Promise<boolean> {
   if (!stored) return false;
   if (stored.startsWith("v5:")) return stored === await fingerprint(s);
   if (stored.startsWith("v4:")) return stored === await fingerprint(withoutEffort(s));
   if (stored.startsWith("v3:")) return stored === await fingerprint(withoutFavorites(withoutEffort(s)));
   if (stored.startsWith("v2:")) return stored === await fingerprint(withoutProfile(withoutFavorites(withoutEffort(s))));
-  return false;
+  return stored === await legacyFingerprint(s);
 }
 
 export { SnapshotError };
