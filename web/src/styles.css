@@ -99,29 +99,76 @@ dialog .actions .btn { flex: 1; }
 .catalog button:hover, .catalog button.on { background: var(--elevated); }
 .catalog small { color: var(--gray); margin-left: auto; }
 
-/* ---------- exercise detail ---------- */
-.stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.stat { background: var(--card); border-radius: 20px; padding: 12px; }
-.stat small { color: var(--gray); font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; display: block; }
-.stat b { font-size: 20px; display: block; margin-top: 4px; }
-.chart svg { width: 100%; height: 190px; display: block; }
-.chart .axis { stroke: var(--line); stroke-width: 1; }
-.chart .curve { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.chart .area { fill: url(#fade); }
-.chart .dot { fill: var(--bg); stroke: var(--blue); stroke-width: 2; }
-.chart text { fill: var(--gray); font-size: 11px; }
-.day { margin: 10px 0; }
-.day > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; font-weight: 700; }
-.day > summary::-webkit-details-marker { display: none; }
-.day > summary small { color: var(--gray); font-weight: 500; }
-.set { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--line); }
-.set .grow { flex: 1; min-width: 0; }
-.set .grow small { display: block; color: var(--gray); }
-.set .note { color: var(--gray); font-size: 13px; margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.medal { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #000; flex: none; }
-.repmax { width: 100%; border-collapse: collapse; font-size: 14px; }
-.repmax td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
-.repmax td:last-child { text-align: right; font-weight: 700; }
+/* ---------- exercise detail (ExerciseDetailScreen.kt, WorkoutChartUi.kt) ---------- */
+.top.center h1 { text-align: center; font-size: 20px; }
+.icon-btn.ghost { background: none; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
+.section-head h2 { margin: 0; font-size: 18px; }
+.chips.tight { padding: 0; }
+.chip.ghost { background: none; border-color: #fafafa0f; color: var(--gray); font-weight: 500; font-size: 12px; }
+.chip.mode, .chip.green { background: var(--card); border-color: #fafafa0f; color: var(--gray); font-size: 12px; }
+.chip.ghost.on, .chip.mode.on { background: color-mix(in srgb, var(--blue) 14%, transparent); border-color: color-mix(in srgb, var(--blue) 35%, transparent); color: var(--blue); font-weight: 600; }
+.chip.green { border-color: transparent; }
+.chip.green.on { background: color-mix(in srgb, var(--green) 14%, transparent); border-color: color-mix(in srgb, var(--green) 35%, transparent); color: var(--green); }
+.chips.range { margin-bottom: 6px; }
+.plot { --accent: var(--blue); border-radius: 26px; overflow: hidden; margin: 6px 0 0;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, #11161d), #11161d 55%, #101216);
+  border: 1px solid color-mix(in srgb, var(--accent) 23%, transparent); }
+.plot-head { padding: 20px 20px 12px; }
+.plot-series { display: flex; align-items: center; gap: 7px; color: #b4bec9; font-size: 12px; font-weight: 500; }
+.plot-series i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.plot-value { margin-top: 10px; font-size: 34px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.plot-value small { color: #96a4b5; font-size: 17px; font-weight: 500; letter-spacing: 0; }
+.plot-sub { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: #9ba8b8; font-size: 11px; }
+.plot-sub span { flex: 1; }
+.plot-pill { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 8px; padding: 5px 8px; white-space: nowrap; }
+.plot svg { display: block; width: 100%; height: 184px; cursor: pointer; touch-action: pan-y; }
+.plot svg:focus-visible { outline-offset: -4px; }
+.plot svg text { fill: #949ead; font-size: 10px; font-weight: 500; }
+.plot-foot { margin: 0 20px; padding: 12px 0; border-top: 1px solid #ffffff0f; color: #929ead; font-size: 10px; }
+.plot-empty { height: 220px; border-radius: 22px; background: var(--card); border: 1px solid #fafafa12; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--gray); margin-top: 6px; }
+.link { background: none; border: 0; color: var(--blue); cursor: pointer; font-weight: 600; padding: 8px; }
+.history-title { font-size: 20px; margin: 32px 0 16px; }
+.log, .daycard-head, .setrow { display: flex; width: 100%; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.log { flex-direction: column; gap: 4px; background: var(--elevated); border-radius: 16px; padding: 16px; margin: 0 0 12px; }
+.log:hover, .setrow:hover { background: color-mix(in srgb, #fff 4%, var(--elevated)); }
+.log-when { display: flex; align-items: center; gap: 8px; color: var(--gray); font-size: 14px; }
+.log-when.latest { color: var(--text); }
+.log-when.small { font-size: 12px; }
+.flag { display: inline-flex; color: var(--gray); }
+.flag svg.i { width: 12px; height: 12px; }
+.flag.fav { color: var(--red); }
+.log-set { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
+.log-set b { font-size: 18px; }
+.setrow .log-set b { font-size: 16px; }
+.log-set .x { color: var(--gray); font-size: 16px; margin-left: -8px; white-space: pre; }
+.effort { color: var(--gray); font-weight: 600; font-size: 13px; }
+.medal-text { font-weight: 700; font-size: 14px; }
+.log-perf { color: var(--blue); font-size: 12px; }
+.daycard { --accent: var(--blue); border-radius: 16px; margin: 0 0 12px; overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 6%, var(--elevated)); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.daycard-head { align-items: center; gap: 12px; padding: 16px; background: none; }
+.daycard-head .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.daycard-top { display: flex; align-items: center; gap: 8px; }
+.daycard-top .log-when { flex: 1; }
+.pill { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
+.daycard-label { color: var(--gray); font-size: 10px; font-weight: 600; margin: 10px 0 3px; letter-spacing: .02em; }
+.expand { color: var(--accent); display: flex; transition: transform .15s; transform: rotate(90deg); }
+[aria-expanded=true] .expand { transform: rotate(-90deg); }
+.setrow { align-items: center; gap: 10px; padding: 12px 16px; background: none; border-top: 1px solid #fafafa14; margin: 0 0; }
+.setrow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.setrow > svg.i { color: var(--gray); width: 20px; height: 20px; }
+.record-actions { text-align: center; }
+.record-actions .btn { margin: 0 0 12px; gap: 8px; }
+.record-title { font-size: 24px; font-weight: 800; margin: 0; }
+.record-effort { color: var(--blue); font-weight: 600; font-size: 14px; margin: 2px 0 0; }
+.record-actions .muted { margin: 2px 0 0; font-size: 14px; }
+.record-note { color: var(--gray); font-size: 12px; margin: 12px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.record-actions [data-fav] { margin-top: 20px; color: var(--gray); }
+.record-actions [data-fav].on { color: var(--red); background: color-mix(in srgb, var(--red) 20%, var(--elevated)); }
+.record-actions [data-edit-set] svg { color: var(--blue); }
+.btn.danger-soft { color: var(--red); background: color-mix(in srgb, var(--red) 15%, var(--card)); border-color: transparent; }
+.btn.text { background: none; border: 0; color: var(--gray); min-height: 44px; }
 
 /* ---------- records and score ---------- */
 .level { background: linear-gradient(135deg, color-mix(in srgb, var(--purple) 30%, var(--card)), var(--card)); }

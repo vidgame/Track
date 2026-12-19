@@ -1,7 +1,7 @@
 // Dialogs of ExerciseDialogs.kt and GoalDialogs.kt (add or edit an exercise, a set, a goal), on native <dialog>.
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
 import { CATEGORIES, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
-import { parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
+import { effortLabel, parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
 import { parseWeight } from "../domain/workout.ts";
 import * as store from "../store.ts";
 import * as cloud from "../cloud/session.ts";
@@ -120,6 +120,45 @@ const localInputValue = (millis: number) => {
 };
 
 /** Add or edit a set (AddRecordDialog): weight, reps, bodyweight for bodyweight exercises, note, pro mode. */
+const fullDate = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+
+export interface RecordActions { label: string; personalRecord: boolean; onEdit: () => void; onDelete: () => void }
+
+/** Actions on one set (RecordActionDialog): favourite, edit, delete, share. Media stay on the phone. */
+export function recordActionDialog(exercise: Exercise, record: WorkoutRecord, actions: RecordActions) {
+  const effort = effortLabel(record);
+  const favorite = () => (store.data().favoriteRecordIds ?? []).includes(record.id);
+  openDialog(`<div class="record-actions">
+      <p class="record-title">${esc(actions.label)}</p>
+      ${effort ? `<p class="record-effort">${esc(effort)}</p>` : ""}
+      <p class="muted">${esc(fullDate.format(record.date))}</p>
+      ${record.note?.trim() ? `<p class="record-note">${esc(record.note)}</p>` : ""}
+      <button class="btn wide fav" data-fav></button>
+      <button class="btn wide" data-edit-set>${icon("edit")} Modifier</button>
+      <button class="btn wide danger-soft" data-delete-set>${icon("trash")} Supprimer</button>
+      <button class="btn wide" data-share>${icon("share")} Partager</button>
+      <button class="btn text" data-close>Fermer</button>
+    </div>`, (d, close) => {
+    const drawFavorite = () => {
+      const on = favorite(), button = $("[data-fav]", d);
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", String(on));
+      button.innerHTML = `${icon(on ? "heartOn" : "heart")} ${on ? "Retirer des Favoris" : "Ajouter aux Favoris"}`;
+    };
+    drawFavorite();
+    $("[data-fav]", d).addEventListener("click", async () => { await store.toggleFavorite(record.id); drawFavorite(); });
+    $("[data-edit-set]", d).addEventListener("click", () => { close(); actions.onEdit(); });
+    $("[data-delete-set]", d).addEventListener("click", () => { close(); actions.onDelete(); });
+    $("[data-share]", d).addEventListener("click", async () => {
+      const text = `${actions.personalRecord ? "🏆 Record personnel" : "💪 Série"} sur ${exercise.name} : ${actions.label}${effort ? ` (${effort})` : ""}, le ${fullDate.format(record.date)}. Suivi avec Track.`;
+      try {
+        if (navigator.share) await navigator.share({ title: "Track", text });
+        else { await navigator.clipboard.writeText(text); toast("Texte copié : colle-le où tu veux le partager."); }
+      } catch (e) { if ((e as Error).name !== "AbortError") toast("Partage impossible sur ce navigateur."); }
+    });
+  });
+}
+
 export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
   const s = store.data();
   const defaultBodyweight = existing && existing.bodyweightKg > 0 ? existing.bodyweightKg

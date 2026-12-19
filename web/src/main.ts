@@ -28,7 +28,7 @@ function render() {
   const main = document.createElement("main");
   dispose?.();
   dispose = undefined;
-  if (route === "e" && arg) exerciseView(main, Number(arg));
+  if (route === "e" && arg) dispose = exerciseView(main, Number(arg));
   else if (route === "r") recordsView(main, arg === "best" ? "best" : "goals");
   else if (route === "t") dispose = timerView(main);
   else if (route === "p") dispose = profileView(main);
