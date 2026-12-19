@@ -30,6 +30,15 @@ export function start(seconds: number) {
   state = { total: seconds, endAt: Date.now() + seconds * 1000, pausedLeft: 0, rang: false };
   save();
 }
+/** Presets and custom duration (TimerManager.setTimer): the time is set, paused, and starts with the play button. */
+export function set(seconds: number) {
+  if (seconds <= 0) return;
+  state = { total: seconds, endAt: null, pausedLeft: seconds, rang: false };
+  save();
+}
+/** Exact fraction left, for a ring that moves smoothly between the seconds. */
+export const fractionLeft = (now = Date.now()) => state.total <= 0 ? 0
+  : state.endAt != null ? Math.min(1, Math.max(0, (state.endAt - now) / (state.total * 1000))) : state.pausedLeft / state.total;
 export function toggle() {
   if (state.endAt != null) state = { ...state, pausedLeft: remaining(), endAt: null };
   else if (state.pausedLeft > 0) state = { ...state, endAt: Date.now() + state.pausedLeft * 1000, pausedLeft: 0 };

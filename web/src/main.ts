@@ -16,8 +16,9 @@ import * as cloud from "./cloud/session.ts";
 import { showSyncConflict } from "./ui/dialogs.ts";
 
 const nav = $("nav.bottom");
-nav.innerHTML = [["#", "home", "Accueil"], ["#r", "trophy", "Records"], ["#t", "timer", "Minuteur"]]
-  .map(([href, name, label]) => `<a href="${href}" data-tab="${href}">${icon(name as "home")}<span>${label}</span></a>`).join("");
+// GymBottomBar: one colour per tab (Accueil cyan, Records purple, Pause orange).
+nav.innerHTML = [["#", "home", "Accueil", "var(--blue)"], ["#r", "trophy", "Records", "var(--purple)"], ["#t", "timer", "Pause", "var(--orange)"]]
+  .map(([href, name, label, color]) => `<a href="${href}" data-tab="${href}" style="--tab:${color}">${icon(name as "home")}<span>${label}</span></a>`).join("");
 
 let dispose: (() => void) | void;
 let lastRoute = "";
