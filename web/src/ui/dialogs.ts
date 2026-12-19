@@ -122,14 +122,27 @@ const localInputValue = (millis: number) => {
 /** Add or edit a set (AddRecordDialog): weight, reps, bodyweight for bodyweight exercises, note, pro mode. */
 const fullDate = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
 
-export interface RecordActions { label: string; personalRecord: boolean; onEdit: () => void; onDelete: () => void }
+export interface RecordActions {
+  label: string;
+  personalRecord: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  /** Personal record sheet (PersonalRecordSheet): exercise name, category and performance on top. */
+  title?: string;
+  category?: string;
+  performance?: string;
+  onOpenExercise?: () => void;
+}
 
 /** Actions on one set (RecordActionDialog): favourite, edit, delete, share. Media stay on the phone. */
 export function recordActionDialog(exercise: Exercise, record: WorkoutRecord, actions: RecordActions) {
   const effort = effortLabel(record);
   const favorite = () => (store.data().favoriteRecordIds ?? []).includes(record.id);
   openDialog(`<div class="record-actions">
+      ${actions.title ? `<p class="record-kicker">RECORD PERSONNEL</p><p class="record-exercise">${esc(actions.title)}</p>
+        <p class="muted">${esc(actions.category ?? "")}</p>` : ""}
       <p class="record-title">${esc(actions.label)}</p>
+      ${actions.performance ? `<p class="record-perf">Performance : <b>${esc(actions.performance)}</b></p>` : ""}
       ${effort ? `<p class="record-effort">${esc(effort)}</p>` : ""}
       <p class="muted">${esc(fullDate.format(record.date))}</p>
       ${record.note?.trim() ? `<p class="record-note">${esc(record.note)}</p>` : ""}
@@ -137,6 +150,7 @@ export function recordActionDialog(exercise: Exercise, record: WorkoutRecord, ac
       <button class="btn wide" data-edit-set>${icon("edit")} Modifier</button>
       <button class="btn wide danger-soft" data-delete-set>${icon("trash")} Supprimer</button>
       <button class="btn wide" data-share>${icon("share")} Partager</button>
+      ${actions.onOpenExercise ? `<button class="btn wide" data-open-exercise>${icon("chevron")} Voir l’exercice</button>` : ""}
       <button class="btn text" data-close>Fermer</button>
     </div>`, (d, close) => {
     const drawFavorite = () => {
@@ -149,6 +163,7 @@ export function recordActionDialog(exercise: Exercise, record: WorkoutRecord, ac
     $("[data-fav]", d).addEventListener("click", async () => { await store.toggleFavorite(record.id); drawFavorite(); });
     $("[data-edit-set]", d).addEventListener("click", () => { close(); actions.onEdit(); });
     $("[data-delete-set]", d).addEventListener("click", () => { close(); actions.onDelete(); });
+    d.querySelector("[data-open-exercise]")?.addEventListener("click", () => { close(); actions.onOpenExercise?.(); });
     $("[data-share]", d).addEventListener("click", async () => {
       const text = `${actions.personalRecord ? "🏆 Record personnel" : "💪 Série"} sur ${exercise.name} : ${actions.label}${effort ? ` (${effort})` : ""}, le ${fullDate.format(record.date)}. Suivi avec Track.`;
       try {

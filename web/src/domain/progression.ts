@@ -69,3 +69,13 @@ export function calculateProgressionScore(exercises: Exercise[], records: Workou
     ? Math.min(1, Math.max(0, (points - level.minimumPoints) / (nextLevel.minimumPoints - level.minimumPoints))) : 1;
   return { points, exercises: list, level, nextLevel, progress };
 }
+
+/** "Débutant · 0 pts → Régulier · 50 pts" (ProgressionScore.progressScale). */
+export const progressScale = (s: ProgressionScore) => s.nextLevel
+  ? `${s.level.title} · ${s.level.minimumPoints} pts → ${s.nextLevel.title} · ${s.nextLevel.minimumPoints} pts`
+  : `${s.level.title} · ${s.level.minimumPoints} pts`;
+
+/** "Palier Débutant → Régulier : 12 / 50 pts · 24,0 %" (ProgressionScore.progressLabel). */
+export const progressLabel = (s: ProgressionScore) => s.nextLevel
+  ? `Palier ${s.level.title} → ${s.nextLevel.title} : ${s.points - s.level.minimumPoints} / ${s.nextLevel.minimumPoints - s.level.minimumPoints} pts · ${(s.progress * 100).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
+  : "Tous les niveaux atteints";

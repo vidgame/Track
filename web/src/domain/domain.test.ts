@@ -120,3 +120,13 @@ test("JSON export round trip keeps everything, and invalid files are refused", (
   assert.throws(() => fromExportJson("{}"), /export JSON/);
   assert.throws(() => fromExportJson(JSON.stringify({ exercises: [], records: [{ id: 1, exerciseId: 1, date: 1.5, weight: 1, reps: 1 }] })), /fractionnaire/);
 });
+
+test("progression labels (ProgressionScore.progressLabel / progressScale)", async () => {
+  const { progressLabel, progressScale, PROGRESSION_LEVELS } = await import("./progression.ts");
+  const score = { points: 30, exercises: [], level: PROGRESSION_LEVELS[0], nextLevel: PROGRESSION_LEVELS[1], progress: 0.4 };
+  assert.equal(progressScale(score), "Débutant · 0 pts → Régulier · 75 pts");
+  assert.equal(progressLabel(score), "Palier Débutant → Régulier : 30 / 75 pts · 40,0 %");
+  const top = { ...score, points: 1200, level: PROGRESSION_LEVELS[4], nextLevel: null, progress: 1 };
+  assert.equal(progressScale(top), "Athlète · 1000 pts");
+  assert.equal(progressLabel(top), "Tous les niveaux atteints");
+});
