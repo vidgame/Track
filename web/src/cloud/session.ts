@@ -99,9 +99,17 @@ export async function signIn() {
   emit();
   try {
     const fb = await load();
-    const provider = new fb.authModule.GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    const { user } = await fb.authModule.signInWithPopup(fb.auth, provider);
+    const { user } = emulatorHost
+      // Emulator builds (tests only): a Google account simulated by the Authentication emulator, without the Google
+      // window (which needs apis.google.com). The account is chosen with localStorage "track.e2eUser".
+      ? await fb.authModule.signInWithCredential(fb.auth, fb.authModule.GoogleAuthProvider.credential(JSON.stringify({
+        sub: pref("e2eUser", "e2e-user"), email: `${pref("e2eUser", "e2e-user")}@example.com`, email_verified: true, name: "Test E2E",
+      })))
+      : await fb.authModule.signInWithPopup(fb.auth, (() => {
+        const provider = new fb.authModule.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        return provider;
+      })());
     setPref("cloudUsed", true);
     signingIn = false;
     start(user, fb);

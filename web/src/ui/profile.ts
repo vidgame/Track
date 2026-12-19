@@ -77,7 +77,7 @@ export function profileView(main: HTMLElement): () => void {
 
   const cloudCard = main.querySelector<HTMLElement>("[data-cloud]");
   const drawCloud = () => {
-    if (!cloudCard?.isConnected) return;
+    if (!cloudCard) return;
     const user = cloud.currentAccount();
     const status = cloud.status();
     const engine = cloud.sync();
