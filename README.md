@@ -17,7 +17,7 @@
 
 Android workout tracker (sessions, records, goals, step counter, Firebase cloud backup) and its PC companion `track-desktop` (native Rust application).
 
-A pre-alpha web version (PWA) is in [`web/`](web/README.md): workouts, records, goals and rest timer in the browser, JSON import/export, and read-only access to the phone's cloud backup.
+A pre-alpha web version (PWA) is in [`web/`](web/README.md): workouts, records, goals and rest timer in the browser, JSON import/export, and two-way sync with the phone's cloud backup (same account, same Firestore data and security rules).
 
 The Android app is written in French; English is available in beta (see [`docs/translation.md`](docs/translation.md)).
 
@@ -101,9 +101,9 @@ As a safeguard, the Android app and `TrackPublisher.ps1` ignore `pc-…` tags an
 - Android: `./gradlew testDebugUnitTest lintDebug`
 - PC: `cd track-desktop && cargo test && cargo clippy --all-targets`
 - Web (PWA): `cd web && npm ci && npm test && npm run build`
-- Firestore rules, on the local emulator (Java 21 and `firebase-tools` required): `cd security-tests && npm test`
+- Firestore rules, on the local emulator (Java 25 and `firebase-tools` required): `cd security-tests && npm test`
 
-GitHub Actions CI (`.github/workflows/ci.yml`) runs these three suites on every pull request and on `main`.
+GitHub Actions CI (`.github/workflows/ci.yml`) runs the Android, PC and rules suites on every pull request and on `main`; the web version has its own workflow (`.github/workflows/web.yml`: tests, end-to-end tests, cloud tests on the emulators and GitHub Pages deployment).
 
 ## Data and privacy
 
