@@ -45,7 +45,7 @@ getrandom = "0.4"
 sha2 = "0.11"
 base64 = "0.23"
 # Rapport PDF : écriture bas niveau et sous-ensemble des polices du système.
-pdf-writer = "0.15"
+pdf-writer = "0.16"
 subsetter = "0.2"
 ttf-parser = "0.25"
 miniz_oxide = "0.9"
