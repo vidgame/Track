@@ -1,0 +1,162 @@
+// The everyday path on an empty browser: create an exercise from the catalogue, log sets, see them in the history,
+// the chart and the records, then edit and delete them.
+import { expect, test } from "@playwright/test";
+
+test("create an exercise, log sets, edit and delete one", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByText("Bienvenue dans Track")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog.getByRole("button", { name: "Créer" })).toBeDisabled();
+  await dialog.getByRole("searchbox", { name: "Rechercher un exercice" }).fill("squat");
+  await expect(dialog.locator(".list-hint")).toHaveText("Résultats par muscle");
+  await dialog.getByRole("button", { name: "Squat", exact: true }).click();
+  await dialog.getByRole("button", { name: "Créer" }).click();
+  await expect(page).toHaveURL(/#e\/\d+$/);
+  await expect(page.locator("h1")).toHaveText("Squat");
+  await expect(page.getByText("Aucune série enregistrée").first()).toBeVisible();
+
+  for (const [weight, reps] of [["100", "5"], ["105", "5"]]) {
+    await page.getByRole("button", { name: "Nouvelle série" }).click();
+    const log = page.locator("dialog[open]");
+    await log.locator("input[name=weight]").fill(weight);
+    await log.locator("input[name=reps]").fill(reps);
+    await log.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(log).toBeHidden();
+  }
+  // Two sets on the same day: one day card, the best set first, with the gold medal.
+  await expect(page.locator(".daycard")).toHaveCount(1);
+  await expect(page.locator(".daycard-head")).toContainText("2 séries");
+  await expect(page.locator(".daycard-head")).toContainText("105 kg");
+  await expect(page.locator(".daycard-head .medal-text")).toHaveText("PR 🏆");
+  await expect(page.getByTestId("workout-progression-chart")).toContainText("122,5");
+
+  await page.locator(".daycard-head").click();
+  await expect(page.locator(".setrow")).toHaveCount(2);
+  await page.locator(".setrow", { hasText: "100 kg x 5" }).click();
+  const actions = page.locator("dialog[open]");
+  await actions.getByRole("button", { name: "Ajouter aux Favoris" }).click();
+  await expect(actions.getByRole("button", { name: "Retirer des Favoris" })).toBeVisible();
+  await actions.getByRole("button", { name: "Modifier" }).click();
+  const edit = page.locator("dialog[open]");
+  await edit.locator("input[name=reps]").fill("8");
+  await edit.getByRole("button", { name: "Valider" }).click();
+  await expect(page.locator(".setrow", { hasText: "100 kg x 8" })).toBeVisible();
+  await expect(page.locator(".setrow", { hasText: "100 kg x 8" }).locator(".flag.fav")).toBeVisible();
+
+  await page.locator(".setrow", { hasText: "105 kg x 5" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Supprimer" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Supprimer" }).click();
+  await expect(page.locator(".log")).toHaveCount(1);
+  await expect(page.locator(".log")).toContainText("100 kg");
+
+  await page.getByRole("link", { name: "Fermer" }).click();
+  await expect(page.locator(".exercise-card")).toContainText("Squat");
+  await page.getByRole("link", { name: "Records" }).click();
+  await page.getByRole("link", { name: "Mes records" }).click();
+  await expect(page.locator(".pr-card")).toContainText("100 kg");
+  await expect(page.locator(".pr-card")).toContainText("× 8 répétitions");
+});
+
+test("data stays after a reload", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("button", { name: "Saisie libre" }).click();
+  await dialog.locator("input[name=name]").fill("Mon exercice maison");
+  await dialog.getByRole("button", { name: "Bras" }).click();
+  await dialog.getByRole("button", { name: "Créer" }).click();
+  await expect(page.locator("h1")).toHaveText("Mon exercice maison");
+  await page.reload();
+  await expect(page.locator("h1")).toHaveText("Mon exercice maison");
+  await page.goto("./");
+  await expect(page.locator(".exercise-card")).toContainText("Bras");
+  // Closing the muscle hides its exercises, so the choice is cancelled (as on Android).
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await page.locator("dialog[open] .muscle-head", { hasText: "Pecs" }).click();
+  await expect(page.locator("dialog[open] .muscle-head", { hasText: "Pecs" })).toHaveAttribute("aria-expanded", "true");
+  await page.locator("dialog[open]").getByRole("button", { name: "Développé couché", exact: true }).click();
+  await expect(page.locator("dialog[open] .entry.on")).toHaveCount(1);
+  await page.locator("dialog[open] .muscle-head", { hasText: "Pecs" }).click();
+  await expect(page.locator("dialog[open]").getByRole("button", { name: "Créer" })).toBeDisabled();
+});
+
+test("pro mode: an invalid RIR is refused, a valid one is saved", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("button", { name: "Saisie libre" }).click();
+  await dialog.locator("input[name=name]").fill("Presse");
+  await dialog.getByRole("button", { name: "Jambes" }).click();
+  await dialog.getByRole("button", { name: "Créer" }).click();
+
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  const log = page.locator("dialog[open]");
+  await log.locator("input[name=weight]").fill("100");
+  await log.locator("input[name=reps]").fill("5");
+  await log.getByRole("switch", { name: "Mode pro" }).check();
+  await log.getByRole("button", { name: "RIR", exact: true }).click();
+  await log.locator("input[name=effort]").fill("12");
+  await log.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(log.locator(".effort-hint")).toHaveText("Le RIR doit être un nombre entier entre 0 et 10.");
+  await expect(log).toBeVisible();
+  // Switching scale clears the value, as on Android; letters are filtered out of a RIR.
+  await log.getByRole("button", { name: "RPE", exact: true }).click();
+  await expect(log.locator("input[name=effort]")).toHaveValue("");
+  await log.getByRole("button", { name: "RIR", exact: true }).click();
+  await log.locator("input[name=effort]").pressSequentially("2a");
+  await expect(log.locator("input[name=effort]")).toHaveValue("2");
+  await log.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(log).toBeHidden();
+
+  await expect(page.locator(".log")).toContainText("RIR 2");
+  // As on Android, the Performance curve stays plain Epley (100 × (1 + 5/30)): the reserve only
+  // feeds the estimated 1RM of the progression score.
+  await expect(page.getByTestId("workout-progression-chart")).toContainText("116,7");
+  await page.locator(".log").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Modifier" }).click();
+  await expect(page.locator("dialog[open]").getByRole("switch", { name: "Mode pro" })).toBeChecked();
+  await expect(page.locator("dialog[open] input[name=effort]")).toHaveValue("2");
+});
+
+test("a goal linked to an exercise is validated automatically", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await page.locator("dialog[open]").getByRole("searchbox", { name: "Rechercher un exercice" }).fill("tractions");
+  await page.locator("dialog[open] .entry").filter({ has: page.locator(".entry-name", { hasText: /^Tractions$/ }) }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Créer" }).click();
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  const log = page.locator("dialog[open]");
+  await log.locator("input[name=weight]").fill("10");
+  await log.locator("input[name=reps]").fill("6");
+  await log.locator("input[name=bodyweight]").fill("75");
+  await log.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(log).toBeHidden();
+
+  await page.getByRole("link", { name: "Fermer" }).click();
+  await page.getByRole("link", { name: "Records" }).click();
+  await page.getByRole("button", { name: "Nouvel objectif" }).click();
+  const goal = page.locator("dialog[open]");
+  // Without a linked exercise, automatic validation cannot be turned on.
+  await goal.getByRole("switch", { name: "Validation auto" }).click({ force: true });
+  await expect(goal.locator(".auto-state")).toHaveText("Exercice requis");
+  await expect(goal.locator(".link-card")).toHaveClass(/warn/);
+  await goal.getByRole("button", { name: "Créer" }).click();
+  await expect(goal.locator(".field.bad")).toHaveCount(3);
+
+  await goal.locator("input[name=name]").fill("Tractions lestées");
+  await goal.locator("input[name=weight]").fill("10");
+  await goal.locator("input[name=reps]").fill("5");
+  await goal.getByRole("button", { name: "Rechercher" }).click();
+  await page.locator("dialog[open]").getByRole("searchbox", { name: "Nom de l'exercice" }).fill("trac");
+  await page.locator("dialog[open]").getByRole("listitem").filter({ hasText: "Tractions" }).click();
+  await expect(goal.locator(".link-name")).toHaveText("Tractions");
+  await expect(goal.locator(".weight-label")).toHaveText("Lest cible");
+  await expect(goal.getByRole("switch", { name: "Validation auto" })).toBeChecked();
+  await expect(goal.locator(".goal-hint")).toHaveText("Valide si la performance est au moins équivalente.");
+  await goal.getByRole("button", { name: "Créer" }).click();
+  // 10 kg × 6 already beats 10 kg × 5.
+  await expect(page.locator(".toast")).toContainText("Déjà atteint");
+  await expect(page.locator(".goal-card", { hasText: "Tractions lestées" })).toBeVisible();
+});

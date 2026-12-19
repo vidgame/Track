@@ -1,0 +1,23 @@
+{
+  "name": "track-web",
+  "private": true,
+  "version": "0.1.0-prealpha",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test --experimental-strip-types 'src/**/*.test.ts'",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-track-web --config ../firebase.json \"node --test --test-concurrency=1 --experimental-strip-types 'src/**/*.emulator.ts'\"",
+    "test:e2e": "playwright test",
+    "test:e2e:cloud": "firebase emulators:exec --only firestore,auth --project demo-track-web --config ../firebase.json \"TRACK_E2E_CLOUD=1 playwright test\""
+  },
+  "dependencies": {
+    "firebase": "^13.5.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
