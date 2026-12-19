@@ -14,6 +14,7 @@ import { timerTab, timerView } from "./ui/timerView.ts";
 import { profileView } from "./ui/profile.ts";
 import * as cloud from "./cloud/session.ts";
 import { showSyncConflict } from "./ui/dialogs.ts";
+import { offerMonthlyRewind } from "./ui/rewind.ts";
 
 const nav = $("nav.bottom");
 // GymBottomBar: one colour per tab (Accueil cyan, Records purple, Pause orange).
@@ -61,7 +62,8 @@ store.load().catch(() => {
 }).finally(() => {
   render();
   document.documentElement.dataset.ready = ""; // data loaded and drawn (end-to-end tests wait for it)
-  void cloud.resume();
+  // The rewind of the month just finished waits for the account, whose rewinds are kept apart.
+  void cloud.resume().catch(() => {}).finally(offerMonthlyRewind);
 });
 persist();
 // The cloud session of a previous visit, and the choice to make when both sides changed the same data.

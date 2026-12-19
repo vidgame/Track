@@ -9,6 +9,7 @@ import * as store from "../store.ts";
 import { eraseAll, restoreCopies } from "../storage.ts";
 import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { analysisDialog } from "./analysis.ts";
+import { rewindLibrary } from "./rewind.ts";
 import { $, errorText, esc, icon, inputNum, toast } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
@@ -94,6 +95,7 @@ function drawProfile(main: HTMLElement) {
         <button type="button" class="link-btn" data-bodyweight>Modifier ${icon("edit")}</button>
       </section>
       <section class="panel">
+        <button type="button" class="action-row" data-rewinds><span class="action-icon">${icon("sparkle")}</span><span class="grow">Mes rewinds</span>${icon("chevron")}</button>
         <button type="button" class="action-row" data-analysis><span class="action-icon">${icon("insights")}</span><span class="grow">Analyser avec une IA</span>${icon("chevron")}</button>
         <a class="action-row" href="#p/s"><span class="action-icon">${icon("settings")}</span><span class="grow">Paramètres</span>${icon("chevron")}</a>
       </section>
@@ -215,6 +217,7 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
     } else if (t.closest("[data-import]")) $<HTMLInputElement>("input[type=file]", main).click();
     else if (t.closest("[data-bodyweight]")) bodyweightDialog();
     else if (t.closest("[data-analysis]")) analysisDialog();
+    else if (t.closest("[data-rewinds]")) rewindLibrary();
     else if (t.closest("[data-restore]")) {
       const copy = copiesShown.find(c => c.key === t.closest<HTMLElement>("[data-restore]")!.dataset.restore);
       if (copy) await replaceWith(copy.snapshot, "restauration d’une copie", "Copie du " + fullDate.format(copy.at));

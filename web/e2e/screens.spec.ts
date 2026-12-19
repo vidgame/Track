@@ -172,3 +172,40 @@ test("AI analysis: the file is previewed, saved, remembered and can be limited t
   await expect(sheet.getByRole("button", { name: /Tous les exercices/ })).toHaveCount(0);
   await expect(sheet.locator("[data-stats]")).toContainText("1 exercice ·");
 });
+
+test("rewind: the month just finished opens once, page by page, and stays in Mes rewinds", async ({ page }) => {
+  // beforeEach marked it as seen: forget that, as on a first visit after the 1st of the month.
+  await page.evaluate(() => localStorage.removeItem("track.rewind.viewed.guest"));
+  await page.reload();
+  const story = page.locator("dialog.rewind-dialog[open]");
+  await expect(story.getByRole("heading", { name: /Un mois/ })).toBeVisible();
+  await expect(story.locator(".rewind-count")).toHaveText("1 / 5");
+  await story.getByRole("button", { name: "Mettre en pause" }).click();
+  await expect(story.getByRole("button", { name: "Reprendre le défilement" })).toBeVisible();
+  await story.getByRole("button", { name: /Voir mon mois/ }).click();
+  await expect(story.locator(".rewind-kicker")).toHaveText("01 / LA RÉGULARITÉ");
+  await expect(story.locator(".rewind-calendar .day.on").first()).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(story.locator(".rewind-kicker")).toHaveText("02 / LES RECORDS");
+  await story.getByRole("button", { name: /La suite/ }).click();
+  await expect(story.locator(".rewind-kicker")).toHaveText("03 / LE TRAVAIL ACCOMPLI");
+  await expect(story.locator(".rewind-big b")).toHaveText(/^\d+(,\d)?$/);
+  await story.getByRole("button", { name: /La suite/ }).click();
+  await expect(story.locator(".rewind-legend li").first()).toBeVisible();
+  await story.getByRole("button", { name: /C’est parti pour la suite/ }).click();
+  await expect(story).toHaveCount(0);
+
+  // Seen: it does not open again, but stays in the profile.
+  await page.reload();
+  await page.locator("html[data-ready]").waitFor({ state: "attached" });
+  await page.waitForTimeout(300);
+  await expect(page.locator("dialog.rewind-dialog")).toHaveCount(0);
+  await page.goto("#p");
+  await page.getByRole("button", { name: "Mes rewinds" }).click();
+  const months = page.locator("dialog[open] .rewind-month");
+  expect(await months.count()).toBeGreaterThan(1);
+  await months.first().click();
+  await expect(story.locator(".rewind-count")).toHaveText("1 / 5");
+  await story.getByRole("button", { name: "Fermer le rewind" }).click();
+  await expect(page.locator("dialog[open] .rewind-library")).toBeVisible();
+});
