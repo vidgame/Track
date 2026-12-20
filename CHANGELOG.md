@@ -74,3 +74,18 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Le bouton Retour ramène à l'accueil depuis Records et Minuteur, et remonte d'une page dans le profil.
 - Sauvegarde Google Drive des médias plus rapide.
 - Si tu utilises Track sur plusieurs appareils, mets-les tous à jour : dès qu'une série a un RIR ou un RPE, les versions plus anciennes ne peuvent plus synchroniser ton compte.
+
+## Version 1.3.1
+
+**Nouveautés de la version 1.3.1**
+
+- Les charges s'affichent au format de ta langue (« 102,5 kg ») et la performance est arrondie au dixième (116,7 kg au lieu de 116 kg).
+- Les dates courtes suivent le format de ta région.
+- Modifier une série : le calendrier s'ouvre sur la date de la série et non plus sur aujourd'hui, et il n'est plus possible de choisir un jour à venir.
+- Les séries assistées (lest négatif, par exemple « PDC − 15 kg ») peuvent être modifiées sur le téléphone, comptent dans le Rewind et peuvent valider un objectif.
+- Les champs préremplis n'affichent plus de « .0 » inutile (« 80 » au lieu de « 80.0 »).
+- Onglet Amis en invité : un bouton « Se connecter » permet d'activer la fonction directement.
+- Écran de connexion : les étiquettes ne sont plus coupées avec une grande taille de police ou en anglais.
+- Minuteur : les boutons sont lus correctement par TalkBack, et le double appui (±30 s) est accessible.
+- Le message d'erreur de la saisie d'une série disparaît dès que tu corriges un champ.
+- Libellés et pluriels corrigés.
