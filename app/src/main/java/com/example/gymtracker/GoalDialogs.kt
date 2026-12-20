@@ -201,7 +201,7 @@ fun PremiumGoalDialog(
     val nameFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     var name by remember(initialGoal?.id) { mutableStateOf(initialGoal?.name.orEmpty()) }
-    var targetWeight by remember(initialGoal?.id) { mutableStateOf(initialGoal?.targetWeight?.toString().orEmpty()) }
+    var targetWeight by remember(initialGoal?.id) { mutableStateOf(initialGoal?.targetWeight?.let(::formatWeightInput).orEmpty()) }
     var targetReps by remember(initialGoal?.id) { mutableStateOf(initialGoal?.targetReps?.toString().orEmpty()) }
     var selectedExo by remember(initialGoal?.id) { mutableStateOf(exercises.find { it.id == initialGoal?.linkedExerciseId }) }
     var exerciseQuery by remember(initialGoal?.id) { mutableStateOf(selectedExo?.name.orEmpty()) }

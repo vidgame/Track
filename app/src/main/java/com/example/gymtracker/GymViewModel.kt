@@ -913,10 +913,15 @@ class GymViewModel internal constructor(
         sharedPrefs.edit { remove("fav_$recordId") }
     }
 
-    private suspend fun validRecord(record: Record): Boolean = record.weight.isFinite() && record.weight >= 0f &&
-        record.bodyweightKg.isFinite() && record.bodyweightKg >= 0f && record.reps > 0 &&
-        (record.rir == null || record.rir in 0..MAX_RIR) && (record.rpe == null || isValidRpe(record.rpe)) &&
-        (record.rir == null || record.rpe == null) && dao.getExerciseById(record.exerciseId) != null
+    // Lest négatif (assistance) admis au poids du corps seulement, comme dans l'historique et le format cloud.
+    private suspend fun validRecord(record: Record): Boolean {
+        if (!record.weight.isFinite() || !record.bodyweightKg.isFinite() || record.bodyweightKg < 0f ||
+            record.reps !in 1..MAX_REPS ||
+            (record.rir != null && record.rir !in 0..MAX_RIR) || (record.rpe != null && !isValidRpe(record.rpe)) ||
+            (record.rir != null && record.rpe != null)) return false
+        val exercise = dao.getExerciseById(record.exerciseId) ?: return false
+        return record.weight >= 0f || exercise.isBodyweight
+    }
 
     private fun localWrite(operation: String, owner: String = accountOwner, block: suspend () -> Unit): Job {
         return viewModelScope.launch {

@@ -25,6 +25,19 @@ class MonthlyRewindTest {
     private fun build(rows: List<Record> = emptyList(), activity: List<StepHistoryEntry> = emptyList()) =
         buildMonthlyRewind(listOf(exercise), rows, activity, month, today, zone)
 
+    @Test fun assistedBodyweightSetsCountButNotOnOtherExercises() {
+        val dips = Exercise(2, "Dips", "Pecs", isBodyweight = true)
+        val assisted = Record(id = 2, exerciseId = 2, date = LocalDate.parse("2026-10-05").atStartOfDay(zone).toInstant().toEpochMilli(),
+            weight = -20f, reps = 10, bodyweightKg = 80f)
+        val rewind = buildMonthlyRewind(listOf(exercise, dips), listOf(assisted, record("2026-10-06", weight = -20f)), emptyList(), month, today, zone)
+        assertEquals(1, rewind.setCount)
+        assertEquals(setOf(5), rewind.trainingDays)
+        assertEquals(600.0, rewind.volumeKg, 0.001)
+        // Sans poids du corps enregistré, l'assistance ne rend pas le volume négatif.
+        val noBodyweight = buildMonthlyRewind(listOf(dips), listOf(assisted.copy(bodyweightKg = 0f)), emptyList(), month, today, zone)
+        assertEquals(0.0, noBodyweight.volumeKg, 0.0)
+    }
+
     @Test fun emptyMonthsAndPreviousMonthsAloneDoNotTriggerARewind() {
         assertFalse(build().hasActivity())
         assertFalse(build(listOf(record("2026-09-20"))).hasActivity())

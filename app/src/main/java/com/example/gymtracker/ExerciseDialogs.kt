@@ -236,7 +236,7 @@ fun DeleteConfirmationDialog(title: String, message: String, onConfirm: () -> Un
 @Composable
 fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodyweightKg: Float, onDismiss: () -> Unit, onSave: (Record) -> Unit) {
     val isBodyweight = exercise.isBodyweight
-    var weight by remember { mutableStateOf(existingRecord?.weight?.toString() ?: "") }
+    var weight by remember { mutableStateOf(existingRecord?.weight?.let(::formatWeightInput) ?: "") }
     var reps by remember { mutableStateOf(existingRecord?.reps?.toString() ?: "") }
     var note by remember { mutableStateOf(existingRecord?.note ?: "") }
     val context = LocalContext.current
@@ -259,19 +259,28 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
     var bodyweightInput by remember {
         mutableStateOf(
             when {
-                existingRecord != null && existingRecord.bodyweightKg > 0f -> existingRecord.bodyweightKg.toString()
-                defaultBodyweightKg > 0f -> defaultBodyweightKg.toString()
-                exercise.bodyweightKg > 0f -> exercise.bodyweightKg.toString()
+                existingRecord != null && existingRecord.bodyweightKg > 0f -> formatWeightInput(existingRecord.bodyweightKg)
+                defaultBodyweightKg > 0f -> formatWeightInput(defaultBodyweightKg)
+                exercise.bodyweightKg > 0f -> formatWeightInput(exercise.bodyweightKg)
                 else -> ""
             }
         )
     }
-    val datePicker = DatePickerDialog(context, { _, y, m, d -> val c = Calendar.getInstance(); c.set(y, m, d); date = c.timeInMillis }, Calendar.getInstance().get(Calendar.YEAR), Calendar.getInstance().get(Calendar.MONTH), Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
+    // Le calendrier s'ouvre sur la date de la série (et non sur aujourd'hui) et garde son heure.
+    fun showDatePicker() {
+        val current = Calendar.getInstance().apply { timeInMillis = date }
+        DatePickerDialog(context, { _, y, m, d ->
+            date = Calendar.getInstance().apply { timeInMillis = date; set(y, m, d) }.timeInMillis
+        }, current.get(Calendar.YEAR), current.get(Calendar.MONTH), current.get(Calendar.DAY_OF_MONTH)).apply {
+            // Pas de série dans le futur : le compagnon PC les refuse à l'import.
+            datePicker.maxDate = maxOf(System.currentTimeMillis(), date)
+        }.show()
+    }
     Dialog(onDismissRequest = onDismiss) {
         Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(listOf(CardBgElevated, CardBg))).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(NeonBlue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Icon(if (existingRecord != null) Icons.Default.Edit else Icons.Default.Add, null, tint = NeonBlue, modifier = Modifier.size(32.dp)) }; Spacer(modifier = Modifier.height(16.dp)); Text(if(existingRecord!=null) tr("Modifier la série") else tr("Nouvelle Série"), color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(24.dp))
-                Card(modifier = Modifier.fillMaxWidth().clickable { datePicker.show() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
+                Card(modifier = Modifier.fillMaxWidth().clickable { showDatePicker() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = weight,
@@ -354,7 +363,9 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = {
-                    val w = parseWeight(weight)
+                    // Au poids du corps, le lest peut être négatif (assistance) : sinon une série assistée
+                    // venue d'un autre appareil ne pourrait plus être modifiée ici.
+                    val w = if (isBodyweight) parseBodyweightLoad(weight) else parseWeight(weight)
                     val r = reps.toIntOrNull()
                     val finalWeight = if (isBodyweight && weight.isBlank()) 0f else w
                     val recordBodyweight = if (isBodyweight) {
@@ -364,7 +375,8 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     // donc le couper ici retire la valeur, comme le montre l'écran.
                     val effort = if (proMode) parseSetEffort(effortScale, effortInput) else SetEffort()
                     effortError = effort == null
-                    validationError = !(finalWeight != null && r != null && r > 0 && recordBodyweight != null && (!isBodyweight || recordBodyweight > 0f))
+                    validationError = !(finalWeight != null && r != null && r in 1..MAX_REPS && recordBodyweight != null &&
+                        (!isBodyweight || (recordBodyweight > 0f && recordBodyweight + finalWeight >= 0f)))
                     if (!validationError && effort != null && finalWeight != null && r != null && recordBodyweight != null) {
                         val cleanNote = note.trim().ifBlank { null }
                         onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight, rir = effort.rir, rpe = effort.rpe) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote, rir = effort.rir, rpe = effort.rpe))

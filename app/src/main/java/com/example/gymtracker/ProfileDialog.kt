@@ -136,7 +136,7 @@ internal fun ProfileDialog(
         var deleteAccountBusy by remember { mutableStateOf(false) }
         var deleteAccountError by remember { mutableStateOf<String?>(null) }
         var showRestoreConfirmDialog by remember { mutableStateOf(false) }
-        var bodyweightInput by remember { mutableStateOf(if (currentBodyweightKg > 0f) currentBodyweightKg.toString() else "") }
+        var bodyweightInput by remember(currentBodyweightKg) { mutableStateOf(if (currentBodyweightKg > 0f) formatWeightInput(currentBodyweightKg) else "") }
         var pseudoInput by remember { mutableStateOf(localPseudo) }
 
         val refreshedScreen = currentState == ProfileRoute.Main || currentState == ProfileRoute.Settings

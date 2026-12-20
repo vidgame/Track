@@ -21,8 +21,22 @@ data class StepHistoryEntry(
     val observedInTrack: Boolean = false
 )
 
+/** Répétitions d'une série : au-delà, le compagnon PC refuse la série à l'import. */
+internal const val MAX_REPS = 1000
+
 internal fun parseWeight(input: String): Float? = input.trim().replace(',', '.')
     .toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+
+/**
+ * Lest d'une série au poids du corps : négatif pour une assistance (élastique, machine),
+ * comme « PDC − 15 kg » dans l'historique. Accepte « -15 » et « −15 ».
+ */
+internal fun parseBodyweightLoad(input: String): Float? = input.trim().replace(',', '.').replace('\u2212', '-')
+    .toFloatOrNull()?.takeIf { it.isFinite() }
+
+/** Charge à préremplir dans un champ : « 80 », « 82,5 » (« 82.5 » en anglais), sans « .0 » ni espace des milliers. */
+internal fun formatWeightInput(kg: Float): String =
+    java.text.NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 2; isGroupingUsed = false }.format(kg)
 
 internal fun parseTimerDuration(minutes: String, seconds: String): Int? {
     fun component(value: String): Int? = if (value.isBlank()) 0 else value.trim().toIntOrNull()
@@ -38,7 +52,8 @@ internal fun estimatedWeightForReps(oneRm: Float, reps: Int): Float = when {
 }
 
 internal fun recordMatchesGoal(goal: Goal, exercise: Exercise, record: Record): Boolean {
-    if (record.reps <= 0 || !record.weight.isFinite() || record.weight < 0f ||
+    // Lest négatif (assistance) : valable seulement au poids du corps, où il est compté dans le 1RM.
+    if (record.reps <= 0 || !record.weight.isFinite() || (record.weight < 0f && !exercise.isBodyweight) ||
         goal.targetReps <= 0 || !goal.targetWeight.isFinite() || goal.targetWeight < 0f) return false
     if (goal.exactMatch) return abs(record.weight - goal.targetWeight) < 0.01f && record.reps == goal.targetReps
     if (exercise.isBodyweight) {
