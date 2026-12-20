@@ -186,7 +186,8 @@ import kotlin.math.round
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-private fun formatGoalNumber(value: Float): String = value.toString().removeSuffix(".0")
+// Au format de la langue (« 12,5 ») comme le reste de l'app, et non « 12.5 ».
+private fun formatGoalNumber(value: Float): String = formatKgNumber(value)
 
 private fun goalTargetLabel(goal: Goal, exercise: Exercise?): String {
     val repsLabel = if (goal.targetReps <= 1) tr("1 rep") else tr("%s reps", goal.targetReps)

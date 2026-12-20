@@ -133,7 +133,7 @@ internal fun ProfileOverview(
                 Column(Modifier.weight(1f)) {
                     Text(tr("Poids du corps"), color = TextGray, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(if (bodyweightKg > 0f) tr("%s kg", bodyweightKg) else tr("Non défini"),
+                    Text(if (bodyweightKg > 0f) tr("%s kg", formatKgNumber(bodyweightKg)) else tr("Non défini"),
                         color = TextWhite, fontSize = if (bodyweightKg > 0f) 24.sp else 19.sp,
                         fontWeight = FontWeight.SemiBold)
                 }

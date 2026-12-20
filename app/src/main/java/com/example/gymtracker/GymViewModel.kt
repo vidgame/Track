@@ -677,7 +677,7 @@ class GymViewModel internal constructor(
                                 tr("Les sauvegardes de l'ancienne et de la nouvelle version sont différentes. L'ancienne sauvegarde contient %s exercices, %s séries et %s objectifs. Choisis la version à conserver et utilise la version récente sur tes appareils. Les données remplacées restent sauvegardées.",
                                     remote.snapshot.exercises.size, remote.snapshot.records.size, remote.snapshot.goals.size)
                             } else if (remote.snapshot.currentBodyweightKg != null && remote.snapshot.currentBodyweightKg != local.currentBodyweightKg) {
-                                tr("Poids du corps différents : téléphone %s kg, cloud %s kg. Choisis la version à conserver pour tes données et ton profil.", local.currentBodyweightKg ?: 0f, remote.snapshot.currentBodyweightKg)
+                                tr("Poids du corps différents : téléphone %s kg, cloud %s kg. Choisis la version à conserver pour tes données et ton profil.", formatKgNumber(local.currentBodyweightKg ?: 0f), formatKgNumber(remote.snapshot.currentBodyweightKg))
                             } else _syncConflictMessage.value
                             _syncConflict.value = remote.revision
                         }

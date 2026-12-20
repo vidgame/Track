@@ -254,7 +254,7 @@ fun TimerScreen() {
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(tr("Minuteur"), fontWeight = FontWeight.Bold, color = TextWhite) },
-                actions = { IconButton(onClick = { TimerManager.setMuted(context, !isTimerMuted) }) { Icon(if (isTimerMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, tr("Mute"), tint = if (isTimerMuted) TextGray else NeonOrange) } },
+                actions = { IconButton(onClick = { TimerManager.setMuted(context, !isTimerMuted) }) { Icon(if (isTimerMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isTimerMuted) tr("Réactiver le son") else tr("Couper le son"), tint = if (isTimerMuted) TextGray else NeonOrange) } },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)
             )
         },
