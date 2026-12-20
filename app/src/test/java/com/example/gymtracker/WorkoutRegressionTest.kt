@@ -18,13 +18,16 @@ class WorkoutRegressionTest {
     @Test fun invalidAndNonFiniteWeightsAreRejected() {
         listOf("", "abc", "-1", "NaN", "Infinity", "1e100").forEach { assertNull(parseWeight(it)) }
         assertEquals(0f, parseWeight("0")!!, 0f)
+        // Faute de frappe ou valeur démesurée : la performance deviendrait infinie.
+        assertEquals(MAX_WEIGHT_KG, parseWeight("9999")!!, 0f)
+        listOf("10000", "1e38", "340282346638528859811704183484516925440").forEach { assertNull(parseWeight(it)) }
     }
 
     @Test fun bodyweightLoadAcceptsAssistance() {
         assertEquals(-15f, parseBodyweightLoad("-15")!!, 0f)
         assertEquals(-12.5f, parseBodyweightLoad("\u221212,5")!!, 0f)
         assertEquals(10f, parseBodyweightLoad(" 10 ")!!, 0f)
-        listOf("", "abc", "NaN", "Infinity", "1e100").forEach { assertNull(parseBodyweightLoad(it)) }
+        listOf("", "abc", "NaN", "Infinity", "1e100", "1e38", "-10000").forEach { assertNull(parseBodyweightLoad(it)) }
     }
 
     @Test fun prefilledWeightsHaveNoTrailingZero() {

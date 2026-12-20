@@ -347,7 +347,7 @@ internal class FriendsController(
                 .debounce(5_000)
                 .collect { records ->
                     if (records != null && _uid.value == uid && !_banned.value && fingerprint(records) != prefs.getString(publishedKey(uid), null)) {
-                        runCatching { publish(uid, records) }
+                        runCatchingCancellable { publish(uid, records) }
                     }
                 }
         }
@@ -372,7 +372,7 @@ internal class FriendsController(
         if (profile.pseudo == pseudo || syncingPseudo) return
         syncingPseudo = true
         try {
-            runCatching {
+            runCatchingCancellable {
                 val batch = db.batch()
                 batch.update(profileRef(uid), "pseudo", pseudo)
                 if (profile.sharing) batch.update(shareRef(uid), mapOf("pseudo" to pseudo, "updatedAt" to FieldValue.serverTimestamp()))
@@ -380,7 +380,7 @@ internal class FriendsController(
             }
             // Une par une : une entrée absente chez un ami ne doit pas bloquer les autres.
             profile.friends.forEach { friend ->
-                runCatching { friendRef(friend.uid, uid).update("pseudo", pseudo).await() }
+                runCatchingCancellable { friendRef(friend.uid, uid).update("pseudo", pseudo).await() }
             }
         } finally {
             syncingPseudo = false
@@ -578,7 +578,7 @@ internal class FriendsController(
     }
 
     /** Records partagés par un ami ; null s'il ne partage pas (ou plus) avec nous. */
-    suspend fun loadShare(friendUid: String): Result<FriendShare?> = runCatching {
+    suspend fun loadShare(friendUid: String): Result<FriendShare?> = runCatchingCancellable {
         try {
             shareRef(friendUid).get().await().data?.let(::parseFriendShare)
         } catch (e: FirebaseFirestoreException) {
@@ -595,7 +595,7 @@ internal class FriendsController(
         val profile = profileRef(uid).get().await()
         if (!profile.exists()) {
             // Records publiés sans profil (cas improbable) : on les retire quand même.
-            runCatching { shareRef(uid).delete().await() }
+            runCatchingCancellable { shareRef(uid).delete().await() }
             return
         }
         val friends = db.collection("social/$uid/friends").get().await().documents.map { it.id }
@@ -615,7 +615,7 @@ internal class FriendsController(
         // Le code n'est supprimé que s'il existe encore et nous appartient : les règles refusent
         // la suppression d'un code absent, ce qui ferait échouer tout le lot (et la suppression du compte).
         val code = profile.getString("code")?.takeIf { c ->
-            runCatching { db.document("friend_codes/$c").get(Source.SERVER).await().getString("uid") == uid }.getOrDefault(false)
+            runCatchingCancellable { db.document("friend_codes/$c").get(Source.SERVER).await().getString("uid") == uid }.getOrDefault(false)
         }
         commit { batch ->
             batch.delete(shareRef(uid))

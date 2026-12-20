@@ -24,15 +24,21 @@ data class StepHistoryEntry(
 /** Répétitions d'une série : au-delà, le compagnon PC refuse la série à l'import. */
 internal const val MAX_REPS = 1000
 
+/**
+ * Charge saisie au plus (série, objectif, poids du corps). Au-delà, c'est une faute de frappe ;
+ * une valeur gigantesque (« 1e38 ») rendrait aussi la performance infinie et les graphiques faux.
+ */
+internal const val MAX_WEIGHT_KG = 9_999f
+
 internal fun parseWeight(input: String): Float? = input.trim().replace(',', '.')
-    .toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+    .toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..MAX_WEIGHT_KG }
 
 /**
  * Lest d'une série au poids du corps : négatif pour une assistance (élastique, machine),
  * comme « PDC − 15 kg » dans l'historique. Accepte « -15 » et « −15 ».
  */
 internal fun parseBodyweightLoad(input: String): Float? = input.trim().replace(',', '.').replace('\u2212', '-')
-    .toFloatOrNull()?.takeIf { it.isFinite() }
+    .toFloatOrNull()?.takeIf { it.isFinite() && it in -MAX_WEIGHT_KG..MAX_WEIGHT_KG }
 
 /** Charge à préremplir dans un champ : « 80 », « 82,5 » (« 82.5 » en anglais), sans « .0 » ni espace des milliers. */
 internal fun formatWeightInput(kg: Float): String =

@@ -236,27 +236,27 @@ fun DeleteConfirmationDialog(title: String, message: String, onConfirm: () -> Un
 @Composable
 fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodyweightKg: Float, onDismiss: () -> Unit, onSave: (Record) -> Unit) {
     val isBodyweight = exercise.isBodyweight
-    var weight by remember { mutableStateOf(existingRecord?.weight?.let(::formatWeightInput) ?: "") }
-    var reps by remember { mutableStateOf(existingRecord?.reps?.toString() ?: "") }
-    var note by remember { mutableStateOf(existingRecord?.note ?: "") }
+    var weight by rememberSaveable { mutableStateOf(existingRecord?.weight?.let(::formatWeightInput) ?: "") }
+    var reps by rememberSaveable { mutableStateOf(existingRecord?.reps?.toString() ?: "") }
+    var note by rememberSaveable { mutableStateOf(existingRecord?.note ?: "") }
     val context = LocalContext.current
     val hasSavedEffort = existingRecord?.rir != null || existingRecord?.rpe != null
     // Mode pro mémorisé sur l'appareil ; affiché aussi pour modifier une série qui a déjà un RIR / RPE.
     // Dans ce cas, l'interrupteur et l'échelle viennent de la série : ils ne changent pas les préférences.
-    var proMode by remember { mutableStateOf(EffortPreferences.proMode(context) || hasSavedEffort) }
-    var effortScale by remember {
+    var proMode by rememberSaveable { mutableStateOf(EffortPreferences.proMode(context) || hasSavedEffort) }
+    var effortScale by rememberSaveable {
         mutableStateOf(when {
             existingRecord?.rpe != null -> EffortScale.RPE
             existingRecord?.rir != null -> EffortScale.RIR
             else -> EffortPreferences.scale(context)
         })
     }
-    var effortInput by remember { mutableStateOf(existingRecord?.rir?.toString() ?: existingRecord?.rpe?.let(::formatRpe) ?: "") }
-    var showEffortInfo by remember { mutableStateOf(false) }
-    var validationError by remember { mutableStateOf(false) }
-    var effortError by remember { mutableStateOf(false) }
-    var date by remember { mutableStateOf(existingRecord?.date ?: System.currentTimeMillis()) }
-    var bodyweightInput by remember {
+    var effortInput by rememberSaveable { mutableStateOf(existingRecord?.rir?.toString() ?: existingRecord?.rpe?.let(::formatRpe) ?: "") }
+    var showEffortInfo by rememberSaveable { mutableStateOf(false) }
+    var validationError by rememberSaveable { mutableStateOf(false) }
+    var effortError by rememberSaveable { mutableStateOf(false) }
+    var date by rememberSaveable { mutableStateOf(existingRecord?.date ?: System.currentTimeMillis()) }
+    var bodyweightInput by rememberSaveable {
         mutableStateOf(
             when {
                 existingRecord != null && existingRecord.bodyweightKg > 0f -> formatWeightInput(existingRecord.bodyweightKg)

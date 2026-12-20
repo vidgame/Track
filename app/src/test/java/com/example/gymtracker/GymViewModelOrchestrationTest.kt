@@ -175,6 +175,21 @@ class GymViewModelOrchestrationTest {
         assertTrue(vm.isRealAccount)
     }
 
+    @Test fun aFailedGoogleSignInKeepsTheGuestInGuestMode() {
+        prefs.edit().putBoolean("is_logged_in", true).putString("user_email", "no_email").commit()
+        dao.exercises.value = listOf(bench)
+        val vm = viewModel()
+        eventually { vm.sessionReady.value.takeIf { it && vm.isLoggedIn.value } }
+        auth.nextSignInFailure = java.io.IOException("réseau")
+
+        vm.loginUser(LoginRequest.Google("a", "uid-a@example.com"))
+        eventually { vm.sessionReady.value.takeIf { it && vm.syncState.value is SyncStatus.Error } }
+
+        assertTrue("L'invité n'est pas renvoyé à l'écran de connexion", vm.isLoggedIn.value)
+        assertTrue(!vm.isRealAccount)
+        assertEquals(listOf("Développé couché"), dao.exercises.value.map { it.name })
+    }
+
     @Test fun guestModeNeverTouchesTheCloud() {
         prefs.edit().putBoolean("is_logged_in", true).putString("user_email", "no_email").commit()
         dao.exercises.value = listOf(bench)

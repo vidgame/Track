@@ -9,9 +9,12 @@ internal data class WorkoutChartScale(val minimum: Float, val maximum: Float, va
 
 /** Rounded ticks with breathing room above and below every sample, including flat series. */
 internal fun workoutChartScale(values: List<Float>): WorkoutChartScale {
-    if (values.isEmpty()) return WorkoutChartScale(0f, 1f, listOf(0f, 0.25f, 0.5f, 0.75f, 1f))
-    val low = values.min().toDouble()
-    val high = values.max().toDouble()
+    // Une valeur infinie (charge démesurée venue d'une ancienne sauvegarde) rendrait le pas NaN
+    // et ferait planter l'écran : seules les valeurs finies fixent l'échelle.
+    val finite = values.filter { it.isFinite() }
+    if (finite.isEmpty()) return WorkoutChartScale(0f, 1f, listOf(0f, 0.25f, 0.5f, 0.75f, 1f))
+    val low = finite.min().toDouble()
+    val high = finite.max().toDouble()
     val padding = maxOf((high - low) * 0.12, kotlin.math.abs(high) * 0.025, 0.25)
     val lower = maxOf(0.0, low - padding)
     val upper = high + padding

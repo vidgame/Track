@@ -86,9 +86,12 @@ internal class InMemoryWorkoutDao : WorkoutDao {
 }
 
 internal class FakeAuthSession(var uid: String? = null, var email: String? = null) : AuthSession {
+    /** Échec de la prochaine connexion Google (réseau…), puis retour à la normale. */
+    var nextSignInFailure: Exception? = null
     override val currentUid: String? get() = uid
     override val currentEmail: String? get() = email
     override suspend fun signInWithGoogle(idToken: String): Pair<String, String?> {
+        nextSignInFailure?.let { nextSignInFailure = null; throw it }
         uid = "uid-$idToken"; email = "$idToken@example.com"
         return uid!! to email
     }
