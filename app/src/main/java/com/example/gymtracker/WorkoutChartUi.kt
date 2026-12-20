@@ -102,7 +102,7 @@ internal fun WorkoutPlot(
             }
         }
         Canvas(Modifier.fillMaxWidth().height(184.dp).onSizeChanged { canvasSize = it }
-            .semantics { contentDescription = "$seriesLabel, $header, $valueLabel. ${values.size} points." }
+            .semantics { contentDescription = "$seriesLabel, $header, $valueLabel. ${trPlural(values.size, "%s point", "%s points")}." }
             .pointerInput(values, positions) {
                 detectTapGestures { tap ->
                     // Select by horizontal position so small markers remain easy to reach.

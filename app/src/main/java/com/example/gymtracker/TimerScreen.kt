@@ -78,6 +78,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
@@ -326,6 +333,8 @@ fun TimerScreen() {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         QuickAdjustButtonIcon(
                             icon = Icons.Rounded.FastRewind,
+                            label = tr("Retirer 10 secondes"),
+                            doubleTapLabel = tr("Retirer 30 secondes"),
                             onTap = { TimerManager.addTimeToTimer(context, -10) },
                             onDoubleTap = { TimerManager.addTimeToTimer(context, -30) }
                         )
@@ -333,6 +342,7 @@ fun TimerScreen() {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         CenterActionButton(
                             icon = mainIcon,
+                            label = mainLabel,
                             onClick = {
                                 if (timerRemaining == 0 && timerTotal > 0) {
                                     TimerManager.setTimer(context, timerTotal)
@@ -349,6 +359,8 @@ fun TimerScreen() {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         QuickAdjustButtonIcon(
                             icon = Icons.Rounded.FastForward,
+                            label = tr("Ajouter 10 secondes"),
+                            doubleTapLabel = tr("Ajouter 30 secondes"),
                             onTap = { TimerManager.addTimeToTimer(context, 10) },
                             onDoubleTap = { TimerManager.addTimeToTimer(context, 30) }
                         )
@@ -405,14 +417,21 @@ fun RowScope.PresetButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun QuickAdjustButtonIcon(icon: ImageVector, onTap: () -> Unit, onDoubleTap: () -> Unit) {
+fun QuickAdjustButtonIcon(icon: ImageVector, label: String, doubleTapLabel: String, onTap: () -> Unit, onDoubleTap: () -> Unit) {
     Box(
         modifier = Modifier
             .size(56.dp)
             .clip(CircleShape)
             .background(Brush.linearGradient(listOf(CardBgElevated, NeonOrange.copy(alpha = 0.18f))))
             .border(1.dp, NeonOrange.copy(alpha = 0.35f), CircleShape)
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onDoubleTap() }, onTap = { onTap() }) },
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onDoubleTap() }, onTap = { onTap() }) }
+            // Le double appui est un geste : TalkBack l'expose comme action personnalisée.
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+                onClick(label) { onTap(); true }
+                customActions = listOf(CustomAccessibilityAction(doubleTapLabel) { onDoubleTap(); true })
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, null, tint = TextWhite, modifier = Modifier.size(26.dp))
@@ -420,13 +439,13 @@ fun QuickAdjustButtonIcon(icon: ImageVector, onTap: () -> Unit, onDoubleTap: () 
 }
 
 @Composable
-fun CenterActionButton(icon: ImageVector, onClick: () -> Unit, color: Color) {
+fun CenterActionButton(icon: ImageVector, label: String, onClick: () -> Unit, color: Color) {
     Button(
         onClick = onClick,
         modifier = Modifier.size(72.dp),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = color)
-    ) { Icon(icon, null, tint = Color.Black, modifier = Modifier.size(34.dp)) }
+    ) { Icon(icon, label, tint = Color.Black, modifier = Modifier.size(34.dp)) }
 }
 
 @Composable

@@ -388,9 +388,11 @@ class GymViewModel internal constructor(
         }
         _syncState.value = SyncStatus.SigningIn
         viewModelScope.launch {
+            var switching = false
             try {
                 val (uid, accountEmail) = auth.signInWithGoogle(request.idToken)
                 dataMutex.withLock {
+                    switching = true
                     activateAccount(uid)
                     sharedPrefs.edit {
                         putBoolean("is_logged_in", true)
@@ -403,7 +405,11 @@ class GymViewModel internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _isLoggedIn.value = false
+                // Échec de la connexion Google elle-même (réseau, compte refusé) : rien n'a changé ici.
+                // Un invité qui tentait de se connecter (profil, onglet Amis) reste donc en invité au
+                // lieu d'être renvoyé à l'écran de connexion. Échec pendant le changement de profil :
+                // retour à l'écran de connexion, comme avant.
+                if (switching) _isLoggedIn.value = false
                 _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.SignIn, userMessage(e, tr("Réessaie.")))
             } finally { _sessionReady.value = accountDataReady }
         }
@@ -913,10 +919,15 @@ class GymViewModel internal constructor(
         sharedPrefs.edit { remove("fav_$recordId") }
     }
 
-    private suspend fun validRecord(record: Record): Boolean = record.weight.isFinite() && record.weight >= 0f &&
-        record.bodyweightKg.isFinite() && record.bodyweightKg >= 0f && record.reps > 0 &&
-        (record.rir == null || record.rir in 0..MAX_RIR) && (record.rpe == null || isValidRpe(record.rpe)) &&
-        (record.rir == null || record.rpe == null) && dao.getExerciseById(record.exerciseId) != null
+    // Lest négatif (assistance) admis au poids du corps seulement, comme dans l'historique et le format cloud.
+    private suspend fun validRecord(record: Record): Boolean {
+        if (!record.weight.isFinite() || !record.bodyweightKg.isFinite() || record.bodyweightKg < 0f ||
+            record.reps !in 1..MAX_REPS ||
+            (record.rir != null && record.rir !in 0..MAX_RIR) || (record.rpe != null && !isValidRpe(record.rpe)) ||
+            (record.rir != null && record.rpe != null)) return false
+        val exercise = dao.getExerciseById(record.exerciseId) ?: return false
+        return record.weight >= 0f || exercise.isBodyweight
+    }
 
     private fun localWrite(operation: String, owner: String = accountOwner, block: suspend () -> Unit): Job {
         return viewModelScope.launch {

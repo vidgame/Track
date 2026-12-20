@@ -58,14 +58,15 @@ internal fun buildMonthlyRewind(
     val byId = exercises.associateBy { it.id }
     fun date(record: Record) = Instant.ofEpochMilli(record.date).atZone(zone).toLocalDate()
     val valid = records.filter {
-        it.exerciseId in byId && it.reps > 0 && it.weight.isFinite() && it.weight >= 0f &&
+        // Lest négatif (assistance) : une vraie série au poids du corps, comptée comme les autres.
+        it.exerciseId in byId && it.reps > 0 && it.weight.isFinite() && (it.weight >= 0f || byId.getValue(it.exerciseId).isBodyweight) &&
             it.bodyweightKg.isFinite() && !date(it).isAfter(through)
     }
     val current = valid.filter { YearMonth.from(date(it)) == month }
     val previous = valid.filter { YearMonth.from(date(it)) == month.minusMonths(1) }
     fun volume(rows: List<Record>) = rows.sumOf { row ->
         val bodyweight = if (byId.getValue(row.exerciseId).isBodyweight) row.bodyweightKg.coerceAtLeast(0f) else 0f
-        (row.weight.toDouble() + bodyweight) * row.reps
+        (row.weight.toDouble() + bodyweight).coerceAtLeast(0.0) * row.reps
     }
     val days = current.map { date(it).dayOfMonth }.toSortedSet()
     var streak = 0

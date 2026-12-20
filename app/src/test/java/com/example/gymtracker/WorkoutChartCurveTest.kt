@@ -64,4 +64,11 @@ class WorkoutChartCurveTest {
         val values = listOf(5f, 15f)
         assertEquals(10f, valueAt(values, workoutChartTangents(values), 0, 0.5f), 0.0001f)
     }
+
+    @Test fun infiniteValuesDoNotBreakTheScale() {
+        val scale = workoutChartScale(listOf(100f, Float.POSITIVE_INFINITY, 120f))
+        assertTrue(scale.minimum.isFinite() && scale.maximum.isFinite() && scale.ticks.isNotEmpty())
+        assertTrue(scale.maximum >= 120f)
+        assertEquals(listOf(0f, 0.25f, 0.5f, 0.75f, 1f), workoutChartScale(listOf(Float.NaN)).ticks)
+    }
 }

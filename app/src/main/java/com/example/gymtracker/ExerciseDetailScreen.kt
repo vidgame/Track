@@ -46,8 +46,8 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     var mediaRecord by rememberSaveable(stateSaver = MediaRecordSaver) { mutableStateOf<Record?>(null) }
     var recordToShare by remember { mutableStateOf<Record?>(null) }
     val records by remember(viewModel, exercise.id) { viewModel.getRecords(exercise.id) }.collectAsState(initial = emptyList())
-    var showLogDialog by remember { mutableStateOf(false) }; var showAnalysis by remember { mutableStateOf(false) }; var showEditDialog by remember { mutableStateOf(false) }; var showDeleteConfirm by remember { mutableStateOf(false) }
-    var recordToEdit by remember { mutableStateOf<Record?>(null) }; var recordToDelete by remember { mutableStateOf<Record?>(null) }; var showRecordOptions by remember { mutableStateOf<Record?>(null) }
+    var showLogDialog by rememberSaveable { mutableStateOf(false) }; var showAnalysis by remember { mutableStateOf(false) }; var showEditDialog by rememberSaveable { mutableStateOf(false) }; var showDeleteConfirm by remember { mutableStateOf(false) }
+    var recordToEdit by rememberSaveable(stateSaver = MediaRecordSaver) { mutableStateOf<Record?>(null) }; var recordToDelete by remember { mutableStateOf<Record?>(null) }; var showRecordOptions by remember { mutableStateOf<Record?>(null) }
     var chartMode by remember { mutableStateOf(ChartMode.PROGRESSION) }
     var selectedChartRange by remember(exercise.id) { mutableStateOf<ChartRange?>(null) }
     val chartRange = remember(records, selectedChartRange) { chartRangeForHistory(records, selectedChartRange) }
@@ -301,7 +301,7 @@ private fun HistorySetRow(
                     Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
-            Text(tr("Performance : %s kg", performance.toInt()), color = NeonBlue, fontSize = 12.sp)
+            Text(tr("Performance : %s kg", formatPerformance(performance)), color = NeonBlue, fontSize = 12.sp)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextGray, modifier = Modifier.size(20.dp))
     }
@@ -413,7 +413,7 @@ private fun OneRmBasisSelector(selected: OneRmBasis, onSelect: (OneRmBasis) -> U
 @Composable
 private fun ChartComponentPro(points: List<ChartPoint>, onPointClick: (Record) -> Unit) {
     if (points.isEmpty()) return
-    val dateFormat = remember { SimpleDateFormat("dd/MM", uiLocale()) }
+    val dateFormat = remember { SimpleDateFormat(shortDayMonthPattern(), uiLocale()) }
     val numberFormat = remember { NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 1 } }
     var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
     val labelIndices = if (points.size <= 3) points.indices.toList() else listOf(0, points.size / 2, points.lastIndex)

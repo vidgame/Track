@@ -271,8 +271,10 @@ fun PerformanceScreen(
 @Composable
 internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLevels: () -> Unit, openPedometerScreenRequest: Int = 0) {
     val goals by vm.goals; val allExercises by vm.allExercises.collectAsState(initial = emptyList())
-    var showAddGoalDialog by remember { mutableStateOf(false) }
-    var editingGoal by remember { mutableStateOf<Goal?>(null) }
+    // Fenêtres gardées à la rotation de l'écran : l'objectif modifié est retrouvé par son identifiant.
+    var showAddGoalDialog by rememberSaveable { mutableStateOf(false) }
+    var editingGoalId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingGoal = editingGoalId?.let { id -> goals.firstOrNull { it.id == id } }
     var showPedometerDetails by remember { mutableStateOf(false) }
     LaunchedEffect(openPedometerScreenRequest) {
         if (openPedometerScreenRequest > 0) showPedometerDetails = true
@@ -316,7 +318,7 @@ internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLev
             items(activeGoals, key = { it.id }, contentType = { "goal" }) { goal ->
                 Box(Modifier.animateItem()) {
                     GoalItem(goal, linkedExercise = exercisesById[goal.linkedExerciseId],
-                        onToggle = { vm.toggleGoalCompletion(goal) }, onEdit = { editingGoal = goal }, onDelete = { vm.deleteGoal(goal) })
+                        onToggle = { vm.toggleGoalCompletion(goal) }, onEdit = { editingGoalId = goal.id }, onDelete = { vm.deleteGoal(goal) })
                 }
             }
             if (completedGoals.isNotEmpty()) {
@@ -330,7 +332,7 @@ internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLev
                 items(completedGoals, key = { it.id }, contentType = { "goal" }) { goal ->
                     Box(Modifier.animateItem()) {
                         GoalItem(goal, linkedExercise = exercisesById[goal.linkedExerciseId],
-                            onToggle = { vm.toggleGoalCompletion(goal) }, onEdit = { editingGoal = goal }, onDelete = { vm.deleteGoal(goal) })
+                            onToggle = { vm.toggleGoalCompletion(goal) }, onEdit = { editingGoalId = goal.id }, onDelete = { vm.deleteGoal(goal) })
                     }
                 }
             }
@@ -353,10 +355,10 @@ internal fun GoalsTab(vm: GymViewModel, progression: ProgressionScore, onShowLev
         PremiumGoalDialog(
             exercises = allExercises,
             initialGoal = editingGoal,
-            onDismiss = { editingGoal = null },
+            onDismiss = { editingGoalId = null },
             onConfirm = { n, t, reps, id, autoValidate, exactMatch ->
                 editingGoal?.let { goal -> vm.updateGoal(goal.id, n, t, reps, id, autoValidate, exactMatch) }
-                editingGoal = null
+                editingGoalId = null
             }
         )
     }
@@ -376,7 +378,7 @@ fun PRDetailsDialog(exercise: Exercise, record: Record, isFavorite: Boolean, onT
     var showShare by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PersonalRecordSheet(exercise, record, formatWeightDisplay(exercise, record),
-            "${calculatePerformance(exercise, record).toInt()}kg",
+            "${formatPerformance(calculatePerformance(exercise, record))} kg",
             SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(record.date)), isFavorite,
             onFavorite = onToggleFavorite, onMedia = { showMedia = true }, onShare = { showShare = true }, onBack = onDismiss)
     }
@@ -566,7 +568,7 @@ fun LogItem(record: Record, performance: Float, weightDisplay: String, medalText
                     record.effortLabel()?.let { Spacer(modifier = Modifier.width(8.dp)); Text(it, color = TextGray, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
                     if (medalText != null && medalColor != null) { Spacer(modifier = Modifier.width(8.dp)); Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                 }
-                Text(tr("Performance : %s kg", performance.toInt()), color = NeonBlue, fontSize = 12.sp)
+                Text(tr("Performance : %s kg", formatPerformance(performance)), color = NeonBlue, fontSize = 12.sp)
             }
         }
     }

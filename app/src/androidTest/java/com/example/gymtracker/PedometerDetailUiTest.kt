@@ -11,6 +11,15 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
+/**
+ * La page du podomètre ne défile que si elle ne tient pas à l'écran (petit écran, paysage,
+ * grande police) : sans conteneur défilant, il n'y a rien à faire défiler.
+ */
+private fun SemanticsNodeInteraction.scrollToIfPageScrolls(): SemanticsNodeInteraction =
+    try { performScrollTo() } catch (e: AssertionError) {
+        if (e.message?.contains("Scroll SemanticsAction") == true) this else throw e
+    }
+
 class PedometerDetailUiTest {
     @get:Rule val compose = createComposeRule()
 
@@ -27,10 +36,10 @@ class PedometerDetailUiTest {
             }
             compose.setContent { MaterialTheme { PedometerDetailContent(date.value) {} } }
             compose.onNodeWithText("Semaine du 26/10 au 01/11").assertIsDisplayed()
-            compose.onNodeWithText("200 kcal/j").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("200 kcal/j").scrollToIfPageScrolls().assertIsDisplayed()
             compose.runOnUiThread { date.value = LocalDate.of(2026, 11, 2) }
-            compose.onNodeWithText("600 kcal/j").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Semaine du 02/11 au 08/11").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("600 kcal/j").scrollToIfPageScrolls().assertIsDisplayed()
+            compose.onNodeWithText("Semaine du 02/11 au 08/11").scrollToIfPageScrolls().assertIsDisplayed()
             compose.onNodeWithText("Semaine du 26/10 au 01/11").assertDoesNotExist()
         } finally {
             compose.runOnUiThread {
@@ -55,10 +64,10 @@ class PedometerDetailUiTest {
                 ))
             }
             compose.setContent { MaterialTheme { PedometerDetailScreen {} } }
-            compose.onNodeWithContentDescription("Semaine précédente").performScrollTo().performClick()
-            compose.onNodeWithText("300 kcal/j").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("Semaine précédente").scrollToIfPageScrolls().performClick()
+            compose.onNodeWithText("300 kcal/j").scrollToIfPageScrolls().assertIsDisplayed()
             compose.onNodeWithText("2 jours renseignés · hors repos").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Semaine suivante").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Semaine suivante").scrollToIfPageScrolls().performClick()
             compose.onNodeWithText("300 kcal/j").assertDoesNotExist()
         } finally {
             compose.runOnUiThread {

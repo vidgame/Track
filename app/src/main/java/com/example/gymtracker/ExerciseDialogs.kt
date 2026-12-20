@@ -236,46 +236,55 @@ fun DeleteConfirmationDialog(title: String, message: String, onConfirm: () -> Un
 @Composable
 fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodyweightKg: Float, onDismiss: () -> Unit, onSave: (Record) -> Unit) {
     val isBodyweight = exercise.isBodyweight
-    var weight by remember { mutableStateOf(existingRecord?.weight?.toString() ?: "") }
-    var reps by remember { mutableStateOf(existingRecord?.reps?.toString() ?: "") }
-    var note by remember { mutableStateOf(existingRecord?.note ?: "") }
+    var weight by rememberSaveable { mutableStateOf(existingRecord?.weight?.let(::formatWeightInput) ?: "") }
+    var reps by rememberSaveable { mutableStateOf(existingRecord?.reps?.toString() ?: "") }
+    var note by rememberSaveable { mutableStateOf(existingRecord?.note ?: "") }
     val context = LocalContext.current
     val hasSavedEffort = existingRecord?.rir != null || existingRecord?.rpe != null
     // Mode pro mémorisé sur l'appareil ; affiché aussi pour modifier une série qui a déjà un RIR / RPE.
     // Dans ce cas, l'interrupteur et l'échelle viennent de la série : ils ne changent pas les préférences.
-    var proMode by remember { mutableStateOf(EffortPreferences.proMode(context) || hasSavedEffort) }
-    var effortScale by remember {
+    var proMode by rememberSaveable { mutableStateOf(EffortPreferences.proMode(context) || hasSavedEffort) }
+    var effortScale by rememberSaveable {
         mutableStateOf(when {
             existingRecord?.rpe != null -> EffortScale.RPE
             existingRecord?.rir != null -> EffortScale.RIR
             else -> EffortPreferences.scale(context)
         })
     }
-    var effortInput by remember { mutableStateOf(existingRecord?.rir?.toString() ?: existingRecord?.rpe?.let(::formatRpe) ?: "") }
-    var showEffortInfo by remember { mutableStateOf(false) }
-    var validationError by remember { mutableStateOf(false) }
-    var effortError by remember { mutableStateOf(false) }
-    var date by remember { mutableStateOf(existingRecord?.date ?: System.currentTimeMillis()) }
-    var bodyweightInput by remember {
+    var effortInput by rememberSaveable { mutableStateOf(existingRecord?.rir?.toString() ?: existingRecord?.rpe?.let(::formatRpe) ?: "") }
+    var showEffortInfo by rememberSaveable { mutableStateOf(false) }
+    var validationError by rememberSaveable { mutableStateOf(false) }
+    var effortError by rememberSaveable { mutableStateOf(false) }
+    var date by rememberSaveable { mutableStateOf(existingRecord?.date ?: System.currentTimeMillis()) }
+    var bodyweightInput by rememberSaveable {
         mutableStateOf(
             when {
-                existingRecord != null && existingRecord.bodyweightKg > 0f -> existingRecord.bodyweightKg.toString()
-                defaultBodyweightKg > 0f -> defaultBodyweightKg.toString()
-                exercise.bodyweightKg > 0f -> exercise.bodyweightKg.toString()
+                existingRecord != null && existingRecord.bodyweightKg > 0f -> formatWeightInput(existingRecord.bodyweightKg)
+                defaultBodyweightKg > 0f -> formatWeightInput(defaultBodyweightKg)
+                exercise.bodyweightKg > 0f -> formatWeightInput(exercise.bodyweightKg)
                 else -> ""
             }
         )
     }
-    val datePicker = DatePickerDialog(context, { _, y, m, d -> val c = Calendar.getInstance(); c.set(y, m, d); date = c.timeInMillis }, Calendar.getInstance().get(Calendar.YEAR), Calendar.getInstance().get(Calendar.MONTH), Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
+    // Le calendrier s'ouvre sur la date de la série (et non sur aujourd'hui) et garde son heure.
+    fun showDatePicker() {
+        val current = Calendar.getInstance().apply { timeInMillis = date }
+        DatePickerDialog(context, { _, y, m, d ->
+            date = Calendar.getInstance().apply { timeInMillis = date; set(y, m, d) }.timeInMillis
+        }, current.get(Calendar.YEAR), current.get(Calendar.MONTH), current.get(Calendar.DAY_OF_MONTH)).apply {
+            // Pas de série dans le futur : le compagnon PC les refuse à l'import.
+            datePicker.maxDate = maxOf(System.currentTimeMillis(), date)
+        }.show()
+    }
     Dialog(onDismissRequest = onDismiss) {
         Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(listOf(CardBgElevated, CardBg))).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(NeonBlue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Icon(if (existingRecord != null) Icons.Default.Edit else Icons.Default.Add, null, tint = NeonBlue, modifier = Modifier.size(32.dp)) }; Spacer(modifier = Modifier.height(16.dp)); Text(if(existingRecord!=null) tr("Modifier la série") else tr("Nouvelle Série"), color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(24.dp))
-                Card(modifier = Modifier.fillMaxWidth().clickable { datePicker.show() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
+                Card(modifier = Modifier.fillMaxWidth().clickable { showDatePicker() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = weight,
-                        onValueChange = { weight = it },
+                        onValueChange = { weight = it; validationError = false },
                         label = { Text(if (isBodyweight) tr("Leste") else tr("Poids")) },
                         placeholder = if (isBodyweight) ({ Text("0") }) else null,
                         suffix = { Text("kg") },
@@ -284,13 +293,13 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray, focusedSuffixColor = TextWhite, unfocusedSuffixColor = TextGray)
                     )
-                    OutlinedTextField(value = reps, onValueChange = { reps = it }, label = { Text(tr("Reps")) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray))
+                    OutlinedTextField(value = reps, onValueChange = { reps = it; validationError = false }, label = { Text(tr("Reps")) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = DarkBg, unfocusedContainerColor = DarkBg, focusedContainerColor = DarkBg, focusedLabelColor = NeonBlue, unfocusedLabelColor = TextGray))
                 }
                 if (isBodyweight) {
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = bodyweightInput,
-                        onValueChange = { bodyweightInput = it },
+                        onValueChange = { bodyweightInput = it; validationError = false },
                         label = { Text(tr("Poids du corps")) },
                         suffix = { Text("kg") },
                         modifier = Modifier.fillMaxWidth(),
@@ -354,7 +363,9 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = {
-                    val w = parseWeight(weight)
+                    // Au poids du corps, le lest peut être négatif (assistance) : sinon une série assistée
+                    // venue d'un autre appareil ne pourrait plus être modifiée ici.
+                    val w = if (isBodyweight) parseBodyweightLoad(weight) else parseWeight(weight)
                     val r = reps.toIntOrNull()
                     val finalWeight = if (isBodyweight && weight.isBlank()) 0f else w
                     val recordBodyweight = if (isBodyweight) {
@@ -364,7 +375,8 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     // donc le couper ici retire la valeur, comme le montre l'écran.
                     val effort = if (proMode) parseSetEffort(effortScale, effortInput) else SetEffort()
                     effortError = effort == null
-                    validationError = !(finalWeight != null && r != null && r > 0 && recordBodyweight != null && (!isBodyweight || recordBodyweight > 0f))
+                    validationError = !(finalWeight != null && r != null && r in 1..MAX_REPS && recordBodyweight != null &&
+                        (!isBodyweight || (recordBodyweight > 0f && recordBodyweight + finalWeight >= 0f)))
                     if (!validationError && effort != null && finalWeight != null && r != null && recordBodyweight != null) {
                         val cleanNote = note.trim().ifBlank { null }
                         onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight, rir = effort.rir, rpe = effort.rpe) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote, rir = effort.rir, rpe = effort.rpe))
@@ -377,6 +389,15 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
 }
 
 private enum class AddExerciseMode { Catalog, Custom }
+
+// Choix gardés à la rotation de l'écran (catégorie et exercice du catalogue, par leur nom).
+private val CategorySaver = androidx.compose.runtime.saveable.Saver<GymCategory, String>(
+    save = { it.name }, restore = { name -> CATEGORIES.firstOrNull { it.name == name } ?: CATEGORIES[0] }
+)
+private val CatalogEntrySaver = androidx.compose.runtime.saveable.Saver<CatalogExercise?, String>(
+    save = { entry -> entry?.let { "${it.category}|${it.name}" } },
+    restore = { key -> EXERCISE_CATALOG.firstOrNull { "${it.category}|${it.name}" == key } }
+)
 
 /** Nom d'exercice avec les lettres trouvées par la recherche surlignées en bleu fluo. */
 private fun highlightCatalogMatch(label: String, query: String): androidx.compose.ui.text.AnnotatedString =
@@ -399,12 +420,12 @@ fun PremiumAddExerciseDialog(
     existingNames: Set<String> = emptySet()
 ) {
     var mode by rememberSaveable { mutableStateOf(AddExerciseMode.Catalog) }
-    var name by remember { mutableStateOf("") }
-    var selectedCat by remember { mutableStateOf(CATEGORIES[0]) }
-    var isBodyweight by remember { mutableStateOf(false) }
-    var catalogQuery by remember { mutableStateOf("") }
-    var expandedMuscle by remember { mutableStateOf<String?>(null) }
-    var selectedEntry by remember { mutableStateOf<CatalogExercise?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var selectedCat by rememberSaveable(stateSaver = CategorySaver) { mutableStateOf(CATEGORIES[0]) }
+    var isBodyweight by rememberSaveable { mutableStateOf(false) }
+    var catalogQuery by rememberSaveable { mutableStateOf("") }
+    var expandedMuscle by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedEntry by rememberSaveable(stateSaver = CatalogEntrySaver) { mutableStateOf<CatalogExercise?>(null) }
     val existingKeys = remember(existingNames) { existingNames.map(::catalogSearchKey).toSet() }
     val isAlreadyAdded = { entry: CatalogExercise -> catalogSearchKey(entry.label) in existingKeys || catalogSearchKey(entry.name) in existingKeys }
     val catalogByMuscle = remember(catalogQuery, AppLanguageState.current) { filterExerciseCatalog(catalogQuery, null).groupBy { it.category } }
@@ -543,14 +564,16 @@ fun PremiumAddExerciseDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditExerciseDialog(currentName: String, currentCategory: String, currentIsBodyweight: Boolean, currentBodyweightKg: Float, onDismiss: () -> Unit, onConfirm: (String, String, Boolean, Float) -> Unit) {
-    var name by remember { mutableStateOf(currentName) }
-    var selectedCat by remember { mutableStateOf(CATEGORIES.find { it.name == currentCategory } ?: CATEGORIES[0]) }
-    var isBodyweight by remember { mutableStateOf(currentIsBodyweight) }
+    var name by rememberSaveable { mutableStateOf(currentName) }
+    // Catégorie enregistrée gardée telle quelle, même hors des six de l'app (ancienne version, PC) :
+    // sinon renommer l'exercice le basculait sans prévenir dans « Pecs », la première puce.
+    var selectedCategory by rememberSaveable { mutableStateOf(currentCategory) }
+    var isBodyweight by rememberSaveable { mutableStateOf(currentIsBodyweight) }
     Dialog(onDismissRequest = onDismiss) {
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(tr("Modifier"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(16.dp)); OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Nom")) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = TextDarkGray)); Spacer(modifier = Modifier.height(16.dp)); Text(tr("Catégorie"), color = TextGray)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) { items(CATEGORIES) { cat -> FilterChip(selected = cat == selectedCat, onClick = { selectedCat = cat }, label = { Text(cat.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color)) } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) { items(CATEGORIES) { cat -> FilterChip(selected = cat.name == selectedCategory, onClick = { selectedCategory = cat.name }, label = { Text(cat.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color)) } }
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(tr("Poids de corps"), color = TextWhite, fontWeight = FontWeight.Medium)
@@ -564,7 +587,7 @@ fun EditExerciseDialog(currentName: String, currentCategory: String, currentIsBo
                 Button(onClick = {
                     if (name.isNotBlank()) {
                         val bw = if (isBodyweight) currentBodyweightKg else 0f
-                        onConfirm(name, selectedCat.name, isBodyweight, bw)
+                        onConfirm(name, selectedCategory, isBodyweight, bw)
                     }
                 }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text(tr("Mettre à jour"), color = Color.Black) }
             }

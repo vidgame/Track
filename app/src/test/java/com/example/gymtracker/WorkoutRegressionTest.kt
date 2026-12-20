@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WorkoutRegressionTest {
+    @get:org.junit.Rule val locale = LocaleRule()
     private val pullUp = Exercise(id = 1, name = "Tractions", category = "Dos", isBodyweight = true)
     private val goal = Goal("goal", "10 tractions", 0f, targetReps = 10, linkedExerciseId = 1)
     private fun set(reps: Int, weight: Float = 0f, bodyweight: Float = 80f) =
@@ -17,6 +18,36 @@ class WorkoutRegressionTest {
     @Test fun invalidAndNonFiniteWeightsAreRejected() {
         listOf("", "abc", "-1", "NaN", "Infinity", "1e100").forEach { assertNull(parseWeight(it)) }
         assertEquals(0f, parseWeight("0")!!, 0f)
+        // Faute de frappe ou valeur démesurée : la performance deviendrait infinie.
+        assertEquals(MAX_WEIGHT_KG, parseWeight("9999")!!, 0f)
+        listOf("10000", "1e38", "340282346638528859811704183484516925440").forEach { assertNull(parseWeight(it)) }
+    }
+
+    @Test fun bodyweightLoadAcceptsAssistance() {
+        assertEquals(-15f, parseBodyweightLoad("-15")!!, 0f)
+        assertEquals(-12.5f, parseBodyweightLoad("\u221212,5")!!, 0f)
+        assertEquals(10f, parseBodyweightLoad(" 10 ")!!, 0f)
+        listOf("", "abc", "NaN", "Infinity", "1e100", "1e38", "-10000").forEach { assertNull(parseBodyweightLoad(it)) }
+    }
+
+    @Test fun prefilledWeightsHaveNoTrailingZero() {
+        assertEquals("80", formatWeightInput(80f))
+        assertEquals("82,5", formatWeightInput(82.5f))
+        assertEquals("1250", formatWeightInput(1250f))
+        assertEquals("-15", formatWeightInput(-15f))
+        // Ce qui est prérempli doit se relire tel quel.
+        listOf(0f, 2.5f, 82.5f, 102.25f, 1250f).forEach { assertEquals(it, parseWeight(formatWeightInput(it))!!, 0f) }
+        AppLanguageState.setForTest(AppLanguage.English)
+        try { assertEquals("82.5", formatWeightInput(82.5f)) } finally { AppLanguageState.setForTest(AppLanguage.French) }
+    }
+
+    @Test fun assistedSetCanValidateABodyweightGoal() {
+        // 80 kg − 10 kg × 20 ≈ 116,7 > 80 kg × 10 ≈ 106,7.
+        assertTrue(recordMatchesGoal(goal, pullUp, set(20, weight = -10f)))
+        assertFalse(recordMatchesGoal(goal, pullUp, set(15, weight = -10f)))
+        // Une charge négative n'a pas de sens hors poids du corps.
+        val bench = Exercise(id = 2, name = "Développé couché", category = "Pecs")
+        assertFalse(recordMatchesGoal(goal.copy(linkedExerciseId = 2), bench, set(20, weight = -10f).copy(exerciseId = 2)))
     }
 
     @Test fun onePullUpDoesNotValidateTenPullUps() {

@@ -240,21 +240,23 @@ internal fun LoginScreen(onLogin: (LoginRequest) -> Unit) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
+                        // Hauteur minimale, pas fixe : avec une grande police ou en anglais, les étiquettes
+                        // passent à la ligne au lieu d'être coupées par le bas de la carte.
+                        .heightIn(min = 150.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(Brush.linearGradient(listOf(CardBgElevated, DarkBg)))
                         .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(20.dp))
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
                         verticalArrangement = Arrangement.Top
                     ) {
                         Column {
                             Text(tr("Simple, rapide, propre"), color = TextWhite, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
                             Text(tr("Commence ta séance en 30s."), color = TextGray, fontSize = 12.sp)
                         }
-                        Spacer(modifier = Modifier.height(36.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spacer(modifier = Modifier.height(20.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             // Étiquettes décoratives : du texte, pas des boutons (TalkBack les lit sans « bouton »).
                             FeatureTag(tr("Notes & PR"))
                             FeatureTag(tr("Sync cloud"))
