@@ -28,6 +28,7 @@ function render() {
   const hash = location.hash || "#";
   const [route, arg] = hash.slice(1).split("/");
   const main = document.createElement("main");
+  main.dataset.route = route || "home"; // per-screen layout (styles.css, responsive layout)
   dispose?.();
   dispose = undefined;
   if (route === "e" && arg) dispose = exerciseView(main, Number(arg));

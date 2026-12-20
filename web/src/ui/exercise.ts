@@ -87,6 +87,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
       <button class="icon-btn ghost accent" data-edit aria-label="Modifier l’exercice">${icon("edit")}</button>
       <button class="icon-btn ghost danger" data-delete aria-label="Supprimer l’exercice">${icon("trash")}</button>
     </header>
+    <div class="ex-body"><section class="ex-chart">
     <div class="section-head"><h2>Graphique</h2>
       <div class="chips tight">${chip("data-mode", "progression", "Progression", view.mode === "progression", "mode")}${chip("data-mode", "repmax", "Rep Max", view.mode === "repmax", "mode")}</div></div>
     ${view.mode === "progression"
@@ -94,6 +95,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
          ${points.length ? `<div data-plot="progression"></div>` : empty}`
       : `<div class="chips">${chip("data-basis", "max", "PR", view.basis === "max", "green")}${chip("data-basis", "recent", "plus récent", view.basis === "recent", "green")}</div>
          ${repPoints.length ? `<div data-plot="repmax"></div>` : empty}`}
+    </section><section class="ex-history">
     <h2 class="history-title">Historique</h2>
     ${days.length ? days.map((d, index) => {
       const latest = index === 0;
@@ -122,6 +124,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
             <span class="log-perf">Performance : ${Math.trunc(perfOf(r))} kg</span></span>${icon("chevron")}</button>`).join("") : ""}
       </div>`;
     }).join("") : `<div class="empty"><b>Aucune série enregistrée</b>Ajoute ta première série avec le bouton +.</div>`}
+    </section></div>
     <button class="fab" data-add aria-label="Nouvelle série">${icon("plus")}</button>`;
 
   const openRecord = (record: WorkoutRecord | undefined) => {

@@ -40,7 +40,7 @@ Points de sécurité :
 - une publication n’écrase jamais une sauvegarde plus récente : la révision lue est revérifiée dans la transaction (sinon « le cloud a encore changé » et nouvel essai) ;
 - un compte utilisé par une version plus récente de l’app (`min_app_version`) n’est jamais modifié ;
 - les poids sont écrits en `float` 32 bits, comme Room sur le téléphone, pour que les empreintes restent identiques ;
-- le SDK Firebase n’est téléchargé qu’au premier usage du cloud (le bundle principal reste à ~85 Ko).
+- le SDK Firebase n’est téléchargé qu’au premier usage du cloud ou à l’affichage de la carte de connexion du profil (le bundle principal reste à ~85 Ko).
 
 ## Choix d’architecture
 
@@ -61,6 +61,7 @@ Points de sécurité :
   | `timer.ts` | `TimerManager.kt` |
 
 - **Interface** : une vue par fichier dans `src/ui/` (`home.ts` ↔ `DashboardScreen.kt`, `exercise.ts` + `chart.ts` ↔ `ExerciseDetailScreen.kt` + `WorkoutChartUi.kt`, `records.ts` ↔ `PerformanceScreen.kt` + `RecordsUi.kt`, `timerView.ts` ↔ `TimerScreen.kt`, `profile.ts` ↔ `ProfileUi.kt` + `ProfileDialog.kt`, `dialogs.ts` ↔ `ExerciseDialogs.kt` + `GoalDialogs.kt` + `ExerciseSearchDialog.kt`), en chaînes HTML échappées par `esc()`, routage par `#`, événements délégués (aucun gestionnaire en ligne, à cause de la CSP). Couleurs, rayons et tailles viennent de `AppTheme.kt` et des composables.
+- **Toutes les tailles d’écran** (fin de `styles.css`, vérifié par `e2e/responsive.spec.ts`) : sur téléphone, une colonne et la barre du bas comme dans l’app (petits écrans de 320 px compris) ; dès que deux cartes tiennent côte à côte (tablette, ordinateur), exercices, objectifs et records passent en grille ; sur ordinateur (≥ 1000 px) et sur téléphone tenu à l’horizontale, la barre du bas devient un rail latéral ; la fiche exercice met le graphique et l’historique côte à côte à partir de 1200 px, et le minuteur place le cadran à côté des commandes en paysage. Aucune page ne défile à l’horizontale.
 - **Données dans le navigateur** : un seul objet (le `WorkoutSnapshot`) dans IndexedDB, écrit en une transaction avant d’être affiché. Trois copies sont gardées avant chaque import ou restauration, comme les `before_restore` du téléphone.
 
 ## Tests
@@ -69,7 +70,7 @@ Points de sécurité :
 | --- | --- |
 | `npm test` | portage des règles (cas de test repris des tests Android et PC : 1RM, empreintes, décision de synchro, fusion, delta, compatibilité, favoris, graphiques) et moteur de synchronisation contre un faux cloud |
 | `npm run test:emulator` | `CloudBackupStore` contre l’émulateur Firestore **avec les vraies règles** `firestore.rules` : publication en place et préparée, révision périmée refusée, `min_app_version`, lecture d’une sauvegarde au format du téléphone, accès d’un autre compte refusé |
-| `npm run test:e2e` | parcours complets dans Chromium (écran de téléphone) : création d’exercice, séries, modification, favoris, graphiques au clavier et au doigt, records, objectifs, minuteur, persistance après rechargement |
+| `npm run test:e2e` | parcours complets dans Chromium (écran de téléphone, et de 320 px à 1920 px pour la mise en page) : création d’exercice, séries, modification, favoris, graphiques au clavier et au doigt, records, objectifs, minuteur, persistance après rechargement |
 | `npm run test:e2e:cloud` | deux navigateurs du même compte contre les émulateurs Firestore et Authentication : une série passe de l’un à l’autre dans les deux sens, et des modifications faites des deux côtés sont fusionnées |
 
 Les deux dernières commandes ont besoin de `firebase-tools` (Java 25 pour la version 16, ou `npm i -g firebase-tools@15` avec Java 21). Les données de démonstration s’exportent avec `node --experimental-strip-types scripts/demo-export.ts > demo.json` (à importer depuis le profil, dans un navigateur de test).
@@ -98,15 +99,32 @@ Dans ce mode, « Se connecter avec Google » connecte un compte simulé (choisi 
 
 ## Mettre en ligne
 
-Le workflow `.github/workflows/web.yml` teste (unitaires, émulateurs, Playwright), construit et publie le site sur GitHub Pages à chaque push sur `main` qui touche `web/`.
+### Adresse recommandée : Firebase Hosting (`https://track-44dc4.web.app/app/`)
 
-1. **Settings → Pages → Source : GitHub Actions**. Le site sera à `https://vidgame.github.io/Track/`.
-2. Pour la sauvegarde cloud :
-   - **Console Firebase → Paramètres du projet → Vos applications → Ajouter une application Web**, puis copier sa configuration.
-   - **Settings → Secrets and variables → Actions → Variables** : `TRACK_WEB_FIREBASE_CONFIG`, cette configuration en JSON (`{"apiKey": …, "authDomain": …, "projectId": …, "appId": …}` : valeurs clientes publiques, pas un secret).
-   - **Console Firebase → Authentication → Settings → Authorized domains** : ajouter `vidgame.github.io`.
-   - **Google Cloud → API et services → Identifiants** : si la clé API est restreinte, autoriser le référent `https://vidgame.github.io/*`.
+La connexion Google ne marche que sur les domaines autorisés de Firebase Authentication. `track-44dc4.web.app` l’est d’office : la PWA y est servie sous `/app/` par le site public (dépôt `track-site`), sans rien régler dans la console.
 
-   Les règles Firestore n’ont pas à changer : le site écrit comme le téléphone. Sans la variable, le site marche entièrement en local, sans bouton cloud.
+Sur ce domaine, le site se sert lui-même des pages de connexion de Firebase (`/__/auth/…`, `authDomainFor` dans `cloud/config.ts`). La connexion reste donc sur le même site, ce qui la fait marcher aussi là où le stockage tiers est bloqué (Safari, iPhone, app installée, Chrome sans cookies tiers) :
 
-Le build fonctionne aussi à la racine d’un domaine (Firebase Hosting, Cloudflare Pages : dossier `web`, `npm ci && npm run build`, sortie `dist`).
+- ordinateur : fenêtre Google (pop-up) ; si le navigateur la bloque, la page part chez Google et revient ;
+- téléphone et app installée : la page part chez Google et revient (`signInWithRedirect`, terminé au retour par `resume()`).
+
+Le SDK Firebase est téléchargé dès que la carte de connexion s’affiche, pour que la fenêtre Google s’ouvre au moment même du clic (Safari et l’iPhone bloquent une fenêtre ouverte après un téléchargement).
+
+Publier : dans `track-site/web-src`, `npm run build:app` (construit ce dossier et le copie dans `public/app/`), puis `firebase deploy --only hosting --project track-44dc4`.
+
+### GitHub Pages
+
+Le workflow `.github/workflows/web.yml` teste (unitaires, émulateurs, Playwright), construit et publie aussi le site sur GitHub Pages à chaque push sur `main` qui touche `web/` (**Settings → Pages → Source : GitHub Actions**, `https://vidgame.github.io/Track/`).
+
+La configuration Firebase vient de la variable `TRACK_WEB_FIREBASE_CONFIG` (**Settings → Secrets and variables → Actions → Variables**) ; vide ou absente, c’est celle, publique, du projet `track-44dc4` (`TRACK_FIREBASE_WEB_CONFIG`) ; `off`, pas de cloud du tout. Une configuration copiée de `google-services.json` ne convient pas : sa clé API est réservée à l’app Android.
+
+Pour que la connexion Google marche sur GitHub Pages :
+
+- **Console Firebase → Authentication → Settings → Authorized domains** : ajouter `vidgame.github.io` (sans cela : `auth/unauthorized-domain`, et le profil propose l’adresse Firebase Hosting) ;
+- **Google Cloud → API et services → Identifiants** : si la clé API est restreinte, autoriser le référent `https://vidgame.github.io/*`.
+
+Même ainsi, sur GitHub Pages seule la fenêtre pop-up est possible (le retour d’une redirection est perdu quand le stockage tiers est bloqué) : sur iPhone et dans l’app installée, préférer l’adresse Firebase Hosting. Les données du navigateur sont propres à chaque adresse : pour changer d’adresse, exporter depuis les paramètres puis importer, ou simplement se connecter (la sauvegarde cloud est rapatriée).
+
+Les règles Firestore n’ont pas à changer : le site écrit comme le téléphone.
+
+Le build fonctionne aussi à la racine d’un domaine (Cloudflare Pages : dossier `web`, `npm ci && npm run build`, sortie `dist`).

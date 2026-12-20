@@ -18,8 +18,41 @@ export function parseCloudConfig(text: string | undefined): CloudConfig | null {
   return ok(config.apiKey, "_-") && ok(config.projectId, "-") && ok(config.authDomain, ".-") ? config : null;
 }
 
-/** Built in by `VITE_TRACK_FIREBASE_CONFIG` (no deployment data in the repository). Without it, no cloud features. */
-export const cloudConfig = parseCloudConfig(import.meta.env?.VITE_TRACK_FIREBASE_CONFIG);
+/**
+ * Public web client values of Track's Firebase project (the same as the site's account deletion page and
+ * `https://track-44dc4.web.app/__/firebase/init.json`): not a secret, access is guarded by the Firestore rules.
+ */
+export const TRACK_FIREBASE_WEB_CONFIG: Readonly<CloudConfig> = {
+  apiKey: "AIzaSyAD6VGBJAVSnu6c0_UwxfwDF5RV9cmfbWo",
+  projectId: "track-44dc4",
+  authDomain: "track-44dc4.firebaseapp.com",
+  appId: "1:160673095173:web:fb1ac4e55c84f13e10066c",
+};
+
+/** Address of the web app on Firebase Hosting, where Google sign-in works on every browser (see authDomainFor). */
+export const HOSTED_APP_URL = "https://track-44dc4.web.app/app/";
+
+/**
+ * `VITE_TRACK_FIREBASE_CONFIG`: empty or absent, Track's own project; "off", no cloud features (tests); otherwise
+ * another project's configuration (parseCloudConfig).
+ */
+export function resolveCloudConfig(text: string | undefined): CloudConfig | null {
+  const value = text?.trim() ?? "";
+  if (value.toLowerCase() === "off") return null;
+  return value ? parseCloudConfig(value) : { ...TRACK_FIREBASE_WEB_CONFIG };
+}
+
+/**
+ * The sign-in helper pages (`/__/auth/…`) are served by every Firebase Hosting domain of the project. When the site
+ * itself is on one of them, its own domain is used: the sign-in stays on the same site, so redirect sign-in works
+ * even where third-party storage is blocked (Safari, iPhone, installed app, Chrome without third-party cookies).
+ */
+export function authDomainFor(config: CloudConfig, hostname: string): string {
+  return hostname === `${config.projectId}.web.app` || hostname === `${config.projectId}.firebaseapp.com` ? hostname : config.authDomain;
+}
+
+/** Built in at compile time (`VITE_TRACK_FIREBASE_CONFIG`, see resolveCloudConfig). */
+export const cloudConfig = resolveCloudConfig(import.meta.env?.VITE_TRACK_FIREBASE_CONFIG);
 
 /**
  * Local Firebase emulators (`VITE_TRACK_FIREBASE_EMULATOR=127.0.0.1`): development and end-to-end tests only.

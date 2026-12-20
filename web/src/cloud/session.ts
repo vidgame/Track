@@ -5,7 +5,7 @@
 // synchronization and keeps the data in the browser (as the phone keeps a guest's data).
 import * as store from "../store.ts";
 import { pref, readValue, setPref, writeValue } from "../storage.ts";
-import { cloudConfig, emulatorHost } from "./config.ts";
+import { authDomainFor, cloudConfig, emulatorHost, HOSTED_APP_URL } from "./config.ts";
 import { SyncEngine, type SyncMemory, type SyncStatus } from "./sync-engine.ts";
 import { WEB_DATA_VERSION } from "../domain/sync.ts";
 import {
@@ -24,9 +24,15 @@ type Firebase = {
 };
 
 let firebase: Promise<Firebase> | undefined;
+/** Firebase once downloaded: the sign-in then opens Google's window without waiting (see signIn). */
+let loaded: Firebase | null = null;
 let account: CloudAccount | null = null;
 let engine: SyncEngine | null = null;
 let signingIn = false;
+/** Why the last sign-in failed, shown under the button (with a link when another address works). */
+export interface SignInProblem { message: string; url?: string }
+let problem: SignInProblem | null = null;
+export const signInProblem = () => problem;
 const listeners = new Set<() => void>();
 
 export const available = () => cloudConfig != null;
@@ -55,7 +61,7 @@ function load(): Promise<Firebase> {
   if (!cloudConfig) return Promise.reject(new Error("Sauvegarde cloud non configurée sur ce site."));
   firebase ??= Promise.all([import("firebase/app"), import("firebase/auth"), import("firebase/firestore/lite"), import("./firestore-store.ts")])
     .then(async ([app, authModule, firestore, storeModule]) => {
-      const instance = app.initializeApp(cloudConfig!);
+      const instance = app.initializeApp({ ...cloudConfig!, authDomain: authDomainFor(cloudConfig!, location.hostname) });
       const auth = authModule.getAuth(instance);
       const db = firestore.getFirestore(instance);
       if (emulatorHost) {
@@ -63,10 +69,16 @@ function load(): Promise<Firebase> {
         firestore.connectFirestoreEmulator(db, emulatorHost, 8088);
       }
       await auth.authStateReady();
-      return { auth, authModule, createStore: () => storeModule.createFirestoreStore(db), db, firestore };
+      loaded = { auth, authModule, createStore: () => storeModule.createFirestoreStore(db), db, firestore };
+      return loaded;
     });
   firebase.catch(() => { firebase = undefined; });
   return firebase;
+}
+
+/** Downloads Firebase ahead of the sign-in button's tap (errors are left to the sign-in itself). */
+export function preload() {
+  if (cloudConfig && !loaded) load().catch(() => {});
 }
 
 // ---------- memory of the sync, per account ----------
@@ -163,45 +175,105 @@ export async function acceptLegal() {
 /** Resumes the session of a previous visit (only if the cloud was used here: otherwise nothing is downloaded). */
 export async function resume() {
   if (!cloudConfig || !pref("cloudUsed", false)) return;
+  const redirected = pref<LegalAcceptance | null>("signInRedirect", null);
+  if (redirected) { signingIn = true; emit(); }
   try {
     const fb = await load();
+    if (redirected) {
+      // Back from the Google page (redirect sign-in): the result, or the reason it failed.
+      setPref("signInRedirect", null);
+      try {
+        const result = await fb.authModule.getRedirectResult(fb.auth);
+        if (result?.user) setPref(`legalPending.${result.user.uid}`, redirected);
+      } catch (error) {
+        problem = signInError(error);
+      }
+      signingIn = false;
+    }
     if (fb.auth.currentUser) start(fb.auth.currentUser, fb);
+    else emit();
   } catch {
     // Offline at start-up: the data stays local, the next visit tries again.
+    if (redirected) { signingIn = false; emit(); }
   }
 }
 
-/** Signs in with Google; the terms accepted on the sign-in card are recorded for the account. */
-export async function signIn() {
+/**
+ * Google's page opened as a redirect rather than a window: phones and the installed app (where the window often
+ * cannot report back), or when the browser blocked the window. Only possible when the sign-in helper is served by
+ * this site (authDomainFor): elsewhere the browser's storage partitioning loses the result.
+ */
+const sameSiteHelper = () => !!cloudConfig && authDomainFor(cloudConfig, location.hostname) === location.hostname;
+const preferRedirect = () => sameSiteHelper() && (matchMedia("(display-mode: standalone)").matches
+  || (navigator as { standalone?: boolean }).standalone === true || matchMedia("(pointer: coarse)").matches);
+
+function signInError(error: any): SignInProblem {
+  const code: string = error?.code ?? "";
+  if (code === "auth/unauthorized-domain" || code === "auth/operation-not-supported-in-this-environment") {
+    return location.href.startsWith(HOSTED_APP_URL)
+      ? { message: "La connexion Google n’est pas autorisée sur ce site (Firebase Authentication, domaines autorisés)." }
+      : { message: `La connexion Google ne marche pas sur ${location.hostname}. Ouvre Track web à son adresse officielle (exporte d’abord tes données depuis les paramètres si tu en as ici) :`, url: HOSTED_APP_URL };
+  }
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return { message: "Connexion annulée." };
+  if (code === "auth/popup-blocked") return { message: "Le navigateur a bloqué la fenêtre de connexion : autorise les fenêtres (pop-up) pour ce site, puis réessaie." };
+  if (code === "auth/network-request-failed") return { message: "Pas de connexion internet (ou un bloqueur empêche l’accès à Google)." };
+  if (code === "auth/web-storage-unsupported") return { message: "Ce navigateur bloque le stockage nécessaire à la connexion (navigation privée ?)." };
+  if (code === "auth/internal-error" && /referer|referrer|API key|blocked/i.test(String(error?.message))) return { message: "La clé Firebase de ce site refuse ce domaine (restrictions de la clé API dans Google Cloud)." };
+  return { message: `Connexion impossible : ${error?.message ?? error}` };
+}
+
+/**
+ * Signs in with Google; the terms accepted on the sign-in card are recorded for the account. Google's window is opened
+ * synchronously within the tap when Firebase is already downloaded (preload): browsers block a window opened later.
+ */
+export function signIn(): Promise<void> {
   const accepted = newAcceptance(legalVersionsForSignIn());
   signingIn = true;
+  problem = null;
+  const attempt = loaded ? authenticate(loaded, accepted) : load().then(fb => authenticate(fb, accepted));
   emit();
-  try {
-    const fb = await load();
-    const { user } = emulatorHost
-      // Emulator builds (tests only): a Google account simulated by the Authentication emulator, without the Google
-      // window (which needs apis.google.com). The account is chosen with localStorage "track.e2eUser".
-      ? await fb.authModule.signInWithCredential(fb.auth, fb.authModule.GoogleAuthProvider.credential(JSON.stringify({
-        sub: pref("e2eUser", "e2e-user"), email: `${pref("e2eUser", "e2e-user")}@example.com`, email_verified: true, name: "Test E2E",
-      })))
-      : await fb.authModule.signInWithPopup(fb.auth, (() => {
-        const provider = new fb.authModule.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
-        return provider;
-      })());
-    setPref("cloudUsed", true);
-    setPref(`legalPending.${user.uid}`, accepted);
+  return attempt.catch((error: any) => {
+    setPref("signInRedirect", null);
     signingIn = false;
-    start(user, fb);
-  } catch (error: any) {
-    signingIn = false;
+    problem = signInError(error);
     emit();
-    if (error?.code === "auth/unauthorized-domain") throw new Error(`Ce site (${location.hostname}) n’est pas encore autorisé dans Firebase Authentication (domaines autorisés).`);
-    if (error?.code === "auth/popup-closed-by-user" || error?.code === "auth/cancelled-popup-request") throw new Error("Connexion annulée.");
-    if (error?.code === "auth/popup-blocked") throw new Error("Le navigateur a bloqué la fenêtre de connexion : autorise les fenêtres pour ce site.");
-    if (error?.code === "auth/network-request-failed") throw new Error("Pas de connexion internet.");
-    throw new Error(`Connexion impossible : ${error?.message ?? error}`);
+    throw new Error(problem.message);
+  });
+}
+
+/** Runs synchronously up to the opening of Google's window or page. */
+async function authenticate(fb: Firebase, accepted: LegalAcceptance) {
+  const { authModule, auth } = fb;
+  const provider = new authModule.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  const redirect = async () => {
+    // The page leaves for Google and comes back: resume() finishes the sign-in.
+    setPref("cloudUsed", true);
+    setPref("signInRedirect", accepted);
+    await authModule.signInWithRedirect(auth, provider);
+    return new Promise<never>(() => {});
+  };
+  let user: import("firebase/auth").User;
+  if (emulatorHost) {
+    // Emulator builds (tests only): a Google account simulated by the Authentication emulator, without the Google
+    // window (which needs apis.google.com). The account is chosen with localStorage "track.e2eUser".
+    ({ user } = await authModule.signInWithCredential(auth, authModule.GoogleAuthProvider.credential(JSON.stringify({
+      sub: pref("e2eUser", "e2e-user"), email: `${pref("e2eUser", "e2e-user")}@example.com`, email_verified: true, name: "Test E2E",
+    }))));
+  } else if (preferRedirect()) {
+    return redirect();
+  } else {
+    try {
+      ({ user } = await authModule.signInWithPopup(auth, provider));
+    } catch (error: any) {
+      if (error?.code === "auth/popup-blocked" && sameSiteHelper()) return redirect();
+      throw error;
+    }
   }
+  setPref("cloudUsed", true);
+  setPref(`legalPending.${user.uid}`, accepted);
+  signingIn = false;
+  start(user, fb);
 }
 
 /** Stops the synchronization; the data stays in this browser. */
