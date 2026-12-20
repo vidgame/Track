@@ -39,6 +39,30 @@ test("computers: the exercises sit side by side, the FAB stays inside the conten
   expect(Math.abs(first.y - last.y)).toBeLessThan(2);
 });
 
+test("computers: the profile button sits in the top right corner of every page", async ({ page }) => {
+  await importDemo(page);
+  for (const width of [1100, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const route of ROUTES) {
+      await page.goto(route);
+      await page.locator("html[data-ready]").waitFor({ state: "attached" });
+      const corner = page.getByRole("link", { name: "Profil et données" });
+      await expect(corner, `${width} ${route}`).toHaveCount(1);
+      const box = (await corner.boundingBox())!;
+      expect(box.width, `${width} ${route}`).toBeGreaterThanOrEqual(56);
+      expect(width - (box.x + box.width), `${width} ${route}`).toBeLessThan(40);
+      expect(box.y, `${width} ${route}`).toBeLessThan(40);
+      // Nothing of the page lies under it.
+      const covered = await page.evaluate(({ x, y }) => document.elementsFromPoint(x, y).some(e => e.tagName !== "MAIN" && e.closest("main")), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      expect(covered, `${width} ${route}`).toBe(false);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  await expect(page.locator(".corner-avatar")).toBeHidden();
+  await expect(page.locator(".home-top .avatar")).toBeVisible();
+});
+
 test("computers: the welcome message spans the whole list", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("./");
