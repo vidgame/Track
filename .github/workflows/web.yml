@@ -35,7 +35,7 @@ jobs:
       - run: python3 tools/sync-catalog.py --check
       - run: npm run build
         env:
-          # Firebase web configuration (public client values, not a secret). Empty: the site works without the cloud.
+          # Firebase web configuration (public client values, not a secret). Empty: Track's own project; "off": no cloud.
           VITE_TRACK_FIREBASE_CONFIG: ${{ vars.TRACK_WEB_FIREBASE_CONFIG }}
       # End-to-end tests on the production build (their own build, without the cloud configuration).
       - run: npx playwright install --with-deps chromium

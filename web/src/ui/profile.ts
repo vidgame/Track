@@ -103,9 +103,18 @@ function drawProfile(main: HTMLElement) {
         : cloud.available() ? `<div class="sign-in">
           <p class="hint">Connecte-toi avec le compte Google de l’app Android : ce navigateur et le téléphone partageront les mêmes exercices, séries, objectifs et favoris.</p>
           ${legalCheckbox()}
-          <button class="btn wide primary big-login" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button></div>` : ""}
+          <button class="btn wide primary big-login" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>
+          ${signInProblemHtml()}</div>` : ""}
       <div class="profile-foot"><span>Version ${esc(__APP_VERSION__)}</span><a class="text-btn" href="#">Fermer</a></div>
     </div>`;
+}
+
+/** Why the last sign-in failed, kept under the button (a toast would vanish with the link). */
+function signInProblemHtml() {
+  const problem = cloud.signInProblem();
+  if (!problem) return "";
+  return `<p class="error sign-in-problem" role="alert">${esc(problem.message)}${problem.url
+    ? ` <a href="${esc(problem.url)}" rel="noopener">${esc(problem.url.replace(/^https:\/\//, ""))}</a>` : ""}</p>`;
 }
 
 /** Settings (ProfileSettings): cloud and data, application. */
@@ -181,6 +190,9 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
   };
   // The sign-in checkbox (LoginScreen on the phone): the versions it names come from the site when it can be read.
   if (page === "profile" && cloud.available() && !cloud.currentAccount()) void cloud.fetchPublishedLegal().then(published => { if (published) draw(); });
+  // Firebase is downloaded while the user reads the card: the Google window then opens right on the tap (Safari and
+  // iPhone block a window opened after a download).
+  if (page === "profile" && cloud.available() && !cloud.currentAccount()) cloud.preload();
   const bindFile = () => {
     const file = $<HTMLInputElement>("input[type=file]", main);
     file.addEventListener("change", async () => {
@@ -237,7 +249,8 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
     } else if (t.closest("[data-legal-accept]")) {
       try { await cloud.acceptLegal(); toast("Merci, c’est enregistré."); } catch (e) { toast(errorText(e)); }
     } else if (t.closest("[data-cloud-in]")) {
-      try { await cloud.signIn(); } catch (e) { toast(errorText(e)); }
+      // A failure is shown under the button (cloud.signInProblem), with the address to use when there is one.
+      try { await cloud.signIn(); } catch { /* drawn by the profile */ }
     } else if (t.closest("[data-sync]")) {
       void cloud.sync()?.triggerSync();
     } else if (t.closest("[data-choice]")) {

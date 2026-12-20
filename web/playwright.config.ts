@@ -7,7 +7,7 @@ const cloud = process.env.TRACK_E2E_CLOUD === "1";
 const port = cloud ? 4181 : 4180;
 const env = cloud
   ? { VITE_TRACK_FIREBASE_CONFIG: '{"apiKey":"demo-key","projectId":"demo-track-web"}', VITE_TRACK_FIREBASE_EMULATOR: "127.0.0.1" }
-  : { VITE_TRACK_FIREBASE_CONFIG: "" };
+  : { VITE_TRACK_FIREBASE_CONFIG: "off" };
 
 export default defineConfig({
   testDir: "e2e",

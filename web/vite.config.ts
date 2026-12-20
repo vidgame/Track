@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv, type Plugin } from "vite";
-import { parseCloudConfig } from "./src/cloud/config.ts";
+import { resolveCloudConfig } from "./src/cloud/config.ts";
 
 /**
  * Content-Security-Policy as a <meta> tag (static hosts such as GitHub Pages cannot send headers), as in LETEC+ web.
@@ -9,7 +9,7 @@ import { parseCloudConfig } from "./src/cloud/config.ts";
  * sign-in and Firestore when a Firebase configuration is built in.
  */
 function contentSecurityPolicy(firebaseConfig: string | undefined, emulator: string | undefined): Plugin {
-  const cloud = parseCloudConfig(firebaseConfig);
+  const cloud = resolveCloudConfig(firebaseConfig);
   // Local emulators (tests only): Firestore and Authentication ports of ../firebase.json.
   const local = cloud && emulator ? ` http://${emulator}:8088 http://${emulator}:9098` : "";
   return {
@@ -26,7 +26,8 @@ function contentSecurityPolicy(firebaseConfig: string | undefined, emulator: str
           `script-src 'self' ${hashes.join(" ")}${cloud ? " https://apis.google.com" : ""}`,
           "style-src 'self' 'unsafe-inline'",
           `connect-src 'self'${cloud ? " https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com https://track-44dc4.web.app" : ""}${local}`,
-          `frame-src ${cloud ? `https://${cloud.authDomain} https://apis.google.com${local}` : "'none'"}`,
+          // 'self': on the project's Firebase Hosting domain, the sign-in helper is served by the site itself.
+          `frame-src ${cloud ? `'self' https://${cloud.authDomain} https://apis.google.com${local}` : "'none'"}`,
           // lh3.googleusercontent.com: the photo of the Google account, shown in the profile.
           `img-src 'self' data: blob:${cloud ? " https://lh3.googleusercontent.com" : ""}`,
           "font-src 'self'",

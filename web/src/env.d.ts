@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 interface ImportMetaEnv {
-  /** Firebase web configuration (JSON) or the Android google-services.json. Optional: without it, no cloud reading. */
+  /** Firebase web configuration (JSON) or the Android google-services.json; empty: Track's project; "off": no cloud. */
   readonly VITE_TRACK_FIREBASE_CONFIG?: string;
   /** Host of the local Firebase emulators (development and tests only). */
   readonly VITE_TRACK_FIREBASE_EMULATOR?: string;
