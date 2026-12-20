@@ -25,16 +25,24 @@ fun calculatePerformance(exercise: Exercise, record: Record): Float {
     }
 }
 
+/** Charge au format de la langue de l'interface : « 100 », « 12,5 » (« 12.5 » en anglais), deux décimales au plus. */
+fun formatKgNumber(kg: Float): String =
+    java.text.NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 2 }.format(kg)
+
+/** Performance (1RM) arrondie au dixième, comme sur le graphique : « 116,7 ». */
+fun formatPerformance(kg: Float): String =
+    java.text.NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 1 }.format(kg)
+
 fun formatWeightDisplay(exercise: Exercise, record: Record): String {
-    if (!exercise.isBodyweight) return "${record.weight}kg"
+    if (!exercise.isBodyweight) return "${formatKgNumber(record.weight)} kg"
     val bw = if (record.bodyweightKg > 0f) record.bodyweightKg else 0f
     val leste = record.weight
     return when {
-        bw > 0f && leste > 0f -> tr("PDC %skg + %skg", bw, leste)
-        bw > 0f && leste < 0f -> tr("PDC %skg − %skg", bw, -leste)
-        bw > 0f -> tr("PDC %skg", bw)
-        leste > 0f -> tr("PDC + %skg", leste)
-        leste < 0f -> tr("PDC − %skg", -leste)
+        bw > 0f && leste > 0f -> tr("PDC %s kg + %s kg", formatKgNumber(bw), formatKgNumber(leste))
+        bw > 0f && leste < 0f -> tr("PDC %s kg − %s kg", formatKgNumber(bw), formatKgNumber(-leste))
+        bw > 0f -> tr("PDC %s kg", formatKgNumber(bw))
+        leste > 0f -> tr("PDC + %s kg", formatKgNumber(leste))
+        leste < 0f -> tr("PDC − %s kg", formatKgNumber(-leste))
         else -> tr("PDC")
     }
 }

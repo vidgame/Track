@@ -25,7 +25,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val shortDate get() = DateTimeFormatter.ofPattern("dd/MM", uiLocale())
+private val shortDate get() = uiLocale().let { DateTimeFormatter.ofPattern(shortDayMonthPattern(it), it) }
 private val longDate get() = DateTimeFormatter.ofPattern("d MMMM yyyy", uiLocale())
 
 internal fun LocalDate.legalShortDate(): String = format(shortDate)

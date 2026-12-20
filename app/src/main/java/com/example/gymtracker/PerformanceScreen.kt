@@ -376,7 +376,7 @@ fun PRDetailsDialog(exercise: Exercise, record: Record, isFavorite: Boolean, onT
     var showShare by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PersonalRecordSheet(exercise, record, formatWeightDisplay(exercise, record),
-            "${calculatePerformance(exercise, record).toInt()}kg",
+            "${formatPerformance(calculatePerformance(exercise, record))} kg",
             SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(record.date)), isFavorite,
             onFavorite = onToggleFavorite, onMedia = { showMedia = true }, onShare = { showShare = true }, onBack = onDismiss)
     }
@@ -566,7 +566,7 @@ fun LogItem(record: Record, performance: Float, weightDisplay: String, medalText
                     record.effortLabel()?.let { Spacer(modifier = Modifier.width(8.dp)); Text(it, color = TextGray, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
                     if (medalText != null && medalColor != null) { Spacer(modifier = Modifier.width(8.dp)); Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                 }
-                Text(tr("Performance : %s kg", performance.toInt()), color = NeonBlue, fontSize = 12.sp)
+                Text(tr("Performance : %s kg", formatPerformance(performance)), color = NeonBlue, fontSize = 12.sp)
             }
         }
     }

@@ -301,7 +301,7 @@ private fun HistorySetRow(
                     Text(medalText, color = medalColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
-            Text(tr("Performance : %s kg", performance.toInt()), color = NeonBlue, fontSize = 12.sp)
+            Text(tr("Performance : %s kg", formatPerformance(performance)), color = NeonBlue, fontSize = 12.sp)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextGray, modifier = Modifier.size(20.dp))
     }
@@ -413,7 +413,7 @@ private fun OneRmBasisSelector(selected: OneRmBasis, onSelect: (OneRmBasis) -> U
 @Composable
 private fun ChartComponentPro(points: List<ChartPoint>, onPointClick: (Record) -> Unit) {
     if (points.isEmpty()) return
-    val dateFormat = remember { SimpleDateFormat("dd/MM", uiLocale()) }
+    val dateFormat = remember { SimpleDateFormat(shortDayMonthPattern(), uiLocale()) }
     val numberFormat = remember { NumberFormat.getNumberInstance(uiLocale()).apply { maximumFractionDigits = 1 } }
     var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
     val labelIndices = if (points.size <= 3) points.indices.toList() else listOf(0, points.size / 2, points.lastIndex)
