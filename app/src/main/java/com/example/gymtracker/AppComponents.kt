@@ -273,5 +273,5 @@ private fun roundToHalfKg(value: Float): Float = round(value * 2f) / 2f
 
 fun getRelativeTime(timestamp: Long): String {
     val diff = System.currentTimeMillis() - timestamp; val days = diff / (1000 * 60 * 60 * 24)
-    return when { days == 0L -> tr("Aujourd'hui"); days == 1L -> tr("Hier"); days < 30 -> tr("Il y a %s jrs", days); days < 365 -> tr("Il y a %s mois", days / 30); else -> tr("Il y a %s ans", days / 365) }
+    return when { days == 0L -> tr("Aujourd'hui"); days == 1L -> tr("Hier"); days < 30 -> tr("Il y a %s jrs", days); days < 365 -> (days / 30).let { trPlural(it, "Il y a %s mois@@un mois", "Il y a %s mois") }; else -> (days / 365).let { trPlural(it, "Il y a %s an", "Il y a %s ans") } }
 }

@@ -273,7 +273,7 @@ fun ExerciseSearchDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(tr("%s exercice(s)", filteredExercises.size), color = TextGray, fontSize = 12.sp)
+                        Text(trPlural(filteredExercises.size, "%s exercice", "%s exercices"), color = TextGray, fontSize = 12.sp)
                         TextButton(onClick = { query = "" }) { Text(tr("Effacer"), color = NeonBlue) }
                     }
 

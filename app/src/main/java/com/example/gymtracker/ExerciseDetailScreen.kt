@@ -97,7 +97,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
         Scaffold(
             containerColor = DarkBg,
             topBar = { CenterAlignedTopAppBar(title = { Text(exercise.name, color = TextWhite, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, tr("Fermer"), tint = TextWhite) } }, actions = { IconButton(onClick = { showAnalysis = true }) { Icon(Icons.Rounded.Insights, tr("Analyser avec une IA"), tint = NeonBlue) }; IconButton(onClick = { showEditDialog = true }) { Icon(Icons.Default.Edit, tr("Modifier l’exercice"), tint = NeonBlue) }; IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Rounded.Delete, tr("Supprimer l’exercice"), tint = NeonRed) } }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = DarkBg)) },
-            floatingActionButton = { FloatingActionButton(onClick = { showLogDialog = true }, containerColor = NeonBlue, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, null, tint = Color.Black) } }
+            floatingActionButton = { FloatingActionButton(onClick = { showLogDialog = true }, containerColor = NeonBlue, shape = RoundedCornerShape(16.dp)) { Icon(Icons.Default.Add, tr("Ajouter une série"), tint = Color.Black) } }
         ) { padding ->
             LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(24.dp)) {
                 item {
