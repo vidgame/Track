@@ -55,7 +55,7 @@ export function homeView(main: HTMLElement) {
         ${CATEGORIES.map(c => `<button class="chip cat${filter === c.name ? " on" : ""}" style="--accent:${c.color}" data-filter="${esc(c.name)}" aria-pressed="${filter === c.name}">${esc(c.name)}</button>`).join("")}
       </div>`}
     <div class="exercise-list"></div>
-    ${searching ? "" : `<button class="fab" data-add aria-label="Ajouter">${icon("plus")}</button>`}`;
+    ${searching ? "" : `<button class="fab" data-add aria-label="Ajouter">${icon("plus")}<span class="fab-label">Ajouter un exercice</span></button>`}`;
 
   const rows = buildDashboardExerciseRows(s.exercises, s.records);
   const drawList = () => {

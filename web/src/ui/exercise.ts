@@ -125,7 +125,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
       </div>`;
     }).join("") : `<div class="empty"><b>Aucune série enregistrée</b>Ajoute ta première série avec le bouton +.</div>`}
     </section></div>
-    <button class="fab" data-add aria-label="Nouvelle série">${icon("plus")}</button>`;
+    <button class="fab" data-add aria-label="Nouvelle série">${icon("plus")}<span class="fab-label">Nouvelle série</span></button>`;
 
   const openRecord = (record: WorkoutRecord | undefined) => {
     if (!record) return;

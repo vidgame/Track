@@ -120,6 +120,7 @@ svg.i.trend { width: 16px; height: 16px; }
 .btn:disabled { opacity: .5; cursor: default; }
 .fab { position: fixed; right: calc(max(0px, (100vw - var(--rail) - var(--main)) / 2) + max(var(--pad), env(safe-area-inset-right)) + 4px); bottom: calc(var(--bar) + 20px); width: 58px; height: 58px; border-radius: 18px; border: 0; background: var(--blue); color: #000; display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 24px #0008; z-index: 8; }
 .fab svg.i { width: 28px; height: 28px; }
+.fab-label { display: none; }
 label.field { display: block; margin: 12px 0; }
 label.field > span { display: block; font-size: 13px; color: var(--gray); margin-bottom: 6px; }
 input[type=text], input[type=search], input[type=number], input[type=date], input[type=datetime-local], select, textarea {
@@ -733,6 +734,36 @@ main[data-route="t"] { max-width: 640px; }
   .presets { margin: 16px 0 8px; }
 }
 @media (min-width: 1000px) {
-  :root { --pad: 32px; }
-  .home-top { padding-top: 24px; }
+  :root { --pad: 40px; --main: 1240px; }
+  .exercise-list > .empty { grid-column: 1 / -1; }
+  /* Home: a lighter header, the six muscle groups as one row of compact tiles. */
+  .home-top { padding: 28px 0 24px; }
+  .home-logo { width: 180px; }
+  .avatar { width: 48px; height: 48px; border-width: 1px; }
+  .avatar svg.i { width: 22px; height: 22px; }
+  .home-stats h2, .list-head h2 { font-size: 20px; }
+  .stat-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; overflow: visible; }
+  .stat-card { width: auto; height: auto; min-height: 84px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 14px 16px;
+    transition: border-color .15s, background .15s; }
+  .stat-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .stat-card-top { flex-direction: column; align-items: center; gap: 4px; }
+  .stat-card-top img { width: 44px; height: 44px; padding: 6px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); box-sizing: content-box; }
+  .stat-card small { font-size: 13px; }
+  .stat-card b { font-size: 20px; margin-top: 2px; }
+  .list-head { margin: 40px 0 14px; }
+  /* Empty list: a framed panel across the whole width instead of a narrow column. */
+  .exercise-list > .empty { border: 1px dashed var(--line); border-radius: var(--radius); padding: 56px 24px; margin-top: 8px; font-size: 15px; line-height: 1.6; }
+  .exercise-list > .empty b { font-size: 20px; margin-bottom: 8px; }
+  /* The add buttons say what they do. */
+  .fab:not(.extended) { width: auto; padding: 0 22px 0 18px; gap: 10px; display: flex; align-items: center; font-weight: 700; font-size: 15px; }
+  .fab .fab-label { display: inline; }
+  .fab:hover { filter: brightness(1.1); }
+  /* Rail: items as rounded buttons, the focus ring inside the rail. */
+  nav.bottom { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: 10px; gap: 8px; }
+  nav.bottom a { border-radius: 16px; transition: background .15s, color .15s; }
+  nav.bottom a:hover { background: var(--elevated); }
+  nav.bottom a:focus-visible { outline-offset: -2px; }
+}
+@media (min-width: 1000px) and (max-width: 1279px) {
+  .stat-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

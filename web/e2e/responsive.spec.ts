@@ -32,4 +32,17 @@ test("computers: the exercises sit side by side, the FAB stays inside the conten
   const fab = (await page.locator(".fab").boundingBox())!;
   const list = (await page.locator(".exercise-list").boundingBox())!;
   expect(fab.x + fab.width).toBeLessThanOrEqual(list.x + list.width + 1);
+  await expect(page.locator(".fab .fab-label")).toBeVisible();
+  // The six muscle groups fit on one row.
+  const stats = page.locator(".stat-card");
+  const [first, last] = [(await stats.first().boundingBox())!, (await stats.last().boundingBox())!];
+  expect(Math.abs(first.y - last.y)).toBeLessThan(2);
+});
+
+test("computers: the welcome message spans the whole list", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("./");
+  const empty = (await page.locator(".exercise-list > .empty").boundingBox())!;
+  const list = (await page.locator(".exercise-list").boundingBox())!;
+  expect(empty.width).toBeGreaterThan(list.width - 2);
 });
