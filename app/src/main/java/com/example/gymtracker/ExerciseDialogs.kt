@@ -390,6 +390,15 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
 
 private enum class AddExerciseMode { Catalog, Custom }
 
+// Choix gardés à la rotation de l'écran (catégorie et exercice du catalogue, par leur nom).
+private val CategorySaver = androidx.compose.runtime.saveable.Saver<GymCategory, String>(
+    save = { it.name }, restore = { name -> CATEGORIES.firstOrNull { it.name == name } ?: CATEGORIES[0] }
+)
+private val CatalogEntrySaver = androidx.compose.runtime.saveable.Saver<CatalogExercise?, String>(
+    save = { entry -> entry?.let { "${it.category}|${it.name}" } },
+    restore = { key -> EXERCISE_CATALOG.firstOrNull { "${it.category}|${it.name}" == key } }
+)
+
 /** Nom d'exercice avec les lettres trouvées par la recherche surlignées en bleu fluo. */
 private fun highlightCatalogMatch(label: String, query: String): androidx.compose.ui.text.AnnotatedString =
     androidx.compose.ui.text.buildAnnotatedString {
@@ -411,12 +420,12 @@ fun PremiumAddExerciseDialog(
     existingNames: Set<String> = emptySet()
 ) {
     var mode by rememberSaveable { mutableStateOf(AddExerciseMode.Catalog) }
-    var name by remember { mutableStateOf("") }
-    var selectedCat by remember { mutableStateOf(CATEGORIES[0]) }
-    var isBodyweight by remember { mutableStateOf(false) }
-    var catalogQuery by remember { mutableStateOf("") }
-    var expandedMuscle by remember { mutableStateOf<String?>(null) }
-    var selectedEntry by remember { mutableStateOf<CatalogExercise?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var selectedCat by rememberSaveable(stateSaver = CategorySaver) { mutableStateOf(CATEGORIES[0]) }
+    var isBodyweight by rememberSaveable { mutableStateOf(false) }
+    var catalogQuery by rememberSaveable { mutableStateOf("") }
+    var expandedMuscle by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedEntry by rememberSaveable(stateSaver = CatalogEntrySaver) { mutableStateOf<CatalogExercise?>(null) }
     val existingKeys = remember(existingNames) { existingNames.map(::catalogSearchKey).toSet() }
     val isAlreadyAdded = { entry: CatalogExercise -> catalogSearchKey(entry.label) in existingKeys || catalogSearchKey(entry.name) in existingKeys }
     val catalogByMuscle = remember(catalogQuery, AppLanguageState.current) { filterExerciseCatalog(catalogQuery, null).groupBy { it.category } }
@@ -555,14 +564,16 @@ fun PremiumAddExerciseDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditExerciseDialog(currentName: String, currentCategory: String, currentIsBodyweight: Boolean, currentBodyweightKg: Float, onDismiss: () -> Unit, onConfirm: (String, String, Boolean, Float) -> Unit) {
-    var name by remember { mutableStateOf(currentName) }
-    var selectedCat by remember { mutableStateOf(CATEGORIES.find { it.name == currentCategory } ?: CATEGORIES[0]) }
-    var isBodyweight by remember { mutableStateOf(currentIsBodyweight) }
+    var name by rememberSaveable { mutableStateOf(currentName) }
+    // Catégorie enregistrée gardée telle quelle, même hors des six de l'app (ancienne version, PC) :
+    // sinon renommer l'exercice le basculait sans prévenir dans « Pecs », la première puce.
+    var selectedCategory by rememberSaveable { mutableStateOf(currentCategory) }
+    var isBodyweight by rememberSaveable { mutableStateOf(currentIsBodyweight) }
     Dialog(onDismissRequest = onDismiss) {
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(tr("Modifier"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(16.dp)); OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Nom")) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextWhite, unfocusedTextColor = TextWhite, focusedBorderColor = NeonBlue, unfocusedBorderColor = TextDarkGray)); Spacer(modifier = Modifier.height(16.dp)); Text(tr("Catégorie"), color = TextGray)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) { items(CATEGORIES) { cat -> FilterChip(selected = cat == selectedCat, onClick = { selectedCat = cat }, label = { Text(cat.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color)) } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) { items(CATEGORIES) { cat -> FilterChip(selected = cat.name == selectedCategory, onClick = { selectedCategory = cat.name }, label = { Text(cat.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cat.color)) } }
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(tr("Poids de corps"), color = TextWhite, fontWeight = FontWeight.Medium)
@@ -576,7 +587,7 @@ fun EditExerciseDialog(currentName: String, currentCategory: String, currentIsBo
                 Button(onClick = {
                     if (name.isNotBlank()) {
                         val bw = if (isBodyweight) currentBodyweightKg else 0f
-                        onConfirm(name, selectedCat.name, isBodyweight, bw)
+                        onConfirm(name, selectedCategory, isBodyweight, bw)
                     }
                 }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text(tr("Mettre à jour"), color = Color.Black) }
             }

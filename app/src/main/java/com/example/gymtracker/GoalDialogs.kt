@@ -200,17 +200,17 @@ fun PremiumGoalDialog(
         androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val nameFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    var name by remember(initialGoal?.id) { mutableStateOf(initialGoal?.name.orEmpty()) }
-    var targetWeight by remember(initialGoal?.id) { mutableStateOf(initialGoal?.targetWeight?.let(::formatWeightInput).orEmpty()) }
-    var targetReps by remember(initialGoal?.id) { mutableStateOf(initialGoal?.targetReps?.toString().orEmpty()) }
-    var selectedExo by remember(initialGoal?.id) { mutableStateOf(exercises.find { it.id == initialGoal?.linkedExerciseId }) }
-    var exerciseQuery by remember(initialGoal?.id) { mutableStateOf(selectedExo?.name.orEmpty()) }
-    var autoValidate by remember(initialGoal?.id) { mutableStateOf(initialGoal?.autoValidate ?: false) }
-    var exactMatch by remember(initialGoal?.id) { mutableStateOf(initialGoal?.exactMatch ?: false) }
-    var showLinkedExerciseWarning by remember(initialGoal?.id) { mutableStateOf(false) }
-    var showExerciseSearchPage by remember(initialGoal?.id) { mutableStateOf(false) }
-    var attemptedSubmit by remember(initialGoal?.id) { mutableStateOf(false) }
-    var lastLinkedExerciseId by remember(initialGoal?.id) { mutableStateOf(initialGoal?.linkedExerciseId) }
+    var name by rememberSaveable(initialGoal?.id) { mutableStateOf(initialGoal?.name.orEmpty()) }
+    var targetWeight by rememberSaveable(initialGoal?.id) { mutableStateOf(initialGoal?.targetWeight?.let(::formatWeightInput).orEmpty()) }
+    var targetReps by rememberSaveable(initialGoal?.id) { mutableStateOf(initialGoal?.targetReps?.toString().orEmpty()) }
+    var selectedExo by rememberSaveable(initialGoal?.id, stateSaver = MediaExerciseSaver) { mutableStateOf(exercises.find { it.id == initialGoal?.linkedExerciseId }) }
+    var exerciseQuery by rememberSaveable(initialGoal?.id) { mutableStateOf(selectedExo?.name.orEmpty()) }
+    var autoValidate by rememberSaveable(initialGoal?.id) { mutableStateOf(initialGoal?.autoValidate ?: false) }
+    var exactMatch by rememberSaveable(initialGoal?.id) { mutableStateOf(initialGoal?.exactMatch ?: false) }
+    var showLinkedExerciseWarning by rememberSaveable(initialGoal?.id) { mutableStateOf(false) }
+    var showExerciseSearchPage by rememberSaveable(initialGoal?.id) { mutableStateOf(false) }
+    var attemptedSubmit by rememberSaveable(initialGoal?.id) { mutableStateOf(false) }
+    var lastLinkedExerciseId by rememberSaveable(initialGoal?.id) { mutableStateOf(initialGoal?.linkedExerciseId) }
 
     LaunchedEffect(exercises, initialGoal?.linkedExerciseId) {
         if (selectedExo == null && initialGoal?.linkedExerciseId != null) {

@@ -211,7 +211,7 @@ private fun rememberProfilePicturePrefs(prefs: SharedPreferences): Pair<String?,
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {}) {
-    var showAddExoDialog by remember { mutableStateOf(false) }
+    var showAddExoDialog by rememberSaveable { mutableStateOf(false) }
     var isAddingExercise by remember { mutableStateOf(false) }
     var addExerciseError by remember { mutableStateOf<String?>(null) }
     var showProfileDialog by rememberSaveable { mutableStateOf(false) }

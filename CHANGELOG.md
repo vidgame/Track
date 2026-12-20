@@ -84,7 +84,8 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Modifier une série : le calendrier s'ouvre sur la date de la série et non plus sur aujourd'hui, et il n'est plus possible de choisir un jour à venir.
 - Les séries assistées (lest négatif, par exemple « PDC − 15 kg ») peuvent être modifiées sur le téléphone, comptent dans le Rewind et peuvent valider un objectif.
 - Les champs préremplis n'affichent plus de « .0 » inutile (« 80 » au lieu de « 80.0 »).
-- Tourner le téléphone pendant la saisie d'une série ne ferme plus la fenêtre et ne fait plus perdre ce que tu as tapé.
+- Tourner le téléphone ne ferme plus les fenêtres de saisie (série, objectif, nouvel exercice, modification d'un exercice) et ne fait plus perdre ce que tu as tapé.
+- Modifier un exercice dont la catégorie ne fait pas partie des six de l'app ne la remplace plus par « Pecs ».
 - En mode invité, si la connexion à Google échoue (réseau…), tu restes en invité au lieu de revenir à l'écran de connexion.
 - Une charge démesurée (faute de frappe, plus de 9 999 kg) est refusée au lieu de fausser les graphiques.
 - Onglet Amis en invité : un bouton « Se connecter » permet d'activer la fonction directement.
