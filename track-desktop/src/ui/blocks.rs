@@ -180,10 +180,15 @@ fn metrics(ui: &mut Ui, id: Id, ms: &[Metric], narrow: bool) {
         ui.painter().galley(pos2(t.right() + 12.0, t.center().y - label.size().y / 2.0), label, label_color);
         ui.add_space(16.0);
         let mut job = LayoutJob::default();
-        let size = if narrow { 34.0 } else { 40.0 };
+        // Un chiffre n'est jamais coupé (« 8 051, » puis « 9 ») : trop large pour la carte, il
+        // est écrit plus petit ; l'unité peut passer à la ligne.
+        let size = value_size(ui, &m.value, if narrow { 34.0 } else { 40.0 }, w);
         job.append(&m.value, 0.0, egui::TextFormat { font_id: strong(size), color: TEXT, extra_letter_spacing: -1.2, ..Default::default() });
         if !m.unit.is_empty() {
-            job.append(&m.unit, 6.0, egui::TextFormat { font_id: regular(14.0), color: MUTED, valign: egui::Align::BOTTOM, ..Default::default() });
+            let unit_w = ui.painter().layout_no_wrap(m.unit.clone(), regular(14.0), MUTED).size().x;
+            let value_w = ui.painter().layout_no_wrap(m.value.clone(), strong(size), TEXT).size().x - 1.2 * m.value.chars().count() as f32;
+            let (unit, space) = if value_w + 6.0 + unit_w <= w { (m.unit.clone(), 6.0) } else { (format!("\n{}", m.unit), 0.0) };
+            job.append(&unit, space, egui::TextFormat { font_id: regular(14.0), color: MUTED, valign: egui::Align::BOTTOM, ..Default::default() });
         }
         job.wrap.max_width = w;
         let g = ui.painter().layout_job(job);
@@ -192,6 +197,13 @@ fn metrics(ui: &mut Ui, id: Id, ms: &[Metric], narrow: bool) {
         ui.add_space(10.0);
         widgets::label(ui, &m.detail, regular(12.0), NOTE);
     });
+}
+
+/// Taille de police (au plus `size`, au moins 20) pour que `value` tienne dans `width`.
+fn value_size(ui: &Ui, value: &str, size: f32, width: f32) -> f32 {
+    let at = |s: f32| ui.painter().layout_no_wrap(value.to_owned(), strong(s), TEXT).size().x - 1.2 * value.chars().count() as f32;
+    let needed = at(size);
+    if needed <= width { size } else { (size * width / needed).floor().max(20.0) }
 }
 
 fn insights(ui: &mut Ui, id: Id, items: &[InsightCard], narrow: bool) {
@@ -947,8 +959,9 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
 
 #[cfg(test)]
 mod tests {
-    use super::{LONG_TEXT, LONG_WORD, measure};
+    use super::{LONG_TEXT, LONG_WORD, measure, value_size};
     use crate::page::Cell;
+    use crate::ui::theme::{TEXT, install_fonts, strong};
     use eframe::egui;
 
     #[test]
@@ -959,6 +972,20 @@ mod tests {
             assert!(minimal <= LONG_WORD && natural <= LONG_TEXT, "{natural} / {minimal}");
             let (natural, minimal) = measure(ui, &Cell::text("Squat"));
             assert!(natural == minimal && natural < 60.0, "{natural} / {minimal}");
+        });
+        out.textures_delta.clear(); // aucun rendu ici
+    }
+
+    #[test]
+    fn un_chiffre_trop_large_pour_sa_carte_est_ecrit_plus_petit() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert_eq!(value_size(ui, "48", 34.0, 107.0), 34.0);
+            let size = value_size(ui, "8 051,9", 34.0, 107.0);
+            assert!((20.0..34.0).contains(&size), "{size}");
+            let width = ui.painter().layout_no_wrap("8 051,9".into(), strong(size), TEXT).size().x - 1.2 * 7.0;
+            assert!(width <= 107.0, "{width}");
         });
         out.textures_delta.clear(); // aucun rendu ici
     }

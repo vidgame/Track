@@ -18,3 +18,4 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 
 - Un nom d’exercice très long ou sans espace (« Développécouchéinclinéprisserrée… ») ne pousse plus les charges et répétitions hors des tableaux : il passe à la ligne. Dans les listes déroulantes, il est raccourci (en entier au survol et dans la liste).
 - Fenêtre à sa taille minimale : les dates et le groupe musculaire passent sous les périodes au lieu de recouvrir « Tout ».
+- Fenêtre étroite : un chiffre trop large pour sa carte (« 8 051,9 pas / jour ») n’est plus coupé en deux lignes ; il est écrit un peu plus petit et l’unité passe dessous.
