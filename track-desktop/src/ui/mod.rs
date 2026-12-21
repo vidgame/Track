@@ -1742,9 +1742,28 @@ pub fn version_label(version: &str) -> String {
     }
 }
 
+/// Stade affiché par la pastille à côté du nom. Comme sur Track web, une version candidate
+/// garde « Bêta » (plus parlant que « RC ») ; la pastille disparaît avec la version finale.
+pub fn stage_label(version: &str) -> Option<&'static str> {
+    let pre = version.split_once('-')?.1;
+    match pre.split('.').next() {
+        Some("alpha") => Some("Alpha"),
+        Some("beta" | "rc") => Some("Bêta"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_badge_follows_the_version() {
+        assert_eq!(stage_label("2.0.0-rc.1"), Some("Bêta"));
+        assert_eq!(stage_label("2.0.0-beta.2"), Some("Bêta"));
+        assert_eq!(stage_label("2.0.0-alpha"), Some("Alpha"));
+        assert_eq!(stage_label("2.0.0"), None);
+    }
 
     #[test]
     fn version_labels() {

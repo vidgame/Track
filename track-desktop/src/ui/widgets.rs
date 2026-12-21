@@ -554,12 +554,15 @@ pub fn search_select<T: Copy + PartialEq>(
     chosen
 }
 
-/// Pastille « Bêta » à côté du nom de l'app ; renvoie sa largeur.
+/// Pastille « Alpha » ou « Bêta » à côté du nom de l'app, comme sur Track web ; rien pour
+/// une version finale. Renvoie sa largeur.
 pub fn stage_badge(p: &egui::Painter, left_center: egui::Pos2) -> f32 {
-    let g = p.layout_job(eyebrow("Bêta", 9.0, ORANGE));
+    let Some(label) = super::stage_label(env!("CARGO_PKG_VERSION")) else { return 0.0 };
+    let color = ORANGE;
+    let g = p.layout_job(eyebrow(label, 9.0, color));
     let r = Rect::from_min_size(egui::pos2(left_center.x, left_center.y - 9.0), Vec2::new(g.size().x + 12.0, 18.0));
-    p.rect(r, CornerRadius::same(9), fade(ORANGE, 0.12), Stroke::new(1.0, fade(ORANGE, 0.45)), StrokeKind::Inside);
-    p.galley(egui::pos2(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, ORANGE);
+    p.rect(r, CornerRadius::same(9), fade(color, 0.12), Stroke::new(1.0, fade(color, 0.45)), StrokeKind::Inside);
+    p.galley(egui::pos2(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, color);
     r.width()
 }
 
