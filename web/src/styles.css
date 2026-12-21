@@ -22,6 +22,7 @@ svg.i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor;
 .muted { color: var(--gray); }
 small, .small { font-size: 13px; }
 main { max-width: var(--main); margin: 0 auto; padding: 0 max(var(--pad), env(safe-area-inset-right)) 96px max(var(--pad), env(safe-area-inset-left)); }
+main:focus { outline: none; } /* focused by the app after a redraw, so the keyboard continues from the screen */
 
 /* ---------- top bar and headings ---------- */
 .top { display: flex; align-items: center; gap: 12px; padding: calc(14px + env(safe-area-inset-top)) 0 10px; position: sticky; top: 0; background: var(--bg); z-index: 5; }

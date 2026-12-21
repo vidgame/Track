@@ -43,11 +43,42 @@ function render() {
     a.classList.toggle("on", a.dataset.tab === tab);
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  $("main").replaceWith(main);
+  const old = $("main"), focus = focusOf(old), sameScreen = hash === lastRoute;
+  old.replaceWith(main);
   // A new screen starts at the top; a redraw of the same screen (data changed) keeps the position.
-  if (hash !== lastRoute) scrollTo(0, 0);
+  if (!sameScreen) scrollTo(0, 0);
   lastRoute = hash;
+  if (focus) refocus(main, focus, sameScreen);
   timerTab();
+}
+
+const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+/** The element with the keyboard focus in a screen about to be replaced: what identifies it (its id, name and data
+ * attributes) and its rank among the screen's controls. Null when the focus is elsewhere (the tab bar, a dialog). */
+function focusOf(screen: Element): { selector: string; rank: number } | null {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !screen.contains(active)) return null;
+  const marks = [...active.attributes].filter(a => a.name === "id" || a.name === "name" || a.name.startsWith("data-"));
+  return {
+    selector: marks.length ? active.localName + marks.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("") : "",
+    rank: [...screen.querySelectorAll(FOCUSABLE)].indexOf(active),
+  };
+}
+
+/** Gives the focus back after the screen is drawn again, so the keyboard does not fall back to the top of the page:
+ * to the same control when the data changed (or the one in its place, if it was deleted), or to the new screen. */
+function refocus(screen: HTMLElement, was: { selector: string; rank: number }, sameScreen: boolean) {
+  let target: HTMLElement | null = null;
+  if (sameScreen) {
+    target = was.selector ? screen.querySelector<HTMLElement>(was.selector) : null;
+    if (!target) {
+      const controls = [...screen.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      target = controls[Math.min(Math.max(was.rank, 0), controls.length - 1)] ?? null;
+    }
+  }
+  if (!target) { screen.tabIndex = -1; target = screen; }
+  target.focus({ preventScroll: true });
 }
 
 addEventListener("hashchange", render);
