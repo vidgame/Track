@@ -359,7 +359,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     )
                 )
                 if (validationError) {
-                    Text(tr("Saisis un poids valide et au moins 1 répétition. En poids de corps, renseigne aussi ton poids (supérieur à 0)."), color = NeonRed, fontSize = 12.sp)
+                    Text(tr("Saisis un poids valide (%s kg au plus) et de 1 à %s répétitions. En poids de corps, renseigne aussi ton poids (supérieur à 0).", formatKgNumber(MAX_WEIGHT_KG), formatKgNumber(MAX_REPS.toFloat())), color = NeonRed, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = {

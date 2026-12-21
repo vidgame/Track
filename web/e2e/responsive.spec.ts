@@ -12,7 +12,9 @@ test("no screen scrolls sideways; wide or sideways screens get the side rail", a
     for (const route of ROUTES) {
       await page.goto(route);
       await page.locator("html[data-ready]").waitFor({ state: "attached" });
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      // clientWidth, not innerWidth: on a phone, content wider than the screen widens the layout viewport (and
+      // innerWidth with it), so the difference with innerWidth stays at 0 however far the page overflows.
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `${width}×${height} ${route}`).toBeLessThanOrEqual(0);
     }
     const nav = (await page.locator("nav.bottom").boundingBox())!;
@@ -69,4 +71,31 @@ test("computers: the welcome message spans the whole list", async ({ page }) => 
   const empty = (await page.locator(".exercise-list > .empty").boundingBox())!;
   const list = (await page.locator(".exercise-list").boundingBox())!;
   expect(empty.width).toBeGreaterThan(list.width - 2);
+});
+
+test("a long name or note without spaces does not widen any screen", async ({ page }) => {
+  const long = (start: string) => start + "x".repeat(150);
+  const day = Date.now() - 3_600_000;
+  const data = {
+    exercises: [{ id: 1, name: long("Développé"), category: "Pecs", isBodyweight: false, bodyweightKg: 0 }],
+    records: [1, 2].map(id => ({ id, exerciseId: 1, date: day - id * 86_400_000 * 3, weight: 80 + id, reps: 5, bodyweightKg: 0,
+      note: long("Note"), rir: null, rpe: null })),
+    goals: [{ id: "g", name: long("Objectif"), targetWeight: 100, targetReps: 1, isCompleted: false, linkedExerciseId: 1,
+      autoValidate: true, exactMatch: false }],
+    currentBodyweightKg: 0, favoriteRecordIds: [1],
+  };
+  await page.goto("#p/s");
+  await page.locator("html[data-ready]").waitFor({ state: "attached" });
+  await page.locator("input[type=file]").setInputFiles({ name: "track.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+  await page.locator("dialog[open]").getByRole("button", { name: "Remplacer" }).click();
+  await expect(page.locator(".toast")).toContainText("importées");
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const route of ["#", "#e/1", "#r", "#r/best"]) {
+      await page.goto(route);
+      await page.locator("html[data-ready]").waitFor({ state: "attached" });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `${width} ${route}`).toBeLessThanOrEqual(0);
+    }
+  }
 });

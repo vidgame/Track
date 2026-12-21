@@ -70,6 +70,17 @@ test("bodyweight volume uses the weight recorded on the set", () => {
   assert.equal(summary.volumeKg, 400);
 });
 
+test("assisted bodyweight sets count, but not on other exercises", () => {
+  const dips: Exercise = { id: 2, name: "Dips", category: "Pecs", isBodyweight: true, bodyweightKg: 0 };
+  const assisted = record("2026-10-05", -20, 10, { id: 2, exerciseId: 2, bodyweightKg: 80 });
+  const summary = buildMonthlyRewind([exercise, dips], [assisted, record("2026-10-06", -20)], month, today, zone);
+  assert.equal(summary.setCount, 1);
+  assert.deepEqual(summary.trainingDays, [5]);
+  assert.equal(summary.volumeKg, 600);
+  // Without a recorded bodyweight, the assistance does not make the volume negative.
+  assert.equal(buildMonthlyRewind([dips], [{ ...assisted, bodyweightKg: 0 }], month, today, zone).volumeKg, 0);
+});
+
 test("invalid, assisted and orphan sets do not pollute the summary", () => {
   const summary = build([record("2026-10-01", NaN), record("2026-10-01", 50, 0), record("2026-10-01", 50, 5, { exerciseId: 99 }), record("2026-10-01", -5)]);
   assert.equal(summary.setCount, 0);

@@ -1,7 +1,7 @@
 {
   "name": "track-web",
   "private": true,
-  "version": "0.1.0-prealpha",
+  "version": "1.0.0-rc.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "firebase": "^13.5.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.63.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"

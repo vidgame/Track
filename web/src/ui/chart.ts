@@ -43,16 +43,37 @@ export function mountPlot(host: HTMLElement, options: PlotOptions): () => void {
     draw();
     options.onSelect?.(index);
   };
-  host.addEventListener("click", event => {
-    const svg = (event.target as Element).closest("svg");
+  // The point under a tap, with the curve drawn now: a redraw between press and release (the chart fits its width
+  // once laid out) replaces the curve, and the browser then fires no click at all. The tap is read from the press
+  // and the release on the host; click stays for screen readers and other clicks without a pointer.
+  const pick = (clientX: number, clientY: number) => {
+    const svg = host.querySelector<SVGElement>("svg");
     if (!svg) return;
     const box = svg.getBoundingClientRect(), width = Number(svg.dataset.width);
-    const x = (event.clientX - box.left) * width / box.width, y = (event.clientY - box.top) * HEIGHT / box.height;
+    if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return;
+    const x = (clientX - box.left) * width / box.width, y = (clientY - box.top) * HEIGHT / box.height;
     const positions = JSON.parse(svg.dataset.x!) as number[];
     const left = Number(svg.dataset.left);
     const inPlot = x >= left - 12 && x <= width - RIGHT + 12 && y >= TOP - 12 && y <= HEIGHT - BOTTOM;
     // Nearest point by horizontal position, so small markers remain easy to reach.
     select(inPlot ? positions.reduce((best, p, i) => Math.abs(p - x) < Math.abs(positions[best] - x) ? i : best, 0) : null);
+  };
+  let press: { id: number; x: number; y: number } | null = null, tappedAt = -Infinity;
+  host.addEventListener("pointerdown", event => {
+    press = event.button === 0 && (event.target as Element).closest("svg") ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  });
+  host.addEventListener("pointercancel", () => { press = null; });
+  host.addEventListener("pointerup", event => {
+    const p = press;
+    press = null;
+    // A drag (scrolling the page on a phone) is not a tap.
+    if (!p || p.id !== event.pointerId || Math.hypot(event.clientX - p.x, event.clientY - p.y) > 10) return;
+    tappedAt = event.timeStamp;
+    pick(event.clientX, event.clientY);
+  });
+  host.addEventListener("click", event => {
+    if (event.timeStamp - tappedAt < 1000 || !(event.target as Element).closest("svg")) return;
+    pick(event.clientX, event.clientY);
   });
   host.addEventListener("keydown", event => {
     if (!(event.target as Element).closest("svg")) return;

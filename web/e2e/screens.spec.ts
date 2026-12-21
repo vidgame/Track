@@ -1,6 +1,7 @@
 // The screens with the demo data (24 weeks of training): home, exercise charts, records, goals.
 import { expect, test } from "@playwright/test";
 import { importDemo } from "./helpers.ts";
+import { demoSnapshot } from "../src/domain/demo.ts";
 
 test.beforeEach(async ({ page }) => { await importDemo(page); });
 
@@ -40,8 +41,30 @@ test("exercise: Progression and Rep Max charts, point selection", async ({ page 
   await expect(page.getByRole("button", { name: "plus récent" })).toHaveAttribute("aria-pressed", "true");
   // A tap on the progression curve opens the session's best set.
   await page.getByRole("button", { name: "Progression" }).click();
-  const box = (await page.getByTestId("workout-progression-chart").locator("svg").boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + 60);
+  // The chart redraws once its width is known (ResizeObserver): click through the locator, which waits for the
+  // redrawn curve, rather than at coordinates read from one that may already be gone.
+  const curve = page.getByTestId("workout-progression-chart").locator("svg");
+  const width = await curve.evaluate(svg => svg.getBoundingClientRect().width);
+  await curve.click({ position: { x: width / 2, y: 60 } });
+  await expect(page.locator("dialog[open]")).toContainText("Modifier");
+});
+
+// The chart redraws once laid out (ResizeObserver). A tap whose press and release straddle a redraw has its click
+// on the chart's host, not in the curve, and was lost.
+test("a tap on the curve during a redraw still opens the session", async ({ page }) => {
+  await page.goto("#e/1");
+  const host = page.getByTestId("workout-progression-chart").locator("svg").locator("..");
+  await expect(host.locator("svg")).toBeVisible();
+  const box = await host.locator("svg").evaluate(svg => { const r = svg.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; });
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  await page.mouse.down();
+  // Redraw while the button is down (the arrow keys redraw the curve, as a resize does).
+  await host.locator("svg").evaluate(svg => {
+    (svg as SVGElement & { old?: boolean }).old = true;
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  });
+  await expect.poll(() => host.locator("svg").evaluate(svg => !(svg as SVGElement & { old?: boolean }).old)).toBe(true);
+  await page.mouse.up();
   await expect(page.locator("dialog[open]")).toContainText("Modifier");
 });
 
@@ -84,7 +107,9 @@ test("profile: bodyweight and settings", async ({ page }) => {
   await importDemo(page);
   await page.goto("#p");
   await expect(page.locator(".profile-name")).toHaveText("Mode Invité");
-  await expect(page.locator(".bodyweight-panel b")).toHaveText("78,2 kg");
+  // The demo body mass depends on the weekday the data is generated (the random draws follow the training days).
+  const kg = demoSnapshot().currentBodyweightKg.toFixed(1).replace(".", ",");
+  await expect(page.locator(".bodyweight-panel b")).toHaveText(`${kg} kg`);
   await page.getByRole("button", { name: "Modifier" }).click();
   await page.locator("dialog[open] input[name=kg]").fill("80,5");
   await page.locator("dialog[open]").getByRole("button", { name: "Enregistrer" }).click();

@@ -156,7 +156,7 @@ pub fn info_tip(ui: &mut Ui, text: &str) -> Response {
     icons::glyph(ui.painter(), rect.shrink(3.0), Glyph::Info, color);
     focus_ring(ui, rect, &resp, 11);
     describe(&resp, Role::Button, true, &format!("Détails : {text}"));
-    resp.on_hover_cursor(egui::CursorIcon::Help).on_hover_text(text)
+    resp.on_hover_cursor(egui::CursorIcon::Help).tip(text)
 }
 
 /// Bouton pleine largeur, icône facultative.
@@ -212,7 +212,7 @@ pub fn icon_button(ui: &mut Ui, symbol: Glyph, enabled: bool, hint: &str) -> Res
     icons::glyph(p, Rect::from_center_size(rect.center(), Vec2::splat(18.0)), symbol, color);
     focus_ring(ui, rect, &resp, 10);
     describe(&resp, Role::Button, enabled, hint);
-    cursor(resp, enabled).on_hover_text(hint)
+    cursor(resp, enabled).tip(hint)
 }
 
 /// Contrôle segmenté : un choix parmi quelques options, chacune atteignable au clavier.
@@ -250,6 +250,28 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, options: &[(T, &str)], select
     out
 }
 
+/// Infobulles masquées sous une fenêtre de dialogue : egui garde ouverte celle d'un widget
+/// resté sous le pointeur quand le dialogue s'ouvre (Ctrl+E sur l'icône du filtre), par-dessus
+/// le dialogue.
+pub trait Tip: Sized {
+    fn tip(self, text: impl Into<egui::WidgetText>) -> Self;
+    fn tip_at_pointer(self, text: impl Into<egui::WidgetText>) -> Self;
+}
+
+impl Tip for Response {
+    fn tip(self, text: impl Into<egui::WidgetText>) -> Self {
+        if reachable(&self) { self.on_hover_text(text) } else { self }
+    }
+    fn tip_at_pointer(self, text: impl Into<egui::WidgetText>) -> Self {
+        if reachable(&self) { self.on_hover_text_at_pointer(text) } else { self }
+    }
+}
+
+/// Le widget n'est pas recouvert par une fenêtre de dialogue.
+fn reachable(resp: &Response) -> bool {
+    resp.ctx.memory(|m| m.allows_interaction(resp.layer_id))
+}
+
 /// Liste déroulante (`select`).
 pub fn combo<T: Copy + PartialEq>(
     ui: &mut Ui,
@@ -261,19 +283,53 @@ pub fn combo<T: Copy + PartialEq>(
 ) -> Option<T> {
     let mut chosen = None;
     let mut current = value;
-    egui::ComboBox::from_id_salt(id).selected_text(RichText::new(selected_text).size(12.0).color(INPUT_TEXT)).width(width).height(360.0).show_ui(
-        ui,
-        |ui| {
+    // Un nom très long est raccourci (en entier au survol et dans la liste, sur plusieurs
+    // lignes) au lieu d'étirer la liste jusqu'à pousser le reste de la barre hors de la fenêtre.
+    let max_width = width.max(COMBO_MAX);
+    let shown = shorten(ui, selected_text, regular(12.0), max_width - 40.0);
+    let resp = egui::ComboBox::from_id_salt(id)
+        .selected_text(RichText::new(shown.as_str()).size(12.0).color(INPUT_TEXT))
+        .width(width)
+        .height(360.0)
+        .show_ui(ui, |ui| {
             ui.style_mut().override_font_id = Some(regular(12.0));
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            ui.set_max_width(max_width);
             for (v, label) in options {
                 if ui.selectable_value(&mut current, *v, label.as_str()).clicked() {
                     chosen = Some(*v);
                 }
             }
-        },
-    );
+        })
+        .response;
+    if shown != selected_text {
+        resp.tip(selected_text);
+    }
     chosen
 }
+
+/// `text` raccourci avec « … » pour tenir dans `max_width`.
+pub fn shorten(ui: &Ui, text: &str, font: egui::FontId, max_width: f32) -> String {
+    let width = |t: &str| ui.painter().layout_no_wrap(t.to_owned(), font.clone(), INPUT_TEXT).size().x;
+    if width(text) <= max_width {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let candidate: String = chars[..mid].iter().collect::<String>() + "…";
+        if width(&candidate) <= max_width {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    chars[..lo].iter().collect::<String>().trim_end().to_owned() + "…"
+}
+
+/// Largeur maximale d'une liste déroulante, quel que soit le nom choisi.
+const COMBO_MAX: f32 = 420.0;
 
 /// Champ de recherche ; renvoie `true` si le texte a changé. `focus` y place le curseur ;
 /// Échap vide le champ.
@@ -498,12 +554,15 @@ pub fn search_select<T: Copy + PartialEq>(
     chosen
 }
 
-/// Pastille « Alpha » à côté du nom de l'app ; renvoie sa largeur.
-pub fn alpha_badge(p: &egui::Painter, left_center: egui::Pos2) -> f32 {
-    let g = p.layout_job(eyebrow("Alpha", 9.0, ORANGE));
+/// Pastille « Alpha » ou « Bêta » à côté du nom de l'app, comme sur Track web ; rien pour
+/// une version finale. Renvoie sa largeur.
+pub fn stage_badge(p: &egui::Painter, left_center: egui::Pos2) -> f32 {
+    let Some(label) = super::stage_label(env!("CARGO_PKG_VERSION")) else { return 0.0 };
+    let color = ORANGE;
+    let g = p.layout_job(eyebrow(label, 9.0, color));
     let r = Rect::from_min_size(egui::pos2(left_center.x, left_center.y - 9.0), Vec2::new(g.size().x + 12.0, 18.0));
-    p.rect(r, CornerRadius::same(9), fade(ORANGE, 0.12), Stroke::new(1.0, fade(ORANGE, 0.45)), StrokeKind::Inside);
-    p.galley(egui::pos2(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, ORANGE);
+    p.rect(r, CornerRadius::same(9), fade(color, 0.12), Stroke::new(1.0, fade(color, 0.45)), StrokeKind::Inside);
+    p.galley(egui::pos2(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, color);
     r.width()
 }
 
@@ -659,12 +718,60 @@ pub fn label_nowrap(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::fold;
+    use super::{Tip, fold, shorten};
+    use crate::ui::theme::regular;
+    use eframe::egui;
+
+    /// Exécute `f` dans une image d'interface sans rendu.
+    fn with_ui(f: impl Fn(&mut egui::Ui)) {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| f(ui));
+        out.textures_delta.clear(); // aucun rendu ici
+    }
+
+    #[test]
+    fn un_nom_trop_long_est_raccourci() {
+        with_ui(|ui| {
+            assert_eq!(shorten(ui, "Squat", regular(12.0), 200.0), "Squat");
+            let long = "Développécouchéinclinéprisserrée".repeat(5);
+            let short = shorten(ui, &long, regular(12.0), 200.0);
+            assert!(short.ends_with('…') && long.starts_with(short.trim_end_matches('…')), "{short}");
+            let width = ui.painter().layout_no_wrap(short, regular(12.0), egui::Color32::WHITE).size().x;
+            assert!(width <= 200.0, "{width}");
+        });
+    }
 
     #[test]
     fn recherche_sans_accents_ni_majuscules() {
         assert_eq!(fold("Développé Couché"), "developpe couche");
         assert!(fold("Élévations latérales").contains(&fold("elevation")));
         assert!(fold("Hammer curl").contains(&fold("CURL")));
+    }
+
+    #[test]
+    fn une_infobulle_ne_reste_pas_au_dessus_d_un_dialogue() {
+        let ctx = egui::Context::default();
+        let mut events = vec![egui::Event::PointerMoved(egui::pos2(50.0, 50.0))];
+        let mut open = Vec::new();
+        for frame in 0..40 {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 400.0));
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events: std::mem::take(&mut events),
+                time: Some(frame as f64 * 0.1),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let (_, resp) = ui.allocate_exact_size(egui::vec2(100.0, 100.0), egui::Sense::hover());
+                open.push(resp.is_tooltip_open());
+                resp.tip("Groupe musculaire");
+                if frame >= 20 {
+                    egui::Modal::new(egui::Id::unique("dialogue")).show(ui.ctx(), |ui| ui.set_min_size(egui::vec2(300.0, 300.0)));
+                }
+            });
+            out.textures_delta.clear(); // aucun rendu ici
+        }
+        assert!(open[19], "l'infobulle s'ouvre au survol");
+        assert!(!open[39], "elle se ferme sous le dialogue");
     }
 }

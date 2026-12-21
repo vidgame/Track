@@ -123,7 +123,7 @@ internal fun mergeSnapshots(base: WorkoutSnapshot, local: WorkoutSnapshot, remot
 
     // --- Profil et favoris -----------------------------------------------------------------
     val bodyweight = threeWay(base.currentBodyweightKg, local.currentBodyweightKg, remote.currentBodyweightKg) {
-        tr("Le poids du corps a été modifié sur les deux appareils (%s kg et %s kg).", local.currentBodyweightKg, remote.currentBodyweightKg)
+        tr("Le poids du corps a été modifié sur les deux appareils (%s kg et %s kg).", formatKgNumber(local.currentBodyweightKg ?: 0f), formatKgNumber(remote.currentBodyweightKg ?: 0f))
     }
     val favorites = if (local.favoriteRecordIds == null && remote.favoriteRecordIds == null) null else {
         val b = base.favoriteRecordIds.orEmpty()

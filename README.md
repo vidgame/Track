@@ -17,7 +17,7 @@
 
 Android workout tracker (sessions, records, goals, step counter, Firebase cloud backup) and its PC companion `track-desktop` (native Rust application).
 
-A pre-alpha web version (PWA) is in [`web/`](web/README.md): workouts, records, goals and rest timer in the browser, JSON import/export, and two-way sync with the phone's cloud backup (same account, same Firestore data and security rules).
+A web version (PWA, 1.0 release candidate) is in [`web/`](web/README.md): workouts, records, goals and rest timer in the browser, JSON import/export, and two-way sync with the phone's cloud backup (same account, same Firestore data and security rules).
 
 The Android app is written in French; English is available in beta (see [`docs/translation.md`](docs/translation.md)).
 
@@ -117,7 +117,7 @@ GitHub Actions CI (`.github/workflows/ci.yml`) runs the Android, PC and rules su
 - [`docs/export-chatgpt.md`](docs/export-chatgpt.md): export to ChatGPT and other AI assistants, and removal of the former connector.
 - [`security-tests/README.md`](security-tests/README.md): rules tests and administrator role.
 - [`track-desktop/README.md`](track-desktop/README.md): PC application.
-- [`web/README.md`](web/README.md): web version (pre-alpha PWA) and its architecture.
+- [`web/README.md`](web/README.md): web version (PWA, 1.0 release candidate) and its architecture.
 - [`CHANGELOG.md`](CHANGELOG.md): release notes (in French, as shown to users in the app).
 - [`docs/archive/`](docs/archive): former work logs.
 

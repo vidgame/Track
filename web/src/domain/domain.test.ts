@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Exercise, Goal, Snapshot, WorkoutRecord } from "./model.ts";
-import { calculate1RM, calculatePerformance, formatWeightDisplay, parseTimerDuration, parseWeight, recordMatchesGoal, remainingTimerSeconds } from "./workout.ts";
+import { MAX_REPS, MAX_WEIGHT_KG, calculate1RM, calculatePerformance, formatWeightDisplay, parseBodyweightLoad, parseTimerDuration, parseWeight, recordMatchesGoal, remainingTimerSeconds, validNewRecord } from "./workout.ts";
 import { calculateProgressionScore, estimatedOneRepMax } from "./progression.ts";
 import { parseSetEffort, effortLabel } from "./effort.ts";
 import { buildDashboardExerciseRows, chartRangeForHistory, dayKey, groupWorkoutHistoryByDay } from "./history.ts";
@@ -41,6 +41,16 @@ test("inputs are parsed like on the phone", () => {
   assert.equal(parseWeight("72,5"), 72.5);
   assert.equal(parseWeight("-3"), null);
   assert.equal(parseWeight("abc"), null);
+  // Same limits as the phone (WorkoutRegressionTest.kt): beyond, a typing mistake.
+  assert.equal(parseWeight("9999"), MAX_WEIGHT_KG);
+  assert.equal(parseWeight("10000"), null);
+  assert.equal(parseWeight("99999999999999999999"), null);
+  // A bodyweight load can be an assistance.
+  assert.equal(parseBodyweightLoad("-15"), -15);
+  assert.equal(parseBodyweightLoad("−7,5"), -7.5);
+  assert.equal(parseBodyweightLoad("+10"), 10);
+  assert.equal(parseBodyweightLoad("-10000"), null);
+  assert.equal(parseBodyweightLoad("--5"), null);
   assert.equal(parseTimerDuration("1", "30"), 90);
   assert.equal(parseTimerDuration("", ""), null);
   assert.deepEqual(parseSetEffort("RPE", "8,5"), { rir: null, rpe: 8.5 });
@@ -136,4 +146,16 @@ test("search matches are highlighted where they are, accents ignored (ExerciseCa
   assert.deepEqual(catalogMatchRanges("Pull-over à la poulie", "pull over"), [[0, 9]]);
   assert.deepEqual(catalogMatchRanges("Rowing T-bar rowing", "rowing"), [[0, 6], [13, 19]]);
   assert.deepEqual(catalogMatchRanges("Squat", "  "), []);
+});
+
+test("a set is valid with the phone's limits, and an assistance only at bodyweight", () => {
+  const set = (over: Partial<WorkoutRecord> = {}): WorkoutRecord =>
+    ({ id: 1, exerciseId: 1, date: 0, weight: 50, reps: 5, bodyweightKg: 0, note: null, rir: null, rpe: null, ...over });
+  const bench: Exercise = { id: 1, name: "Développé couché", category: "Pecs", isBodyweight: false, bodyweightKg: 0 };
+  const dips: Exercise = { ...bench, name: "Dips", isBodyweight: true };
+  assert.equal(validNewRecord(set(), bench), true);
+  assert.equal(validNewRecord(set({ reps: MAX_REPS }), bench), true);
+  assert.equal(validNewRecord(set({ reps: MAX_REPS + 1 }), bench), false);
+  assert.equal(validNewRecord(set({ weight: -15 }), bench), false);
+  assert.equal(validNewRecord(set({ weight: -15, bodyweightKg: 80 }), dips), true);
 });

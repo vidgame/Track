@@ -307,20 +307,20 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                 }
                 Text(tr("Chaque série compte.\nVoici ce que tu as construit."), color = RewindWhite, fontSize = 19.sp, lineHeight = 27.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RewindPill(tr("%s jours d’entraînement", data.trainingDays.size), accent)
+                    RewindPill(trPlural(data.trainingDays.size, "%s jour d’entraînement", "%s jours d’entraînement"), accent)
                     RewindPill("${data.records.size} PR", accent)
                 }
                 RewindNote(tr("Ton bilan mensuel"))
             }
             1 -> {
                 RewindTitle(if (data.trainingDays.isEmpty()) tr("Tout commence\npar une séance.") else tr("Tu as répondu\nprésent."))
-                RewindBigNumber(rewindNumber(data.trainingDays.size), tr("jours d’entraînement"), accent)
+                RewindBigNumber(rewindNumber(data.trainingDays.size), trPlural(data.trainingDays.size, "jour d’entraînement", "jours d’entraînement"), accent)
                 CalendarGraphic(data, accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RewindStat("${data.setCount}", tr("séries enregistrées"), accent, Modifier.weight(1f))
-                    RewindStat("${data.longestStreak}", tr("jours consécutifs max."), accent, Modifier.weight(1f))
+                    RewindStat("${data.setCount}", trPlural(data.setCount, "série enregistrée", "séries enregistrées"), accent, Modifier.weight(1f))
+                    RewindStat("${data.longestStreak}", trPlural(data.longestStreak, "jour consécutif max.", "jours consécutifs max."), accent, Modifier.weight(1f))
                 }
-                RewindNote(tr("Un jour coloré = au moins une série. %s jours d’entraînement le mois précédent.", data.previousTrainingDays))
+                RewindNote(trPlural(data.previousTrainingDays, "Un jour coloré = au moins une série. %s jour d’entraînement le mois précédent.", "Un jour coloré = au moins une série. %s jours d’entraînement le mois précédent."))
             }
             2 -> {
                 RewindTitle(if (data.records.isEmpty()) tr("Les bases\nde tes futurs PR.") else tr("Tes limites ont\nbougé."))
@@ -330,7 +330,7 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                         Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(64.dp), tint = accent)
                     }
                     Column(Modifier.weight(1f)) {
-                        RewindBigNumber("${data.records.size}", tr("exercices avec un nouveau PR"), accent)
+                        RewindBigNumber("${data.records.size}", trPlural(data.records.size, "exercice avec un nouveau PR", "exercices avec un nouveau PR"), accent)
                     }
                 }
                 if (data.records.isEmpty()) {
@@ -340,12 +340,13 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(accent.copy(alpha = .09f)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(pr.exercise.name, color = RewindWhite, fontWeight = FontWeight.Bold)
-                                Text(if (pr.exercise.isBodyweight) tr("PDC%s + %s kg × %s", if (pr.record.bodyweightKg > 0) " ${rewindDecimal(pr.record.bodyweightKg)} kg" else "", rewindDecimal(pr.record.weight), pr.record.reps) else tr("%s kg × %s reps", rewindDecimal(pr.record.weight), pr.record.reps), color = RewindMuted, fontSize = 12.sp)
+                                // Même libellé que l'historique : « PDC 82,5 kg − 10 kg » pour une série assistée (et non « + -10 kg »).
+                                Text(if (pr.exercise.isBodyweight) "${formatWeightDisplay(pr.exercise, pr.record)} × ${pr.record.reps}" else tr("%s kg × %s reps", rewindDecimal(pr.record.weight), pr.record.reps), color = RewindMuted, fontSize = 12.sp)
                             }
                             Text(pr.gainPercent?.let { "+${String.format(uiLocale(), "%.1f", it)} %" } ?: "PR", color = accent, fontWeight = FontWeight.Black, fontSize = 21.sp)
                         }
                     }
-                    RewindNote(tr("Progression de la performance · les %s plus fortes hausses%s.", minOf(3, data.records.size), if (data.records.size > 3) tr(" sur %s exercices", data.records.size) else ""))
+                    RewindNote(if (data.records.size == 1) tr("Progression de la performance · la plus forte hausse.") else tr("Progression de la performance · les %s plus fortes hausses%s.", minOf(3, data.records.size), if (data.records.size > 3) tr(" sur %s exercices", data.records.size) else ""))
                 }
             }
             3 -> {
@@ -353,8 +354,8 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                 RewindBigNumber(rewindDecimal(data.volumeKg / 1000), tr("tonnes de volume cumulé"), accent)
                 VolumeGraphic(data, accent, reveal.value)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RewindStat(rewindNumber(data.reps), tr("répétitions"), accent, Modifier.weight(1f))
-                    RewindStat("${data.exerciseCount}", tr("exercices pratiqués"), accent, Modifier.weight(1f))
+                    RewindStat(rewindNumber(data.reps), trPlural(data.reps, "répétition", "répétitions"), accent, Modifier.weight(1f))
+                    RewindStat("${data.exerciseCount}", trPlural(data.exerciseCount, "exercice pratiqué", "exercices pratiqués"), accent, Modifier.weight(1f))
                 }
                 if (data.previousVolumeKg > 0) {
                     val change = (data.volumeKg / data.previousVolumeKg - 1) * 100
@@ -368,15 +369,15 @@ private fun RewindPage(data: MonthlyRewindData, page: Int, active: Boolean) {
                 StepsGraphic(data, accent, reveal.value)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RewindStat(data.averageCalories?.let(::rewindNumber) ?: "—", tr("kcal actives / jour"), accent, Modifier.weight(1f))
-                    RewindStat("${data.stepDays}", tr("jours de pas renseignés"), accent, Modifier.weight(1f))
+                    RewindStat("${data.stepDays}", trPlural(data.stepDays, "jour de pas renseigné", "jours de pas renseignés"), accent, Modifier.weight(1f))
                 }
                 RewindNote(if (data.stepDays == 0 && data.calorieDays == 0) tr("Pas de données d’activité pour ce mois. Connecte Santé Connect depuis le podomètre pour enrichir ton prochain rewind.") else tr("Moyennes sur les jours avec une valeur positive : %s pour les pas, %s pour les calories. Calories actives issues de Santé Connect, en kcal, hors dépense de repos. Les calories totales et les anciennes valeurs de type inconnu sont exclues.", data.stepDays, data.calorieDays))
             }
             else -> {
                 RewindTitle(tr("C’est ton mois.\nSois-en fier."))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RewindStat("${data.trainingDays.size}", tr("jours actifs en salle"), accent, Modifier.weight(1f))
-                    RewindStat("${data.records.size}", tr("nouveaux PR"), accent, Modifier.weight(1f))
+                    RewindStat("${data.trainingDays.size}", trPlural(data.trainingDays.size, "jour actif en salle", "jours actifs en salle"), accent, Modifier.weight(1f))
+                    RewindStat("${data.records.size}", trPlural(data.records.size, "nouveau PR", "nouveaux PR"), accent, Modifier.weight(1f))
                 }
                 Text(tr("TA RÉPARTITION"), color = RewindMuted, fontSize = 10.sp, letterSpacing = 2.sp)
                 if (data.categories.isEmpty()) {
@@ -475,7 +476,7 @@ private fun VolumeGraphic(data: MonthlyRewindData, accent: Color, reveal: Float)
 @Composable
 private fun StepsGraphic(data: MonthlyRewindData, accent: Color, reveal: Float) {
     Column {
-        Canvas(Modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = tr("Pas quotidiens du mois. %s jours renseignés.", data.stepDays) }) {
+        Canvas(Modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = trPlural(data.stepDays, "Pas quotidiens du mois. %s jour renseigné.", "Pas quotidiens du mois. %s jours renseignés.") }) {
             val max = (data.dailySteps.filterNotNull().maxOrNull() ?: 1).coerceAtLeast(1)
             val slot = size.width / data.dailySteps.size
             repeat(4) { row ->

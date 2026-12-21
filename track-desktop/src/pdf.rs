@@ -587,10 +587,13 @@ impl Lay<'_> {
         out
     }
 
-    /// Commandes : seul le résumé des périodes comparées reste utile sur papier.
+    /// Commandes : seuls le résumé des périodes comparées et l'explication d'une période vide
+    /// restent utiles sur papier.
     fn control(&mut self, ctl: &Control, w: f32) -> Option<Leaf> {
         match ctl {
-            Control::Compare { summary } => Some(self.para_leaf(w, summary, Style::Regular, 11.0, MUTED, 0.0)),
+            Control::Compare { summary } | Control::EmptyPeriod { text: summary } => {
+                Some(self.para_leaf(w, summary, Style::Regular, 11.0, MUTED, 0.0))
+            }
             _ => None,
         }
     }
@@ -639,7 +642,14 @@ impl Lay<'_> {
             ops.push(Op::Path { pts: area, close: true, fill: Some((c.color, 0.10)), stroke: None, dash: None });
         }
         if pts.len() > 1 {
-            ops.push(Op::Path { pts: pts.clone(), close: false, fill: None, stroke: Some((c.color, 2.0 * k)), dash: None });
+            let solid = if c.partial_last { &pts[..pts.len() - 1] } else { &pts[..] };
+            if solid.len() > 1 {
+                ops.push(Op::Path { pts: solid.to_vec(), close: false, fill: None, stroke: Some((c.color, 2.0 * k)), dash: None });
+            }
+            if c.partial_last {
+                let tail = pts[pts.len() - 2..].to_vec();
+                ops.push(Op::Path { pts: tail, close: false, fill: None, stroke: Some((c.color, 1.6 * k)), dash: Some((4.0 * k, 3.0 * k)) });
+            }
         }
         let radius = c.marker_radius() * k;
         for p in &pts {
@@ -788,7 +798,8 @@ impl Lay<'_> {
     }
 
     fn cell_text(c: &Cell) -> String {
-        if c.star { format!("★ {}", c.text) } else { c.text.clone() }
+        let text = crate::format::glue(&c.text);
+        if c.star { format!("★ {text}") } else { text }
     }
 
     /// Largeurs naturelle et minimale (comme l'écran).
@@ -800,10 +811,10 @@ impl Lay<'_> {
         let text = Self::cell_text(c);
         let rank = c.rank.as_ref().map_or(0.0, |r| self.fonts.width(r, Style::Regular, 10.0, 0.0) + 12.0);
         let full = self.fonts.width(&text, style, size, 0.0) + rank;
-        let word = text.split_whitespace().map(|w| self.fonts.width(w, style, size, 0.0)).fold(0.0, f32::max) + rank;
+        let word = crate::format::words(&text).map(|w| self.fonts.width(w, style, size, 0.0)).fold(0.0, f32::max) + rank;
         let (sf, sw) = c.small.as_ref().map_or((0.0, 0.0), |s| {
             let f = self.fonts.width(s, Style::Regular, 9.0, 0.0);
-            let w = s.split_whitespace().map(|w| self.fonts.width(w, Style::Regular, 9.0, 0.0)).fold(0.0, f32::max);
+            let w = crate::format::words(s).map(|w| self.fonts.width(w, Style::Regular, 9.0, 0.0)).fold(0.0, f32::max);
             (f, w)
         });
         let mut max = full.max(sf);
@@ -829,7 +840,7 @@ impl Lay<'_> {
                 minimal[i] = minimal[i].max(m);
             }
         }
-        let widths = column_widths(w, &natural, &minimal);
+        let widths = column_widths(w, &natural, &minimal, 24.0);
         // Tableau plus large que la page : colonnes réduites proportionnellement.
         let total: f32 = widths.iter().sum();
         let widths: Vec<f32> = if total > w { widths.iter().map(|x| x * w / total).collect() } else { widths };

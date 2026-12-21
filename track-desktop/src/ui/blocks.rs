@@ -3,9 +3,10 @@
 use super::charts;
 use super::icons::{self, Glyph};
 use super::theme::*;
-use super::widgets::{self, Kind, fade};
+use super::widgets::{self, Kind, Tip, fade};
 use crate::analysis::InsightKind;
 use crate::data::Dataset;
+use crate::format::{glue, words};
 use crate::page::*;
 use eframe::egui::{self, Align2, Color32, CornerRadius, Galley, Id, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, pos2, text::LayoutJob};
 use std::sync::Arc;
@@ -111,7 +112,7 @@ pub fn page(ui: &mut Ui, page: &Page, cx: &mut Cx) {
                 let tip = ui.interact(rect, id.with("section"), Sense::hover());
                 widgets::describe(&tip, egui::Role::Label, true, &format!("{a}. {b}"));
                 if !b.is_empty() {
-                    tip.on_hover_text(b);
+                    tip.tip(b);
                 }
                 ui.add_space(16.0);
             }
@@ -180,10 +181,15 @@ fn metrics(ui: &mut Ui, id: Id, ms: &[Metric], narrow: bool) {
         ui.painter().galley(pos2(t.right() + 12.0, t.center().y - label.size().y / 2.0), label, label_color);
         ui.add_space(16.0);
         let mut job = LayoutJob::default();
-        let size = if narrow { 34.0 } else { 40.0 };
+        // Un chiffre n'est jamais coupé (« 8 051, » puis « 9 ») : trop large pour la carte, il
+        // est écrit plus petit ; l'unité peut passer à la ligne.
+        let size = value_size(ui, &m.value, if narrow { 34.0 } else { 40.0 }, w);
         job.append(&m.value, 0.0, egui::TextFormat { font_id: strong(size), color: TEXT, extra_letter_spacing: -1.2, ..Default::default() });
         if !m.unit.is_empty() {
-            job.append(&m.unit, 6.0, egui::TextFormat { font_id: regular(14.0), color: MUTED, valign: egui::Align::BOTTOM, ..Default::default() });
+            let unit_w = ui.painter().layout_no_wrap(m.unit.clone(), regular(14.0), MUTED).size().x;
+            let value_w = ui.painter().layout_no_wrap(m.value.clone(), strong(size), TEXT).size().x - 1.2 * m.value.chars().count() as f32;
+            let (unit, space) = if value_w + 6.0 + unit_w <= w { (m.unit.clone(), 6.0) } else { (format!("\n{}", m.unit), 0.0) };
+            job.append(&unit, space, egui::TextFormat { font_id: regular(14.0), color: MUTED, valign: egui::Align::BOTTOM, ..Default::default() });
         }
         job.wrap.max_width = w;
         let g = ui.painter().layout_job(job);
@@ -192,6 +198,13 @@ fn metrics(ui: &mut Ui, id: Id, ms: &[Metric], narrow: bool) {
         ui.add_space(10.0);
         widgets::label(ui, &m.detail, regular(12.0), NOTE);
     });
+}
+
+/// Taille de police (au plus `size`, au moins 20) pour que `value` tienne dans `width`.
+fn value_size(ui: &Ui, value: &str, size: f32, width: f32) -> f32 {
+    let at = |s: f32| ui.painter().layout_no_wrap(value.to_owned(), strong(s), TEXT).size().x - 1.2 * value.chars().count() as f32;
+    let needed = at(size);
+    if needed <= width { size } else { (size * width / needed).floor().max(20.0) }
 }
 
 fn insights(ui: &mut Ui, id: Id, items: &[InsightCard], narrow: bool) {
@@ -449,7 +462,8 @@ fn cell_color(c: &Cell) -> Color32 {
 }
 
 fn cell_text(c: &Cell) -> String {
-    if c.star { format!("★ {}", c.text) } else { c.text.clone() }
+    let text = glue(&c.text);
+    if c.star { format!("★ {text}") } else { text }
 }
 
 /// Texte d'une cellule ; l'étoile des favoris est verte, les liens prennent la couleur de survol.
@@ -460,9 +474,15 @@ fn cell_galley(ui: &Ui, c: &Cell, width: f32) -> Arc<Galley> {
         job.append("★ ", 0.0, egui::TextFormat { font_id: font.clone(), color: LIME, ..Default::default() });
     }
     let color = if c.link.is_some() { Color32::PLACEHOLDER } else { cell_color(c) };
-    job.append(&c.text, 0.0, egui::TextFormat { font_id: font, color, ..Default::default() });
+    job.append(&glue(&c.text), 0.0, egui::TextFormat { font_id: font, color, ..Default::default() });
     job.wrap.max_width = width;
     ui.painter().layout_job(job)
+}
+
+/// Police d'une cellule telle qu'affichée : les chiffres simples d'une colonne chiffrée sont en
+/// semi-gras (ils portent l'information de la ligne).
+fn shown_font(c: &Cell, numeric: bool) -> egui::FontId {
+    if numeric && !c.delta && c.tone == Tone::Normal { strong(12.5) } else { cell_font(c) }
 }
 
 fn cell_font(c: &Cell) -> egui::FontId {
@@ -476,21 +496,31 @@ fn cell_font(c: &Cell) -> egui::FontId {
 }
 
 /// Largeurs naturelle (sans retour à la ligne) et minimale (mot le plus long) d'une cellule.
-fn measure(ui: &Ui, c: &Cell) -> (f32, f32) {
+/// Largeur au-delà de laquelle un mot insécable est coupé dans une cellule.
+const LONG_WORD: f32 = 180.0;
+/// Largeur naturelle maximale d'une cellule de texte.
+const LONG_TEXT: f32 = 360.0;
+
+fn measure(ui: &Ui, c: &Cell, numeric: bool) -> (f32, f32) {
     if c.spark.is_some() {
         return (110.0, 110.0);
     }
-    let font = cell_font(c);
+    let font = shown_font(c, numeric);
     let text = cell_text(c);
     let rank = c.rank.as_ref().map_or(0.0, |r| ui.painter().layout_no_wrap(r.clone(), regular(11.0), MUTED).size().x + 12.0);
     let full = ui.painter().layout_no_wrap(text.clone(), font.clone(), TEXT).size().x + rank;
-    let word = text.split_whitespace().map(|w| ui.painter().layout_no_wrap(w.to_owned(), font.clone(), TEXT).size().x).fold(0.0, f32::max) + rank;
+    let word = words(&text).map(|w| ui.painter().layout_no_wrap(w.to_owned(), font.clone(), TEXT).size().x).fold(0.0, f32::max) + rank;
     let (sf, sw) = c.small.as_ref().map_or((0.0, 0.0), |s| {
         let f = ui.painter().layout_no_wrap(s.clone(), regular(11.0), MUTED).size().x;
-        let w = s.split_whitespace().map(|w| ui.painter().layout_no_wrap(w.to_owned(), regular(11.0), MUTED).size().x).fold(0.0, f32::max);
+        let w = words(s).map(|w| ui.painter().layout_no_wrap(w.to_owned(), regular(11.0), MUTED).size().x).fold(0.0, f32::max);
         (f, w)
     });
-    let mut max = full.max(sf);
+    // Un nom sans espace (collé ou très long) se coupe au caractère plutôt que d'élargir la
+    // colonne jusqu'à pousser les chiffres hors du tableau.
+    let word = word.min(LONG_WORD);
+    let sw = sw.min(LONG_WORD);
+    // Un nom très long passe sur plusieurs lignes au lieu d'écraser les autres colonnes.
+    let mut max = full.max(sf).min(LONG_TEXT);
     // Notes longues : 250 px au plus (`.record-note`).
     if c.star || (c.tone == Tone::Normal && c.small.is_none() && c.link.is_none() && text.len() > 40) {
         max = max.min(250.0);
@@ -542,9 +572,10 @@ pub fn table(ui: &mut Ui, t: &Table, cx: &mut Cx, id: Id) {
         natural[i] = w;
         minimal[i] = w;
     }
+    let numeric = numeric_columns(t);
     for row in &t.rows {
         for (i, c) in row.iter().enumerate().take(cols) {
-            let (mut n, mut m) = measure(ui, c);
+            let (mut n, mut m) = measure(ui, c, numeric[i]);
             if c.delta {
                 n += 16.0;
                 m += 16.0;
@@ -554,9 +585,8 @@ pub fn table(ui: &mut Ui, t: &Table, cx: &mut Cx, id: Id) {
         }
     }
     let avail = ui.available_width();
-    let widths = column_widths(avail, &natural, &minimal);
+    let widths = column_widths(avail, &natural, &minimal, 2.0 * CELL_PAD);
     let total: f32 = widths.iter().sum();
-    let numeric = numeric_columns(t);
     let mut draw = |ui: &mut Ui| draw_table(ui, t, cx, id, &widths, &numeric, total.max(avail));
     if total > avail + 1.0 {
         egui::ScrollArea::horizontal().id_salt(id).show(ui, |ui| draw(ui));
@@ -591,8 +621,7 @@ fn draw_table(ui: &mut Ui, t: &Table, cx: &mut Cx, id: Id, widths: &[f32], numer
                 let rank = c.rank.as_ref().map(|r| ui.painter().layout_no_wrap(r.clone(), regular(11.0), NOTE));
                 let rank_w = rank.as_ref().map_or(0.0, |g| g.size().x + 12.0);
                 let main = if numeric[i] && !c.delta && c.tone == Tone::Normal {
-                    // Chiffres en semi-gras : ils portent l'information de la ligne.
-                    ui.painter().layout(c.text.clone(), strong(12.5), Color32::PLACEHOLDER, (w - rank_w).max(10.0))
+                    ui.painter().layout(glue(&c.text), shown_font(c, true), Color32::PLACEHOLDER, (w - rank_w).max(10.0))
                 } else {
                     cell_galley(ui, c, (w - rank_w).max(10.0))
                 };
@@ -700,7 +729,7 @@ fn compare(ui: &mut Ui, t: &Table) {
                     strong(14.0)
                 };
                 let color = if i == 0 || c.tone == Tone::Normal { TEXT } else { cell_color(c) };
-                (ui.painter().layout(c.text.clone(), font, color, widths[i] - 2.0 * CELL_PAD - 16.0), c)
+                (ui.painter().layout(glue(&c.text), font, color, widths[i] - 2.0 * CELL_PAD - 16.0), c)
             })
             .collect();
         let h = laid.iter().map(|g| g.0.size().y).fold(0.0, f32::max) + 32.0;
@@ -915,13 +944,33 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
                 }
             });
         }
+        Control::EmptyPeriod { text } => {
+            egui::Frame::new()
+                .fill(hex(0x141a23))
+                .stroke(Stroke::new(1.0, HAIRLINE))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(16))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(16.0, 10.0);
+                        widgets::label(ui, text, regular(13.0), TEXT);
+                        if widgets::button(ui, "Afficher tout l’historique", Kind::Subtle, true).clicked() {
+                            cx.state.period = Period::All;
+                            cx.state.record_page = 0;
+                            cx.state.set_dates(Some(cx.data), crate::time::now_ms());
+                            cx.dirty = true;
+                        }
+                    });
+                });
+        }
         Control::Pagination { text, prev, next } => {
             ui.add_space(18.0);
             ui.horizontal(|ui| {
                 widgets::label_nowrap(ui, text, regular(12.0), MUTED);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
-                    if widgets::button(ui, "Suivant →", Kind::Subtle, *next).on_hover_text("Page suivante du journal").clicked() {
+                    if widgets::button(ui, "Suivant →", Kind::Subtle, *next).tip("Page suivante du journal").clicked() {
                         cx.state.record_page += 1;
                         cx.dirty = true;
                     }
@@ -932,5 +981,67 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
                 });
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LONG_TEXT, LONG_WORD, glue, measure, value_size};
+
+    use crate::page::Cell;
+    use crate::ui::theme::{TEXT, install_fonts, strong};
+    use eframe::egui;
+
+    #[test]
+    fn un_nom_sans_espace_ne_force_pas_une_colonne_demesuree() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let (natural, minimal) = measure(ui, &Cell::text("Développécouchéinclinéprisserrée".repeat(5)), false);
+            assert!(minimal <= LONG_WORD && natural <= LONG_TEXT, "{natural} / {minimal}");
+            let (natural, minimal) = measure(ui, &Cell::text("Squat"), false);
+            assert!(natural == minimal && natural < 60.0, "{natural} / {minimal}");
+        });
+        out.textures_delta.clear(); // aucun rendu ici
+    }
+
+    #[test]
+    fn un_nombre_reste_sur_la_meme_ligne_que_son_unite() {
+        assert_eq!(glue("78,2 kg"), "78,2\u{a0}kg");
+        assert_eq!(glue("21 déc."), "21\u{a0}déc.");
+        assert_eq!(glue("+7,9 %"), "+7,9\u{a0}%");
+        // Un mot long après un nombre reste sécable, comme le texte sans chiffre.
+        assert_eq!(glue("12 séances"), "12 séances");
+        assert_eq!(glue("Squat barre"), "Squat barre");
+        assert_eq!(glue("é 3 é"), "é 3\u{a0}é");
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let (natural, minimal) = measure(ui, &Cell::text("78,2 kg"), false);
+            assert_eq!(natural, minimal, "« 78,2 kg » ne se coupe pas");
+            // Colonne chiffrée : mesurée dans le semi-gras affiché, et la colonne la plus étroite
+            // laisse encore toute la place au texte une fois les marges retirées.
+            let (_, minimal) = measure(ui, &Cell::text("78,2 kg"), true);
+            let shown = ui.painter().layout_no_wrap(glue("78,2 kg"), strong(12.5), TEXT).size().x;
+            let width = crate::page::column_widths(10.0, &[minimal], &[minimal], 2.0 * super::CELL_PAD)[0];
+            assert!(width - 2.0 * super::CELL_PAD >= shown, "{width} pour {shown}");
+        });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn un_chiffre_trop_large_pour_sa_carte_est_ecrit_plus_petit() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            // Largeurs tirées des polices installées (Segoe UI sous Windows est plus étroite).
+            let at = |size: f32| ui.painter().layout_no_wrap("8 051,9".into(), strong(size), TEXT).size().x - 1.2 * 7.0;
+            let roomy = at(34.0) + 2.0;
+            assert_eq!(value_size(ui, "8 051,9", 34.0, roomy), 34.0);
+            let narrow = at(34.0) * 0.8;
+            let size = value_size(ui, "8 051,9", 34.0, narrow);
+            assert!((20.0..34.0).contains(&size), "{size}");
+            assert!(at(size) <= narrow, "{} > {narrow}", at(size));
+        });
+        out.textures_delta.clear(); // aucun rendu ici
     }
 }

@@ -38,8 +38,12 @@ async function addSet(page: Page, exerciseName: string, weight: string, reps: st
 
 async function syncNow(page: Page) {
   await page.goto("#p/s");
-  await page.getByRole("button", { name: "Synchroniser maintenant" }).click();
+  const button = page.getByRole("button", { name: "Synchroniser maintenant" });
+  await expect(button).toBeEnabled({ timeout: 20_000 });
+  await button.click();
+  // The status says "Synchronisation…" from the tap on, so "À jour" is this sync's answer, not the previous one's.
   await expect(page.locator(".sync-state")).toHaveText(/À jour|fusionnées/, { timeout: 20_000 });
+  await expect(button).toBeEnabled();
 }
 
 test("a set logged in one browser reaches the other, in both directions", async ({ browser }) => {
@@ -94,4 +98,54 @@ test("changes made on both sides without syncing are merged", async ({ browser }
     await page.goto("./");
     await expect(page.locator(".exercise-card")).toHaveCount(3);
   }
+});
+
+test("two tabs of the same browser (or the installed app next to a tab) back up every set", async ({ browser }) => {
+  const account = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const tab = await device(browser, account);
+  await signIn(tab);
+  // Same browser, same data and same sign-in: the second tab needs no sign-in of its own.
+  const other = await tab.context().newPage();
+  await other.goto("#p");
+  await expect(other.locator(".sync-pill")).toHaveText(/Cloud : /, { timeout: 20_000 });
+  await addSet(tab, "Squat", "100", "5");
+  await addSet(other, "Squat", "105", "5");
+  await addSet(tab, "Squat", "110", "3");
+  await syncNow(other);
+  await syncNow(tab);
+  await expect(tab.locator("dialog[open]")).toHaveCount(0);
+  await expect(other.locator("dialog[open]")).toHaveCount(0);
+
+  // Another device of the account receives the three sets.
+  const elsewhere = await device(browser, account);
+  await signIn(elsewhere);
+  await elsewhere.goto("./");
+  await elsewhere.locator(".exercise-card", { hasText: "Squat" }).click();
+  await expect(elsewhere.locator(".daycard-head")).toContainText("3 séries");
+  await elsewhere.locator(".daycard-head").click();
+  for (const set of ["100 kg x 5", "105 kg x 5", "110 kg x 3"]) await expect(elsewhere.locator(".setrow", { hasText: set })).toHaveCount(1);
+});
+
+test("a set logged without network is backed up when the network comes back", async ({ browser }) => {
+  const account = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const gym = await device(browser, account);
+  await signIn(gym);
+  await addSet(gym, "Soulevé de terre", "140", "3");
+  await syncNow(gym);
+  // In the basement of the gym: no network.
+  await gym.context().setOffline(true);
+  await addSet(gym, "Soulevé de terre", "150", "2");
+  await gym.goto("#p/s");
+  await expect(gym.locator(".sync-state")).toHaveText(/Hors ligne/, { timeout: 20_000 });
+  // Back outside: the backup leaves by itself.
+  const backup = gym.waitForResponse(r => r.url().includes(":commit") && r.ok(), { timeout: 30_000 });
+  await gym.context().setOffline(false);
+  await backup;
+  await expect(gym.locator(".sync-state")).toHaveText("À jour", { timeout: 20_000 });
+
+  const home = await device(browser, account);
+  await signIn(home);
+  await home.goto("./");
+  await home.locator(".exercise-card", { hasText: "Soulevé de terre" }).click();
+  await expect(home.locator(".daycard-head")).toContainText("2 séries");
 });

@@ -93,3 +93,13 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Minuteur : les boutons sont lus correctement par TalkBack, et le double appui (±30 s) est accessible.
 - Le message d'erreur de la saisie d'une série disparaît dès que tu corriges un champ.
 - Libellés et pluriels corrigés.
+
+## Version 1.3.2
+
+**Nouveautés de la version 1.3.2**
+
+- Rewind : une série assistée qui bat ton record s'affiche « PDC 82,5 kg − 10 kg » et non plus « PDC 82,5 kg + -10 kg ».
+- Le poids du corps du profil et la charge des objectifs s'affichent au format de ta langue (« 82,5 kg »).
+- Pluriels corrigés : « 1 nouveau PR », « 1 exercice pratiqué », « il y a 1 an »…
+- Saisie d'une série : le message d'erreur indique les limites (9 999 kg, 1 000 répétitions).
+- Accessibilité : le bouton « + » de la fiche exercice et le bouton son du minuteur sont lus correctement par TalkBack.

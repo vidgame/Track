@@ -15,6 +15,7 @@ pub mod integrity;
 pub mod login;
 pub mod page;
 pub mod pdf;
+pub mod prefs;
 pub mod raw;
 pub mod storage;
 pub mod time;
