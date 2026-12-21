@@ -21,7 +21,8 @@ export interface PlotOptions {
   testId?: string;
 }
 
-const HEIGHT = 184, RIGHT = 24, TOP = 12, BOTTOM = 30;
+const HEIGHT = 184; // on phones; larger screens set --plot-h (styles.css)
+const RIGHT = 24, TOP = 12, BOTTOM = 30;
 const LABEL_CHAR = 5.9; // average width of a 10px label character, to keep labels apart without measuring
 const SURFACE = "#11161d";
 
@@ -29,12 +30,14 @@ const SURFACE = "#11161d";
 const towardWhite = (hex: string, amount: number) => "#" + [1, 3, 5]
   .map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - amount) + 255 * amount).toString(16).padStart(2, "0")).join("");
 
-/** Draws the chart into `host` and keeps it sized to the host's width; returns a function that stops it. */
+const heightOf = (host: HTMLElement) => parseInt(getComputedStyle(host).getPropertyValue("--plot-h")) || HEIGHT;
+
+/** Draws the chart into `host` and keeps it sized to the host's width (and to the screen's --plot-h); returns a function that stops it. */
 export function mountPlot(host: HTMLElement, options: PlotOptions): () => void {
   let selected: number | null = null;
   const draw = () => {
     const hadFocus = host.contains(document.activeElement);
-    host.innerHTML = plotHtml(options, selected, Math.max(260, Math.round(host.clientWidth) || 340));
+    host.innerHTML = plotHtml(options, selected, Math.max(260, Math.round(host.clientWidth) || 340), heightOf(host));
     if (hadFocus) host.querySelector<SVGElement>("svg")?.focus();
   };
   const select = (index: number | null) => {
@@ -49,12 +52,12 @@ export function mountPlot(host: HTMLElement, options: PlotOptions): () => void {
   const pick = (clientX: number, clientY: number) => {
     const svg = host.querySelector<SVGElement>("svg");
     if (!svg) return;
-    const box = svg.getBoundingClientRect(), width = Number(svg.dataset.width);
+    const box = svg.getBoundingClientRect(), width = Number(svg.dataset.width), height = Number(svg.dataset.height);
     if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return;
-    const x = (clientX - box.left) * width / box.width, y = (clientY - box.top) * HEIGHT / box.height;
+    const x = (clientX - box.left) * width / box.width, y = (clientY - box.top) * height / box.height;
     const positions = JSON.parse(svg.dataset.x!) as number[];
     const left = Number(svg.dataset.left);
-    const inPlot = x >= left - 12 && x <= width - RIGHT + 12 && y >= TOP - 12 && y <= HEIGHT - BOTTOM;
+    const inPlot = x >= left - 12 && x <= width - RIGHT + 12 && y >= TOP - 12 && y <= height - BOTTOM;
     // Nearest point by horizontal position, so small markers remain easy to reach.
     select(inPlot ? positions.reduce((best, p, i) => Math.abs(p - x) < Math.abs(positions[best] - x) ? i : best, 0) : null);
   };
@@ -89,17 +92,20 @@ export function mountPlot(host: HTMLElement, options: PlotOptions): () => void {
     if (svg && Math.abs(Number(svg.dataset.width) - host.clientWidth) > 1) draw();
   });
   observer.observe(host);
-  return () => observer.disconnect();
+  // The height follows the window, whose resize can leave the host's width as it was.
+  const resized = () => { if (Number(host.querySelector<SVGElement>("svg")?.dataset.height) !== heightOf(host)) draw(); };
+  addEventListener("resize", resized);
+  return () => { observer.disconnect(); removeEventListener("resize", resized); };
 }
 
-export function plotHtml(o: PlotOptions, selected: number | null, width: number): string {
+export function plotHtml(o: PlotOptions, selected: number | null, width: number, height = HEIGHT): string {
   const { values, accent } = o;
   if (!values.length) return "";
   const scale = workoutChartScale(values), range = scale.maximum - scale.minimum;
   const tangents = workoutChartTangents(values);
   const axisLabels = scale.ticks.toReversed().map(t => num(t));
   const left = Math.max(44, Math.max(...axisLabels.map(l => l.length * LABEL_CHAR)) + 30);
-  const bottom = HEIGHT - BOTTOM, plotWidth = Math.max(0, width - left - RIGHT), plotHeight = bottom - TOP;
+  const bottom = height - BOTTOM, plotWidth = Math.max(0, width - left - RIGHT), plotHeight = bottom - TOP;
   const points = values.map((v, i) => ({
     x: left + (values.length === 1 ? 0.5 : i / (values.length - 1)) * plotWidth,
     y: TOP + (1 - (v - scale.minimum) / range) * plotHeight,
@@ -125,7 +131,7 @@ export function plotHtml(o: PlotOptions, selected: number | null, width: number)
     const w = label.length * LABEL_CHAR, x = Math.min(Math.max(0, p.x - w / 2), Math.max(0, width - w));
     if (x < previousEnd + 8) return "";
     previousEnd = x + w;
-    return `<text x="${f(x)}" y="${HEIGHT - 9}">${esc(label)}</text>`;
+    return `<text x="${f(x)}" y="${height - 9}">${esc(label)}</text>`;
   }).join("");
   const dots = points.length <= 12 ? points.map((p, i) => i === marker ? "" :
     `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="3.5" fill="${SURFACE}"/><circle cx="${f(p.x)}" cy="${f(p.y)}" r="2" fill="${accent}" fill-opacity=".8"/>`).join("") : "";
@@ -137,9 +143,9 @@ export function plotHtml(o: PlotOptions, selected: number | null, width: number)
       <div class="plot-value" aria-live="polite">${esc(value.replace(/ kg$/, ""))}${value.endsWith(" kg") ? "<small> kg</small>" : ""}</div>
       <div class="plot-sub"><span>${esc(o.header(selected))}</span>${o.summary ? `<b class="plot-pill">${esc(o.summary)}</b>` : ""}</div>
     </div>
-    <svg viewBox="0 0 ${width} ${HEIGHT}" width="${width}" height="${HEIGHT}" tabindex="0" role="img"
+    <svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" tabindex="0" role="img"
       aria-label="${esc(`${o.seriesLabel}, ${o.header(selected)}, ${value}. ${values.length} points. Flèches gauche et droite pour parcourir.`)}"
-      data-width="${width}" data-left="${f(left)}" data-x="${esc(JSON.stringify(points.map(p => Math.round(p.x))))}">
+      data-width="${width}" data-height="${height}" data-left="${f(left)}" data-x="${esc(JSON.stringify(points.map(p => Math.round(p.x))))}">
       <defs>
         <linearGradient id="${id}a" x1="0" x2="0" y1="${TOP}" y2="${bottom}" gradientUnits="userSpaceOnUse">
           <stop offset="0" stop-color="${accent}" stop-opacity=".22"/><stop offset=".5" stop-color="${accent}" stop-opacity=".06"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></linearGradient>

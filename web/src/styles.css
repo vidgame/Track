@@ -1,4 +1,6 @@
 /* Track's dark theme (AppTheme.kt): near-black background, zinc cards, cyan accent, one colour per muscle group. */
+/* Height of the exercise charts: registered, so chart.ts reads it in pixels. */
+@property --plot-h { syntax: "<length>"; inherits: true; initial-value: 184px; }
 :root {
   --bg: #09090b; --card: #18181b; --elevated: #27272a; --line: #2e2e33;
   --blue: #06b6d4; --purple: #b47af9; --green: #10b981; --orange: #f97316; --red: #e06b6b;
@@ -61,7 +63,6 @@ h2 .count { color: var(--gray); font-weight: 500; font-size: 14px; margin-left: 
   background: linear-gradient(135deg, var(--elevated), var(--card)); border: 1.5px solid color-mix(in srgb, var(--blue) 55%, transparent); }
 .avatar svg.i { width: 30px; height: 30px; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.corner-avatar { display: none; }
 .home-stats h2 { font-size: 18px; margin: 0 0 16px; }
 .stat-cards { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
 .stat-card { flex: none; width: 110px; height: 130px; border-radius: 22px; background: var(--card); border: 1px solid #ffffff0d; padding: 12px;
@@ -173,7 +174,7 @@ dialog .actions .btn { flex: 1; }
 .plot-sub { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: #9ba8b8; font-size: 11px; }
 .plot-sub span { flex: 1; }
 .plot-pill { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 8px; padding: 5px 8px; white-space: nowrap; }
-.plot svg { display: block; width: 100%; height: 184px; cursor: pointer; touch-action: pan-y; }
+.plot svg { display: block; width: 100%; height: var(--plot-h); cursor: pointer; touch-action: pan-y; }
 .plot svg:focus-visible { outline-offset: -4px; }
 .plot svg text { fill: #949ead; font-size: 10px; font-weight: 500; }
 .plot-foot { margin: 0 20px; padding: 12px 0; border-top: 1px solid #ffffff0f; color: #929ead; font-size: 10px; }
@@ -699,15 +700,9 @@ dialog.rewind-library-dialog { background: #0B0E14; color: #F6F4ED; }
 }
 
 /* ---------- responsive layout ----------
-   Phones: one column and the bottom bar (as the app). Every list becomes a grid of cards as soon as two fit side by
-   side (tablets, computers). Wide or landscape screens: the bottom bar becomes a side rail. */
+   This file is the phone: one column and the bottom bar (as the app), or a side rail and two cards side by side when
+   held sideways. Tablets and computers have their own screens and stylesheet (src/desk). */
 .exercise-list, .goal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
-/* Exercise: chart and history side by side on wide screens, the chart staying in view. */
-@media (min-width: 1200px) {
-  .ex-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-  .ex-chart { position: sticky; top: 76px; }
-  .ex-history .history-title { margin: 12px 0 18px; }
-}
 .pr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: 12px; align-items: start; }
 .pr-list > .group-title, .pr-list > .empty { grid-column: 1 / -1; }
 .stat-card { flex: 1 0 110px; }
@@ -731,14 +726,14 @@ main[data-route="t"] { max-width: 640px; }
   nav.bottom a { font-size: 11px; }
 }
 
-/* Tablets and computers: a little more air. */
+/* Large phones held sideways: a little more air. */
 @media (min-width: 700px) {
   :root { --pad: 24px; }
   .stat-cards { margin: 0; padding: 0 0 2px; }
 }
 
-/* Side rail: computers, and phones held sideways (too short for a bottom bar). */
-@media (min-width: 1000px), (orientation: landscape) and (max-height: 540px) and (min-width: 560px) {
+/* Side rail: phones held sideways (too short for a bottom bar). */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 560px) {
   :root { --rail: calc(88px + env(safe-area-inset-left)); --bar: 0px; }
   nav.bottom { top: 0; right: auto; width: var(--rail); height: auto; padding: max(20px, env(safe-area-inset-top)) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
     border-top: 0; border-right: 1px solid var(--line); grid-template-columns: none; grid-auto-rows: 76px; align-content: start; gap: 6px; }
@@ -757,49 +752,6 @@ main[data-route="t"] { max-width: 640px; }
   .ring .time b { font-size: 44px; }
   .presets { margin: 16px 0 8px; }
 }
-@media (min-width: 1000px) {
-  :root { --pad: 40px; --main: 1240px; --corner: 60px;
-    /* Room on the right for the profile button pinned in the top right corner (when the margin is too narrow for it). */
-    --pad-r: max(var(--pad), calc(var(--corner) + 52px - max(0px, (100vw - var(--rail) - var(--main)) / 2))); }
-  /* Profile: always in the top right corner, whatever the page (the home header loses its own). */
-  .corner-avatar { display: grid; position: fixed; top: 22px; right: 26px; width: var(--corner); height: var(--corner); z-index: 9;
-    border-width: 1.5px; box-shadow: 0 6px 20px #0007; transition: border-color .15s, transform .15s; }
-  .corner-avatar svg.i { width: 26px; height: 26px; }
-  .corner-avatar:hover { border-color: var(--blue); transform: scale(1.04); }
-  .corner-avatar.on { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent), 0 6px 20px #0007; }
-  .home-top .avatar { display: none; }
-  .home-top { min-height: 108px; }
-  .exercise-list > .empty { grid-column: 1 / -1; }
-  /* Home: a lighter header, the six muscle groups as one row of compact tiles. */
-  .home-top { padding: 28px 0 24px; }
-  .home-logo { width: 180px; }
-  .home-stats h2, .list-head h2 { font-size: 20px; }
-  .stat-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; overflow: visible; }
-  .stat-card { width: auto; height: auto; min-height: 84px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 14px 16px;
-    transition: border-color .15s, background .15s; }
-  .stat-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-  .stat-card-top { flex-direction: column; align-items: center; gap: 4px; }
-  .stat-card-top img { width: 44px; height: 44px; padding: 6px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); box-sizing: content-box; }
-  .stat-card small { font-size: 13px; }
-  .stat-card b { font-size: 20px; margin-top: 2px; }
-  .list-head { margin: 40px 0 14px; }
-  /* Empty list: a framed panel across the whole width instead of a narrow column. */
-  .exercise-list > .empty { border: 1px dashed var(--line); border-radius: var(--radius); padding: 56px 24px; margin-top: 8px; font-size: 15px; line-height: 1.6; }
-  .exercise-list > .empty b { font-size: 20px; margin-bottom: 8px; }
-  /* The add buttons say what they do. */
-  .fab:not(.extended) { width: auto; padding: 0 22px 0 18px; gap: 10px; display: flex; align-items: center; font-weight: 700; font-size: 15px; }
-  .fab .fab-label { display: inline; }
-  .fab:hover { filter: brightness(1.1); }
-  /* Rail: items as rounded buttons, the focus ring inside the rail. */
-  nav.bottom { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: 10px; gap: 8px; }
-  nav.bottom a { border-radius: 16px; transition: background .15s, color .15s; }
-  nav.bottom a:hover { background: var(--elevated); }
-  nav.bottom a:focus-visible { outline-offset: -2px; }
-}
-@media (min-width: 1000px) and (max-width: 1279px) {
-  .stat-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
 /* Windows contrast themes (forced colors): the app's colors are replaced by the system's, so what the colors alone
    showed would vanish. The system's own colors mark it instead: the chosen chip, tab or setting, the buttons drawn by
    their background, the progress of a bar or of the timer, the state of a switch. */

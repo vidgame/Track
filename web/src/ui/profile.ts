@@ -13,14 +13,15 @@ import { rewindLibrary } from "./rewind.ts";
 import { $, errorText, esc, icon, inputNum, onSubmit, toast, versionLabel } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
-const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
+export const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 /** The terms checkbox of the sign-in card, kept while the card is redrawn. */
 let legalChecked = false;
+export const legalAccepted = () => legalChecked;
 
 /** Chrome / Android offer this event when the site can be installed. */
 let installPrompt: (Event & { prompt: () => Promise<void> }) | null = null;
 addEventListener("beforeinstallprompt", event => { event.preventDefault(); installPrompt = event as typeof installPrompt; });
-const installed = () => matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+export const installed = () => matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 async function replaceWith(next: Snapshot, source: string, what: string) {
   const current = store.data();
@@ -40,8 +41,8 @@ export async function importFile(f: File) {
   } catch (e) { toast(errorText(e)); }
 }
 
-const TERMS = "https://track-44dc4.web.app/terms.html";
-const PRIVACY = "https://track-44dc4.web.app/privacy.html";
+export const TERMS = "https://track-44dc4.web.app/terms.html";
+export const PRIVACY = "https://track-44dc4.web.app/privacy.html";
 
 /** Bodyweight dialog of the profile (BodyweightDialog): empty clears it. */
 function bodyweightDialog() {
@@ -64,14 +65,14 @@ function bodyweightDialog() {
   });
 }
 
-const legalCheckbox = () => {
+export const legalCheckbox = () => {
   const [terms, privacy] = cloud.legalVersionsForSignIn();
   return `<label class="switch legal"><input type="checkbox" data-legal${legalChecked ? " checked" : ""}>
     <span>J’ai lu et j’accepte les <a href="${TERMS}" target="_blank" rel="noopener">conditions d’utilisation</a> (v${esc(terms)})
     et la <a href="${PRIVACY}" target="_blank" rel="noopener">politique de confidentialité</a> (v${esc(privacy)}) de Track.</span></label>`;
 };
 
-const legalNotice = () => {
+export const legalNotice = () => {
   const legal = cloud.legalState();
   if (!cloud.currentAccount() || legal.kind === "upToDate") return "";
   return `<div class="legal-notice">
@@ -117,7 +118,7 @@ function drawProfile(main: HTMLElement) {
 }
 
 /** Why the last sign-in failed, kept under the button (a toast would vanish with the link). */
-function signInProblemHtml() {
+export function signInProblemHtml() {
   const problem = cloud.signInProblem();
   if (!problem) return "";
   return `<p class="error sign-in-problem" role="alert">${esc(problem.message)}${problem.url
@@ -175,6 +176,11 @@ function drawSettings(main: HTMLElement) {
       </section>
       <p class="hint about">Track · logiciel libre (GPL-3.0) · <a href="https://github.com/vidgame/Track">code source</a> · version ${esc(versionLabel(__APP_VERSION__))}</p>
     </div>`;
+  drawCopies(main);
+}
+
+/** The copies kept before an import, in the `.copies` element of the screen. */
+export function drawCopies(main: HTMLElement) {
   restoreCopies().then(copies => {
     if (!copies.length) return;
     $(".copies", main).innerHTML = `<h2 class="overline">COPIES AVANT IMPORT</h2><section class="card flat">${copies.map(c => `
@@ -186,10 +192,14 @@ function drawSettings(main: HTMLElement) {
 
 let copiesShown: Awaited<ReturnType<typeof restoreCopies>> = [];
 
-/** Returns the function that stops following the cloud status when the screen is left. */
-export function profileView(main: HTMLElement, page: "profile" | "settings" = "profile"): () => void {
+/**
+ * Returns the function that stops following the cloud status when the screen is left. Computers draw the profile and the
+ * settings as one page (`drawAll`, src/desk/account.ts), with the same data attributes for the actions below.
+ */
+export function profileView(main: HTMLElement, page: "profile" | "settings" = "profile", drawAll?: (main: HTMLElement) => void): () => void {
   const draw = () => {
-    if (page === "settings") {
+    if (drawAll) { drawAll(main); drawCopies(main); bindFile(); }
+    else if (page === "settings") {
       // Keep the scroll position and the file input: only redraw when the cloud card changes.
       drawSettings(main);
       bindFile();
