@@ -1,6 +1,6 @@
 # Track Analytics — PC application
 
-Version 2.0 RC 1 (release candidate): feature-complete, in final testing.
+Version 2.0 RC 1 (release candidate): feature-complete, in final testing. What changed: [release notes](CHANGELOG.md) (in French).
 
 Native application written in Rust (its interface is in French), to explore Track data on a PC (Windows, Linux, macOS). Calculations and the imported history stay local. The app reads Firebase with the owner's Google account; it writes no workout data to the cloud.
 

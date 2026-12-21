@@ -2,7 +2,7 @@
 
 Version PWA de Track : exercices, séries (mode pro RIR / RPE compris), historique et graphiques, records, score de progression, objectifs, minuteur de repos, et **sauvegarde cloud synchronisée avec le téléphone** (lecture et écriture). Elle s’installe comme une app et marche hors ligne.
 
-C’est la **version candidate 1.0** (`1.0.0-rc.1`, étiquette « Bêta » sur l’accueil) : tout ce qui est listé ici est vérifié par des tests de bout en bout à chaque modification. L’app Android reste la plus complète ; le site ne fait que ce qui est listé ici.
+C’est la **version candidate 1.0** (`1.0.0-rc.1`, étiquette « Bêta » sur l’accueil) : tout ce qui est listé ici est vérifié par des tests de bout en bout à chaque modification. L’app Android reste la plus complète ; le site ne fait que ce qui est listé ici. Nouveautés et corrections : [notes de version](CHANGELOG.md).
 
 ## Ce qui marche, ce qui manque
 
