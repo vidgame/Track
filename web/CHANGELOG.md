@@ -15,6 +15,7 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 
 **Corrections**
 
+- « Synchroniser maintenant » affiche « Synchronisation… » dès l’appui, même quand la synchronisation attend celle d’un autre onglet ; l’état restait un instant sur « À jour », comme si rien ne s’était passé.
 - Une série assistée notée sur le téléphone ne pouvait pas être modifiée sur le site (« Série refusée »).
 - Poids et répétitions ont les mêmes limites que sur le téléphone (9 999 kg, 1 000 répétitions) : une faute de frappe comme « 15000 » ne fausse plus records et graphiques, et la série reste lisible par l’app PC.
 - Plusieurs onglets ouverts (ou l’app installée à côté d’un onglet) : une série notée dans l’un n’est plus effacée par une modification faite dans l’autre.

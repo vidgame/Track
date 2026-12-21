@@ -1001,11 +1001,14 @@ mod tests {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            assert_eq!(value_size(ui, "48", 34.0, 107.0), 34.0);
-            let size = value_size(ui, "8 051,9", 34.0, 107.0);
+            // Largeurs tirées des polices installées (Segoe UI sous Windows est plus étroite).
+            let at = |size: f32| ui.painter().layout_no_wrap("8 051,9".into(), strong(size), TEXT).size().x - 1.2 * 7.0;
+            let roomy = at(34.0) + 2.0;
+            assert_eq!(value_size(ui, "8 051,9", 34.0, roomy), 34.0);
+            let narrow = at(34.0) * 0.8;
+            let size = value_size(ui, "8 051,9", 34.0, narrow);
             assert!((20.0..34.0).contains(&size), "{size}");
-            let width = ui.painter().layout_no_wrap("8 051,9".into(), strong(size), TEXT).size().x - 1.2 * 7.0;
-            assert!(width <= 107.0, "{width}");
+            assert!(at(size) <= narrow, "{} > {narrow}", at(size));
         });
         out.textures_delta.clear(); // aucun rendu ici
     }

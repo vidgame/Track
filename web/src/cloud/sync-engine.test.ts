@@ -230,3 +230,18 @@ test("another device publishing during an upload: the sync starts again and merg
   assert.deepEqual(site.data.records.map(r => r.weight).sort(), [100, 105, 110, 112.5]);
   assert.deepEqual(cloud.snapshot!.records.map(r => r.weight).sort(), [100, 105, 110, 112.5]);
 });
+
+test("a requested sync says so at once, even while another one holds the turn", async () => {
+  const cloud = new FakeCloud();
+  const phone = new Device();
+  phone.data = structuredClone(start);
+  const sync = phone.engine(cloud);
+  await sync.triggerSync();
+  assert.equal(sync.status.kind, "upToDate");
+  const first = sync.triggerSync(), second = sync.triggerSync();
+  // Before any await: the tap on "Synchroniser maintenant" must not leave "À jour" on screen.
+  assert.equal(sync.status.kind, "syncing");
+  await first;
+  await second;
+  assert.equal(sync.status.kind, "upToDate");
+});

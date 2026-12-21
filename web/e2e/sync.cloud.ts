@@ -38,8 +38,12 @@ async function addSet(page: Page, exerciseName: string, weight: string, reps: st
 
 async function syncNow(page: Page) {
   await page.goto("#p/s");
-  await page.getByRole("button", { name: "Synchroniser maintenant" }).click();
+  const button = page.getByRole("button", { name: "Synchroniser maintenant" });
+  await expect(button).toBeEnabled({ timeout: 20_000 });
+  await button.click();
+  // The status says "Synchronisation…" from the tap on, so "À jour" is this sync's answer, not the previous one's.
   await expect(page.locator(".sync-state")).toHaveText(/À jour|fusionnées/, { timeout: 20_000 });
+  await expect(button).toBeEnabled();
 }
 
 test("a set logged in one browser reaches the other, in both directions", async ({ browser }) => {

@@ -174,6 +174,9 @@ export class SyncEngine {
 
   /** One synchronization (triggerSync). overwriteRevision: the user chose this browser's data for that revision. */
   triggerSync(overwriteRevision: string | null = null): Promise<void> {
+    // Said at once, not when the turn comes (a sync of another tab may hold the lock): "Synchroniser maintenant"
+    // showed "À jour" for a moment after the tap, as if nothing had happened.
+    if (!this.disposed) this.setStatus({ kind: "syncing" });
     return this.serialize(async () => {
       if (this.disposed) return;
       this.setStatus({ kind: "syncing" });

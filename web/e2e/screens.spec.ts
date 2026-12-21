@@ -41,8 +41,11 @@ test("exercise: Progression and Rep Max charts, point selection", async ({ page 
   await expect(page.getByRole("button", { name: "plus récent" })).toHaveAttribute("aria-pressed", "true");
   // A tap on the progression curve opens the session's best set.
   await page.getByRole("button", { name: "Progression" }).click();
-  const box = (await page.getByTestId("workout-progression-chart").locator("svg").boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + 60);
+  // The chart redraws once its width is known (ResizeObserver): click through the locator, which waits for the
+  // redrawn curve, rather than at coordinates read from one that may already be gone.
+  const curve = page.getByTestId("workout-progression-chart").locator("svg");
+  const width = await curve.evaluate(svg => svg.getBoundingClientRect().width);
+  await curve.click({ position: { x: width / 2, y: 60 } });
   await expect(page.locator("dialog[open]")).toContainText("Modifier");
 });
 
