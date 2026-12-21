@@ -2,7 +2,7 @@
 //! Mêmes proportions que les SVG de la version Electron (le dessin suit la largeur de la carte).
 
 use super::theme::*;
-use super::widgets::fade;
+use super::widgets::{Tip, fade};
 use crate::page::{Bar, COLORS, Calendar, LineChart, Scatter, Spark, WEEKDAYS, WEEKDAYS_LONG, heat_summary};
 use eframe::egui::{self, Align2, Color32, CornerRadius, Id, Mesh, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, epaint::Vertex, pos2};
 
@@ -112,7 +112,7 @@ pub fn line(ui: &mut Ui, c: &LineChart) {
     if let Some((i, p)) = hovered {
         painter.extend(Shape::dashed_line(&[pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, fade(TEXT, 0.3)), 3.0, 4.0));
         highlight(&painter, p, color, 5.0);
-        resp.on_hover_text_at_pointer(c.tooltip(&c.points[i]));
+        resp.tip_at_pointer(c.tooltip(&c.points[i]));
     }
 }
 
@@ -146,7 +146,7 @@ pub fn scatter(ui: &mut Ui, s: &Scatter) {
     painter.text(pos2(plot.center().x, rect.bottom()), Align2::CENTER_BOTTOM, s.x_unit, font, CHART_TEXT);
     if let Some((i, p)) = nearest(pts.iter().copied().enumerate(), resp.hover_pos(), 10.0) {
         highlight(&painter, p, color, 5.0);
-        resp.on_hover_text_at_pointer(s.tooltip(&s.points[i]));
+        resp.tip_at_pointer(s.tooltip(&s.points[i]));
     }
 }
 
@@ -235,7 +235,7 @@ pub fn calendar(ui: &mut Ui, c: &Calendar, id: Id) {
         }
         if let Some((i, r)) = hovered {
             p.rect_stroke(r, CornerRadius::same(radius), Stroke::new(1.5, TEXT), egui::StrokeKind::Outside);
-            resp.on_hover_text_at_pointer(c.tooltip(i));
+            resp.tip_at_pointer(c.tooltip(i));
         }
     };
     if grid_w > width {
@@ -286,7 +286,7 @@ pub fn heat(ui: &mut Ui, slots: &[[u32; 24]; 7]) {
     }
     if let Some((d, h, n, r)) = hovered {
         p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, TEXT), egui::StrokeKind::Outside);
-        resp.on_hover_text_at_pointer(format!("{} {h} h : {n} séances estimées", WEEKDAYS_LONG[d]));
+        resp.tip_at_pointer(format!("{} {h} h : {n} séances estimées", WEEKDAYS_LONG[d]));
     }
 }
 

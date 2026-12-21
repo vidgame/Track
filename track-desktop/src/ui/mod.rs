@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use theme::*;
-use widgets::Kind;
+use widgets::{Kind, Tip};
 
 /// Boîtes de dialogue de fichiers (remplaçables pour le test de fumée).
 pub trait FileDialogs {
@@ -640,7 +640,7 @@ impl App {
                 let height = (galley.size().y + 20.0).max(40.0);
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(inner.width(), height), Sense::click());
                 let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                let resp = if key.is_empty() { resp } else { resp.on_hover_text(format!("Ctrl+{key}")) };
+                let resp = if key.is_empty() { resp } else { resp.tip(format!("Ctrl+{key}")) };
                 if active {
                     ui.painter().rect_filled(r, CornerRadius::same(10), hex(0x161d17));
                     ui.painter().add(textured(r, 10, glow_texture(ui.ctx()), widgets::fade(LIME, 0.08)));
@@ -729,13 +729,10 @@ impl App {
                 if widgets::icon_button(ui, Glyph::Help, true, "Raccourcis clavier (F1)").clicked() {
                     self.dialog = Some(Dialog::Shortcuts);
                 }
-                if widgets::icon_text_button(ui, Some(Glyph::Download), "Exporter", Kind::Normal, self.payload.is_some())
-                    .on_hover_text("Ctrl+E")
-                    .clicked()
-                {
+                if widgets::icon_text_button(ui, Some(Glyph::Download), "Exporter", Kind::Normal, self.payload.is_some()).tip("Ctrl+E").clicked() {
                     self.dialog = Some(Dialog::Export);
                 }
-                if widgets::icon_text_button(ui, Some(Glyph::Upload), "Importer", Kind::Primary, !self.busy).on_hover_text("Ctrl+O").clicked() {
+                if widgets::icon_text_button(ui, Some(Glyph::Upload), "Importer", Kind::Primary, !self.busy).tip("Ctrl+O").clicked() {
                     self.import(&ctx, frame);
                 }
                 if self.account.is_some() && widgets::icon_button(ui, Glyph::Refresh, !self.busy, "Relire la sauvegarde cloud (F5)").clicked() {
@@ -854,7 +851,7 @@ impl App {
                         let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x.min(text_w), 20.0), Sense::hover());
                         ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, amber);
                         if !open {
-                            resp.on_hover_text(text.as_str());
+                            resp.tip(text.as_str());
                         }
                     }
                     if open {
@@ -1010,7 +1007,7 @@ impl App {
             }
             ui.add_space(14.0);
             let label = if self.busy { "Lecture en cours…" } else { "Continuer" };
-            if widgets::icon_text_button_full(ui, None, label, Kind::Primary, !self.busy).on_hover_text("F5").clicked() {
+            if widgets::icon_text_button_full(ui, None, label, Kind::Primary, !self.busy).tip("F5").clicked() {
                 self.sync(ctx);
             }
             ui.add_space(4.0);
@@ -1034,7 +1031,7 @@ impl App {
         }
         divider(ui, "ou");
         if widgets::icon_text_button_full(ui, Some(Glyph::Upload), "Ouvrir un fichier Track", Kind::Normal, !self.busy)
-            .on_hover_text("Ctrl+O, fichier .json ou .txt")
+            .tip("Ctrl+O, fichier .json ou .txt")
             .clicked()
         {
             self.import(ctx, frame);
@@ -1317,7 +1314,7 @@ fn glyph_label(ui: &mut Ui, glyph: icons::Glyph, label: &str) {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(18.0, 36.0), Sense::hover());
     icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), glyph, NOTE);
     widgets::describe(&resp, egui::Role::Label, true, label);
-    resp.on_hover_text(label);
+    resp.tip(label);
 }
 
 fn ellipsis(text: &str, font: egui::FontId, color: Color32, max_width: f32) -> egui::text::LayoutJob {

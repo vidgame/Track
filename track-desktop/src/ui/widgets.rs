@@ -156,7 +156,7 @@ pub fn info_tip(ui: &mut Ui, text: &str) -> Response {
     icons::glyph(ui.painter(), rect.shrink(3.0), Glyph::Info, color);
     focus_ring(ui, rect, &resp, 11);
     describe(&resp, Role::Button, true, &format!("Détails : {text}"));
-    resp.on_hover_cursor(egui::CursorIcon::Help).on_hover_text(text)
+    resp.on_hover_cursor(egui::CursorIcon::Help).tip(text)
 }
 
 /// Bouton pleine largeur, icône facultative.
@@ -212,7 +212,7 @@ pub fn icon_button(ui: &mut Ui, symbol: Glyph, enabled: bool, hint: &str) -> Res
     icons::glyph(p, Rect::from_center_size(rect.center(), Vec2::splat(18.0)), symbol, color);
     focus_ring(ui, rect, &resp, 10);
     describe(&resp, Role::Button, enabled, hint);
-    cursor(resp, enabled).on_hover_text(hint)
+    cursor(resp, enabled).tip(hint)
 }
 
 /// Contrôle segmenté : un choix parmi quelques options, chacune atteignable au clavier.
@@ -250,6 +250,28 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, options: &[(T, &str)], select
     out
 }
 
+/// Infobulles masquées sous une fenêtre de dialogue : egui garde ouverte celle d'un widget
+/// resté sous le pointeur quand le dialogue s'ouvre (Ctrl+E sur l'icône du filtre), par-dessus
+/// le dialogue.
+pub trait Tip: Sized {
+    fn tip(self, text: impl Into<egui::WidgetText>) -> Self;
+    fn tip_at_pointer(self, text: impl Into<egui::WidgetText>) -> Self;
+}
+
+impl Tip for Response {
+    fn tip(self, text: impl Into<egui::WidgetText>) -> Self {
+        if reachable(&self) { self.on_hover_text(text) } else { self }
+    }
+    fn tip_at_pointer(self, text: impl Into<egui::WidgetText>) -> Self {
+        if reachable(&self) { self.on_hover_text_at_pointer(text) } else { self }
+    }
+}
+
+/// Le widget n'est pas recouvert par une fenêtre de dialogue.
+fn reachable(resp: &Response) -> bool {
+    resp.ctx.memory(|m| m.allows_interaction(resp.layer_id))
+}
+
 /// Liste déroulante (`select`).
 pub fn combo<T: Copy + PartialEq>(
     ui: &mut Ui,
@@ -281,7 +303,7 @@ pub fn combo<T: Copy + PartialEq>(
         })
         .response;
     if shown != selected_text {
-        resp.on_hover_text(selected_text);
+        resp.tip(selected_text);
     }
     chosen
 }
@@ -693,7 +715,7 @@ pub fn label_nowrap(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::{fold, shorten};
+    use super::{Tip, fold, shorten};
     use crate::ui::theme::regular;
     use eframe::egui;
 
@@ -721,5 +743,32 @@ mod tests {
         assert_eq!(fold("Développé Couché"), "developpe couche");
         assert!(fold("Élévations latérales").contains(&fold("elevation")));
         assert!(fold("Hammer curl").contains(&fold("CURL")));
+    }
+
+    #[test]
+    fn une_infobulle_ne_reste_pas_au_dessus_d_un_dialogue() {
+        let ctx = egui::Context::default();
+        let mut events = vec![egui::Event::PointerMoved(egui::pos2(50.0, 50.0))];
+        let mut open = Vec::new();
+        for frame in 0..40 {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 400.0));
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events: std::mem::take(&mut events),
+                time: Some(frame as f64 * 0.1),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let (_, resp) = ui.allocate_exact_size(egui::vec2(100.0, 100.0), egui::Sense::hover());
+                open.push(resp.is_tooltip_open());
+                resp.tip("Groupe musculaire");
+                if frame >= 20 {
+                    egui::Modal::new(egui::Id::unique("dialogue")).show(ui.ctx(), |ui| ui.set_min_size(egui::vec2(300.0, 300.0)));
+                }
+            });
+            out.textures_delta.clear(); // aucun rendu ici
+        }
+        assert!(open[19], "l'infobulle s'ouvre au survol");
+        assert!(!open[39], "elle se ferme sous le dialogue");
     }
 }

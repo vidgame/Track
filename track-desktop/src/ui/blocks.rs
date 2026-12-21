@@ -3,7 +3,7 @@
 use super::charts;
 use super::icons::{self, Glyph};
 use super::theme::*;
-use super::widgets::{self, Kind, fade};
+use super::widgets::{self, Kind, Tip, fade};
 use crate::analysis::InsightKind;
 use crate::data::Dataset;
 use crate::page::*;
@@ -111,7 +111,7 @@ pub fn page(ui: &mut Ui, page: &Page, cx: &mut Cx) {
                 let tip = ui.interact(rect, id.with("section"), Sense::hover());
                 widgets::describe(&tip, egui::Role::Label, true, &format!("{a}. {b}"));
                 if !b.is_empty() {
-                    tip.on_hover_text(b);
+                    tip.tip(b);
                 }
                 ui.add_space(16.0);
             }
@@ -943,7 +943,7 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
                 widgets::label_nowrap(ui, text, regular(12.0), MUTED);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
-                    if widgets::button(ui, "Suivant →", Kind::Subtle, *next).on_hover_text("Page suivante du journal").clicked() {
+                    if widgets::button(ui, "Suivant →", Kind::Subtle, *next).tip("Page suivante du journal").clicked() {
                         cx.state.record_page += 1;
                         cx.dirty = true;
                     }
