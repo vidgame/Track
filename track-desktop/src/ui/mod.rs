@@ -69,13 +69,14 @@ enum Dialog {
 }
 
 /// Raccourcis clavier (affichés dans l'aide F1 et les infobulles).
-const SHORTCUTS: [(&str, &str); 11] = [
+const SHORTCUTS: [(&str, &str); 12] = [
     ("Ctrl+1 … Ctrl+9", "Aller à une page (dans l’ordre du menu)"),
     ("Ctrl+Pg. suiv. / Pg. préc.", "Page suivante / précédente"),
     ("Alt+← / Alt+→", "Revenir à la page précédente / Avancer (aussi les boutons latéraux de la souris)"),
     ("Ctrl+O", "Importer un export Track"),
     ("Glisser-déposer", "Importer un export Track lâché sur la fenêtre"),
     ("Ctrl+E", "Exporter (puis 1 à 4 pour choisir le format)"),
+    ("Ctrl+P", "Rapport PDF de la page, à imprimer ou partager"),
     ("F5", "Relire la sauvegarde cloud"),
     ("Ctrl+F", "Rechercher (exercices, journal)"),
     ("Tab / Maj+Tab, Entrée, Espace", "Parcourir et activer les contrôles"),
@@ -595,6 +596,10 @@ impl App {
         }
         if pressed(Ks::new(M::COMMAND, Key::E)) && self.payload.is_some() {
             self.dialog = Some(Dialog::Export);
+        }
+        // Le raccourci d'impression habituel : le rapport PDF de la page, prêt à imprimer.
+        if pressed(Ks::new(M::COMMAND, Key::P)) && self.payload.is_some() {
+            self.export(ctx, frame, ExportKind::Pdf);
         }
         if pressed(Ks::new(M::NONE, Key::F5)) && self.account.is_some() {
             self.sync(ctx);
@@ -1260,12 +1265,18 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             close |= dialog_head(ui, "Aller plus vite", "Raccourcis clavier", None);
             ui.add_space(24.0);
-            egui::Grid::new("shortcuts-grid").num_columns(2).spacing(Vec2::new(18.0, 12.0)).show(ui, |ui| {
-                for (keys, what) in SHORTCUTS {
-                    widgets::label_nowrap(ui, keys, strong(12.0), LIME);
-                    widgets::label(ui, what, regular(12.0), TEXT);
-                    ui.end_row();
-                }
+            // Fenêtre minimale (700 px) ou affichage agrandi : la liste défile plutôt que de sortir de l'écran.
+            let room = (ui.ctx().content_rect().height() - 260.0).max(120.0);
+            egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+                // Place de la barre de défilement, pour qu'elle ne recouvre pas la fin des lignes.
+                ui.set_max_width(ui.available_width() - 16.0);
+                egui::Grid::new("shortcuts-grid").num_columns(2).spacing(Vec2::new(18.0, 9.0)).show(ui, |ui| {
+                    for (keys, what) in SHORTCUTS {
+                        widgets::label_nowrap(ui, keys, strong(12.0), LIME);
+                        widgets::label(ui, what, regular(12.0), TEXT);
+                        ui.end_row();
+                    }
+                });
             });
             ui.add_space(22.0);
             widgets::label(ui, &format!("Track Analytics {}", version_label(env!("CARGO_PKG_VERSION"))), regular(11.0), MUTED);

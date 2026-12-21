@@ -17,6 +17,7 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - Une période sans série (historique arrêté avant les 12 dernières semaines, par exemple) l’explique en tête de page (« Aucune série du … au …. Ta dernière série date du … ») avec un bouton « Afficher tout l’historique ». Le message figure aussi dans le rapport PDF.
 - Un export sans aucune série le signale (« Cette sauvegarde ne contient aucune série… ») au lieu d’afficher des pages de zéros.
 - Retour et Avancer comme dans un navigateur : Alt+← / Alt+→, les boutons latéraux de la souris, ou la flèche à gauche du titre. Un exercice ouvert depuis un tableau ne fait plus perdre la page d’où l’on venait.
+- Ctrl+P ouvre le rapport PDF de la page, prêt à imprimer ou à partager.
 
 **Corrections**
 
@@ -25,3 +26,4 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - Fenêtre étroite : un chiffre trop large pour sa carte (« 8 051,9 pas / jour ») n’est plus coupé en deux lignes ; il est écrit un peu plus petit et l’unité passe dessous.
 - Une infobulle ouverte avant une fenêtre de dialogue (survol de l’icône du filtre, puis Ctrl+E) ne reste plus affichée par-dessus le dialogue.
 - Courbe d’un seul jour : le point est au milieu sous une seule date, au lieu de « 21 déc. · 22 déc. · 22 déc. ».
+- Fenêtre basse (700 px) : la liste des raccourcis clavier (F1) défile au lieu de sortir de l’écran.
