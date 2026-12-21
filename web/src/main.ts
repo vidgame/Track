@@ -2,11 +2,12 @@
 //   #        home              #e/<id>   one exercise
 //   #r       goals and score   #r/best   best sets
 //   #t       rest timer        #p        profile           #p/s      settings and data
+//   #e       the exercises (tablets and computers, whose screens are in src/desk)
 import "./styles.css";
 import * as store from "./store.ts";
 import { onTimer } from "./timer.ts";
 import { persist } from "./storage.ts";
-import { $, esc, icon } from "./ui/dom.ts";
+import { $, icon } from "./ui/dom.ts";
 import { homeView } from "./ui/home.ts";
 import { exerciseView } from "./ui/exercise.ts";
 import { recordsView } from "./ui/records.ts";
@@ -15,6 +16,11 @@ import { profileView } from "./ui/profile.ts";
 import * as cloud from "./cloud/session.ts";
 import { showSyncConflict } from "./ui/dialogs.ts";
 import { offerMonthlyRewind } from "./ui/rewind.ts";
+import { drawAvatar, drawRest, drawShell, isDesk, onLayoutChange, pageHead } from "./desk/shell.ts";
+import { dashboardView } from "./desk/dashboard.ts";
+import { exercisesView } from "./desk/exercises.ts";
+import { goalsView, recordsTableView } from "./desk/records.ts";
+import { drawAccount } from "./desk/account.ts";
 import { keepLoadedFiles, watchForUpdates } from "./update.ts";
 import { acceptFiles } from "./ui/fileOpen.ts";
 
@@ -23,44 +29,43 @@ const nav = $("nav.bottom");
 nav.innerHTML = [["#", "home", "Accueil", "var(--blue)"], ["#r", "trophy", "Records", "var(--purple)"], ["#t", "timer", "Pause", "var(--orange)"]]
   .map(([href, name, label, color]) => `<a href="${href}" data-tab="${href}" style="--tab:${color}">${icon(name as "home")}<span>${label}</span></a>`).join("");
 
-// Computers (styles.css, ≥ 1000 px): the profile stays in the top right corner on every page.
-const corner = document.createElement("a");
-corner.className = "avatar corner-avatar";
-corner.href = "#p";
-corner.setAttribute("aria-label", "Profil et données");
-document.body.append(corner);
-let cornerPhoto: string | null | undefined;
-function drawCorner(route: string) {
-  const photo = cloud.currentAccount()?.photo ?? null;
-  if (photo !== cornerPhoto) {
-    cornerPhoto = photo;
-    corner.innerHTML = photo ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : icon("user");
-  }
-  corner.classList.toggle("on", route === "p");
-  if (route === "p") corner.setAttribute("aria-current", "page"); else corner.removeAttribute("aria-current");
-}
-
 let dispose: (() => void) | void;
 let lastRoute = "";
 
-function render() {
-  const hash = location.hash || "#";
-  const [route, arg] = hash.slice(1).split("/");
-  const main = document.createElement("main");
+function phoneScreen(main: HTMLElement, route: string, arg: string | undefined) {
   main.dataset.route = route || "home"; // per-screen layout (styles.css, responsive layout)
-  dispose?.();
-  dispose = undefined;
   if (route === "e" && arg) dispose = exerciseView(main, Number(arg));
   else if (route === "r") recordsView(main, arg === "best" ? "best" : "goals");
   else if (route === "t") dispose = timerView(main);
   else if (route === "p") dispose = profileView(main, arg === "s" ? "settings" : "profile");
   else homeView(main);
+}
+
+function deskScreen(main: HTMLElement, route: string, arg: string | undefined): (() => void) | void {
+  if (route === "e") return exercisesView(main, arg ? Number(arg) : null);
+  if (route === "r") return arg === "best" ? recordsTableView(main) : goalsView(main);
+  if (route === "p") return profileView(main, "profile", drawAccount);
+  if (route !== "t") return dashboardView(main);
+  main.innerHTML = `${pageHead("Minuteur")}<section class="d-panel d-timer"></section>`;
+  return timerView($(".d-timer", main));
+}
+
+function render() {
+  const hash = location.hash || "#";
+  const [route, arg] = hash.slice(1).split("/");
+  const main = document.createElement("main");
+  dispose?.();
+  dispose = undefined;
+  drawShell(route, arg);
+  if (isDesk()) {
+    main.dataset.page = route || "home";
+    dispose = deskScreen(main, route, arg);
+  } else phoneScreen(main, route, arg);
   const tab = route === "r" ? "#r" : route === "t" ? "#t" : "#";
   nav.querySelectorAll<HTMLElement>("a").forEach(a => {
     a.classList.toggle("on", a.dataset.tab === tab);
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  drawCorner(route);
   const old = $("main"), focus = focusOf(old), sameScreen = hash === lastRoute;
   old.replaceWith(main);
   // A new screen starts at the top; a redraw of the same screen (data changed) keeps the position.
@@ -107,7 +112,9 @@ addEventListener("hashchange", () => {
   render();
 });
 store.onChange(() => { if (!document.querySelector("dialog[open]")) render(); else queueRedraw(); });
-onTimer(timerTab);
+onTimer(() => { timerTab(); drawRest(); });
+// A window resized, a tablet turned: the other screens take over (once an open form is closed).
+onLayoutChange(() => { if (document.querySelector("dialog[open]")) queueRedraw(); else render(); });
 
 /** A change made from a dialog is drawn once the dialog closes, so an open form is never replaced. */
 function queueRedraw() {
@@ -128,7 +135,7 @@ persist();
 // The cloud session of a previous visit, and the choice to make when both sides changed the same data.
 let shownConflict: string | null = null;
 cloud.onChange(() => {
-  drawCorner((location.hash || "#").slice(1).split("/")[0]);
+  drawAvatar();
   const conflict = cloud.sync()?.conflict;
   if (conflict && conflict.revision !== shownConflict) { shownConflict = conflict.revision; showSyncConflict(); }
 });

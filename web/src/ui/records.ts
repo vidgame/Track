@@ -35,7 +35,7 @@ export function goalTargetLabel(goal: Goal, exercise: Exercise | undefined) {
   const reps = goal.targetReps <= 1 ? "1 rep" : `${goal.targetReps} reps`;
   return exercise?.isBodyweight ? `${reps} • Leste +${formatGoalNumber(goal.targetWeight)} kg` : `${reps} • ${formatGoalNumber(goal.targetWeight)} kg`;
 }
-const goalModeLabel = (goal: Goal) => `${goal.autoValidate ? "Auto" : "Manuel"} • ${goal.exactMatch ? "Précise" : "Équivalente"}`;
+export const goalModeLabel = (goal: Goal) => `${goal.autoValidate ? "Auto" : "Manuel"} • ${goal.exactMatch ? "Précise" : "Équivalente"}`;
 
 export function recordsView(main: HTMLElement, tab: "goals" | "best") {
   const hideHeading = tab === "best" && searching;
@@ -122,7 +122,7 @@ function goalsTab(root: HTMLElement) {
 }
 
 /** The ⋯ menu of a goal: Modifier / Supprimer. */
-function goalMenu(goal: Goal) {
+export function goalMenu(goal: Goal) {
   openDialog(`<h3>${esc(goal.name)}</h3>
     <button class="btn wide menu-item" data-edit>${icon("edit")} Modifier</button>
     <button class="btn wide menu-item danger-soft" data-delete>${icon("trash")} Supprimer</button>
@@ -136,7 +136,7 @@ function goalMenu(goal: Goal) {
 }
 
 /** LevelsDialog: level, exercises (3 first, then all), every level and how it works. */
-function levelsDialog(score: ProgressionScore) {
+export function levelsDialog(score: ProgressionScore) {
   const exerciseRow = (p: ProgressionScore["exercises"][number]) =>
     `<div class="levels-row"><span>${esc(p.exercise.name)}</span><b class="purple">+${p.points.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} pts</b></div>`;
   openDialog(`<div class="levels">
@@ -169,7 +169,7 @@ function levelsDialog(score: ProgressionScore) {
   });
 }
 
-function methodsDialog() {
+export function methodsDialog() {
   openDialog(`<h3>Comment Track calcule</h3>
     <p><b>Performance (records, médailles, objectifs)</b></p>
     <p class="muted">Formule d'Epley : charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions. Ainsi, un exercice fait uniquement en séries longues a quand même un record.</p>
@@ -265,7 +265,7 @@ function bestTab(root: HTMLElement) {
 }
 
 /** PersonalRecordSheet: the record, its performance and date, favourite, share, and a way to its exercise. */
-function recordSheet(exercise: Exercise, record: WorkoutRecord, performance: number) {
+export function recordSheet(exercise: Exercise, record: WorkoutRecord, performance: number) {
   recordActionDialog(exercise, record, {
     label: `${weightLabel(exercise, record)} x ${record.reps}`,
     personalRecord: true,

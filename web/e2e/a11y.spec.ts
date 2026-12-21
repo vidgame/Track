@@ -68,6 +68,26 @@ test("no accessibility problem with data", async ({ page }) => {
   expect(found, found.join("\n")).toEqual([]);
 });
 
+test("no accessibility problem on tablets and computers", async ({ page }) => {
+  const found: string[] = [];
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const screen of ["#", "#e", "#r", "#r/best"]) {
+    await page.goto(`./${screen}`);
+    await page.locator("html[data-ready]").waitFor({ state: "attached" });
+    found.push(...await problems(page, `${screen} (vide)`));
+  }
+  await importDemo(page);
+  for (const [width, height] of [[768, 1024], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    for (const screen of ["#", "#e", "#e/1", "#e/3", "#r", "#r/best", "#t", "#p"]) {
+      await page.goto(`./${screen}`);
+      await page.waitForTimeout(200);
+      found.push(...await problems(page, `${width} ${screen}`));
+    }
+  }
+  expect(found, found.join("\n")).toEqual([]);
+});
+
 async function openLatestDay(page: import("@playwright/test").Page) {
   await page.locator("main [data-day]").first().waitFor();
   if (!await page.locator("main .setrow").count()) await page.locator("main [data-day]").first().click();
