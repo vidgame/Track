@@ -69,10 +69,11 @@ enum Dialog {
 }
 
 /// Raccourcis clavier (affichés dans l'aide F1 et les infobulles).
-const SHORTCUTS: [(&str, &str); 9] = [
+const SHORTCUTS: [(&str, &str); 10] = [
     ("Ctrl+1 … Ctrl+9", "Aller à une page (dans l’ordre du menu)"),
     ("Ctrl+Pg. suiv. / Pg. préc.", "Page suivante / précédente"),
     ("Ctrl+O", "Importer un export Track"),
+    ("Glisser-déposer", "Importer un export Track lâché sur la fenêtre"),
     ("Ctrl+E", "Exporter (puis 1 à 4 pour choisir le format)"),
     ("F5", "Relire la sauvegarde cloud"),
     ("Ctrl+F", "Rechercher (exercices, journal)"),
@@ -114,6 +115,14 @@ pub struct App {
     /// minuit même si la fenêtre reste ouverte.
     today: i32,
     smoke: Option<smoke::Smoke>,
+    /// Fichier donné au lancement (« Ouvrir avec », ou déposé sur l'icône) : importé dès que la
+    /// restauration du profil est terminée.
+    pending_open: Option<PathBuf>,
+    /// Fichiers transmis par une seconde instance lancée avec un fichier pendant que la fenêtre
+    /// est ouverte.
+    opened_files: Option<std::sync::mpsc::Receiver<PathBuf>>,
+    /// Préférences d'affichage telles qu'enregistrées dans le profil.
+    saved_prefs: crate::prefs::Preferences,
 }
 
 impl App {
@@ -145,7 +154,16 @@ impl App {
             focus_search: false,
             today: 0,
             smoke,
+            pending_open: None,
+            opened_files: None,
+            saved_prefs: crate::prefs::Preferences::default(),
         };
+        // Page, période et filtres du dernier lancement (sauf pour le test de fumée, qui part des
+        // réglages par défaut).
+        if app.smoke.is_none() {
+            app.saved_prefs = crate::prefs::Preferences::load(app.backend.storage().dir());
+            app.saved_prefs.apply(&mut app.state);
+        }
         app.state.set_dates(None, time::now_ms());
         app.today = app.current_day();
         app.task(&cc.egui_ctx, |b, tx| {
@@ -311,11 +329,72 @@ impl App {
             return;
         }
         let Some(path) = self.dialogs.open(frame) else { return };
+        self.import_path(ctx, path);
+    }
+
+    fn import_path(&mut self, ctx: &egui::Context, path: PathBuf) {
         self.task(ctx, move |b, tx| {
             let p = b.import(&path)?;
             let _ = tx.send(Msg::Loaded(p, "Historique Track importé. Les analyses sont prêtes."));
             Ok(())
         });
+    }
+
+    /// Fichier à importer au lancement (argument de la ligne de commande).
+    pub fn open_on_start(&mut self, path: PathBuf) {
+        self.pending_open = Some(path);
+    }
+
+    /// Fichiers que les instances suivantes demandent d'ouvrir (voir `instance`).
+    pub fn receive_files(&mut self, files: std::sync::mpsc::Receiver<PathBuf>) {
+        self.opened_files = Some(files);
+    }
+
+    /// Glisser-déposer d'un export Track sur la fenêtre : un voile l'annonce pendant le survol,
+    /// le fichier lâché est importé comme avec « Importer Track ».
+    fn file_drop(&mut self, ctx: &egui::Context) {
+        // Le dernier fichier demandé l'emporte sur un éventuel fichier encore en attente.
+        if let Some(path) = self.opened_files.as_ref().and_then(|rx| rx.try_iter().last()) {
+            self.dialog = None;
+            self.pending_open = Some(path);
+        }
+        if let Some(path) = self.pending_open.take() {
+            if self.busy {
+                self.pending_open = Some(path);
+            } else {
+                self.import_path(ctx, path);
+            }
+        }
+        let (hovering, dropped) =
+            ctx.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()));
+        if hovering {
+            let screen = ctx.content_rect();
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("depot")));
+            painter.rect_filled(screen, CornerRadius::ZERO, Color32::from_black_alpha(190));
+            let zone = screen.shrink(28.0);
+            painter.rect_stroke(zone, CornerRadius::same(24), Stroke::new(2.0, LIME), egui::StrokeKind::Inside);
+            painter.text(zone.center() - Vec2::new(0.0, 14.0), egui::Align2::CENTER_CENTER, "Dépose ton export Track", strong(24.0), TEXT);
+            painter.text(
+                zone.center() + Vec2::new(0.0, 22.0),
+                egui::Align2::CENTER_CENTER,
+                "Fichier JSON de l’app (Profil → Exporter mes données) ou export « Analyser avec une IA »",
+                regular(14.0),
+                MUTED,
+            );
+        }
+        let Some(path) = dropped_import(&dropped) else {
+            if !dropped.is_empty() {
+                self.show_toast("Ce fichier ne peut pas être lu ici : dépose-le depuis l’explorateur de fichiers.".into(), true);
+            }
+            return;
+        };
+        if dropped.len() > 1 {
+            self.show_toast("Un seul fichier à la fois : seul le premier est importé.".into(), false);
+        }
+        if self.dialog.is_some() {
+            self.dialog = None;
+        }
+        self.import_path(ctx, path);
     }
 
     fn sync(&mut self, ctx: &egui::Context) {
@@ -520,12 +599,12 @@ impl App {
             let g = ui.painter().layout_job(job);
             let gw = g.size().x;
             ui.painter().galley(pos2(icon.right() + 12.0, icon.center().y - g.size().y / 2.0), g, TEXT);
-            // Pastille « Alpha » : à côté du nom si la place le permet, sinon sous le logo.
+            // Pastille « Bêta » : à côté du nom si la place le permet, sinon sous le logo.
             let badge_x = icon.right() + 12.0 + gw + 8.0;
             if !narrow {
-                widgets::alpha_badge(ui.painter(), pos2(badge_x, icon.center().y));
+                widgets::stage_badge(ui.painter(), pos2(badge_x, icon.center().y));
             } else {
-                widgets::alpha_badge(ui.painter(), pos2(icon.right() + 12.0, icon.bottom() + 12.0));
+                widgets::stage_badge(ui.painter(), pos2(icon.right() + 12.0, icon.bottom() + 12.0));
             }
             ui.add_space(34.0);
             for (i, page) in PageId::NAV.into_iter().enumerate() {
@@ -1124,6 +1203,8 @@ impl App {
                     ui.end_row();
                 }
             });
+            ui.add_space(22.0);
+            widgets::label(ui, &format!("Track Analytics {}", version_label(env!("CARGO_PKG_VERSION"))), regular(11.0), MUTED);
         });
         if close || resp.should_close() {
             self.dialog = None;
@@ -1252,7 +1333,7 @@ fn showcase(ui: &mut Ui, area: Rect) {
     let g = p.layout_job(job);
     let gw = g.size().x;
     p.galley(pos2(logo.right() + 12.0, logo.center().y - g.size().y / 2.0), g, TEXT);
-    widgets::alpha_badge(&p, pos2(logo.right() + 12.0 + gw + 10.0, logo.center().y));
+    widgets::stage_badge(&p, pos2(logo.right() + 12.0 + gw + 10.0, logo.center().y));
     // Accroche.
     let x = area.left() + pad;
     let text_w = (area.width() - 2.0 * pad).min(520.0);
@@ -1392,6 +1473,7 @@ impl eframe::App for App {
             self.smoke = Some(smoke);
         }
         self.shortcuts(&ctx, frame);
+        self.file_drop(&ctx);
         let width = ctx.content_rect().width();
         let narrow = width < 1200.0;
         let sidebar = if narrow { 200.0 } else { 236.0 };
@@ -1410,6 +1492,22 @@ impl eframe::App for App {
             None => {}
         }
         self.toast_ui(&ctx, sidebar);
+        self.save_prefs();
+    }
+}
+
+impl App {
+    /// Enregistre les préférences d'affichage quand elles ont changé (pas à chaque image).
+    fn save_prefs(&mut self) {
+        if self.smoke.is_some() {
+            return;
+        }
+        let now = crate::prefs::Preferences::of(&self.state);
+        if now != self.saved_prefs {
+            // Un profil en lecture seule ne doit pas empêcher d'utiliser l'application.
+            let _ = now.save(self.backend.storage().dir());
+            self.saved_prefs = now;
+        }
     }
 }
 
@@ -1474,5 +1572,44 @@ impl App {
             self.rebuild();
         }
         self.notices.clone()
+    }
+}
+
+/// Premier fichier déposé qui a un vrai chemin sur le disque (un chemin relatif réduit au nom
+/// du fichier ne permet pas de le relire : il n'est pas importé).
+pub fn dropped_import(files: &[PathBuf]) -> Option<PathBuf> {
+    files.iter().find(|p| p.is_absolute()).cloned()
+}
+
+/// « 2.0.0-rc.1 » → « 2.0 RC 1 », « 2.0.0 » → « 2.0 » (même règle que les sites web).
+pub fn version_label(version: &str) -> String {
+    let (core, pre) = version.split_once('-').map_or((version, None), |(c, p)| (c, Some(p)));
+    let core = core.strip_suffix(".0").unwrap_or(core);
+    match pre.and_then(|p| p.split_once('.')) {
+        Some(("rc", n)) => format!("{core} RC {n}"),
+        Some(("beta", n)) => format!("{core} bêta {n}"),
+        _ => core.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_labels() {
+        assert_eq!(version_label("2.0.0-rc.1"), "2.0 RC 1");
+        assert_eq!(version_label("2.0.0"), "2.0");
+        assert_eq!(version_label("2.1.3"), "2.1.3");
+        assert_eq!(version_label("2.0.0-beta.2"), "2.0 bêta 2");
+    }
+
+    #[test]
+    fn only_dropped_files_with_a_path_are_imported() {
+        let root = std::env::temp_dir();
+        let (a, b) = (root.join("a.json"), root.join("b.json"));
+        assert_eq!(dropped_import(&[]), None);
+        assert_eq!(dropped_import(&[PathBuf::from("x.json")]), None);
+        assert_eq!(dropped_import(&[PathBuf::from("x.json"), a.clone(), b]), Some(a));
     }
 }
