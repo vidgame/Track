@@ -49,6 +49,25 @@ test("exercise: Progression and Rep Max charts, point selection", async ({ page 
   await expect(page.locator("dialog[open]")).toContainText("Modifier");
 });
 
+// The chart redraws once laid out (ResizeObserver). A tap whose press and release straddle a redraw has its click
+// on the chart's host, not in the curve, and was lost.
+test("a tap on the curve during a redraw still opens the session", async ({ page }) => {
+  await page.goto("#e/1");
+  const host = page.getByTestId("workout-progression-chart").locator("svg").locator("..");
+  await expect(host.locator("svg")).toBeVisible();
+  const box = await host.locator("svg").evaluate(svg => { const r = svg.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; });
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  await page.mouse.down();
+  // Redraw while the button is down (the arrow keys redraw the curve, as a resize does).
+  await host.locator("svg").evaluate(svg => {
+    (svg as SVGElement & { old?: boolean }).old = true;
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  });
+  await expect.poll(() => host.locator("svg").evaluate(svg => !(svg as SVGElement & { old?: boolean }).old)).toBe(true);
+  await page.mouse.up();
+  await expect(page.locator("dialog[open]")).toContainText("Modifier");
+});
+
 test("records: progression card, levels, goals and personal records", async ({ page }) => {
   await page.goto("#r");
   await expect(page.locator(".level-card")).toContainText("TA PROGRESSION");

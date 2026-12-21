@@ -15,6 +15,7 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 
 **Corrections**
 
+- Un appui sur la courbe d’un exercice pendant qu’elle se redessine (juste après l’ouverture de l’écran, surtout sur un téléphone lent) était perdu : il ouvre maintenant la séance touchée.
 - « Synchroniser maintenant » affiche « Synchronisation… » dès l’appui, même quand la synchronisation attend celle d’un autre onglet ; l’état restait un instant sur « À jour », comme si rien ne s’était passé.
 - Une série assistée notée sur le téléphone ne pouvait pas être modifiée sur le site (« Série refusée »).
 - Poids et répétitions ont les mêmes limites que sur le téléphone (9 999 kg, 1 000 répétitions) : une faute de frappe comme « 15000 » ne fausse plus records et graphiques, et la série reste lisible par l’app PC.
