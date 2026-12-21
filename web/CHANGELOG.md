@@ -18,4 +18,4 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 - Synchronisation : quand un autre appareil sauvegarde au même moment, Track fusionne au lieu d’afficher « La sauvegarde cloud a changé. Relance la synchronisation. ».
 - Sur iPhone, l’app installée qui revient de l’arrière-plan pouvait perdre l’accès à ses données jusqu’au rechargement : Track rouvre la connexion et enregistre quand même.
 - Stockage du navigateur plein : un message clair remplace l’erreur technique du navigateur.
-- Accessibilité : contrastes renforcés, liens soulignés, minuteur correctement annoncé par les lecteurs d’écran.
+- Accessibilité : contrastes renforcés (dont la catégorie choisie d’un exercice), liens soulignés, minuteur correctement annoncé par les lecteurs d’écran, interrupteur « Validation auto » d’un objectif utilisable au clavier sans contrôle imbriqué.

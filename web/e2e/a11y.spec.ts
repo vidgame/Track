@@ -27,9 +27,44 @@ test("no serious accessibility problem with data", async ({ page }) => {
     await page.waitForTimeout(300);
     found.push(...await problems(page, screen));
   }
-  // Dialogs: a new set, and the actions of a set.
-  await page.goto("./#e/1");
-  await page.getByRole("button", { name: "Nouvelle série" }).click();
-  found.push(...await problems(page, "#e/1 nouvelle série"));
+  // Dialogs: each one the screens open.
+  const dialogs: [string, string, string][] = [
+    ["#", "main [data-add]", "nouvel exercice"],
+    ["#e/1", "main [data-add]", "nouvelle série"],
+    ["#e/1", "main [data-edit]", "modifier l’exercice"],
+    ["#e/1", "main [data-analysis]", "analyse IA"],
+    ["#e/1", "main [data-methods]", "méthodes de calcul"],
+    ["#e/1", "main .setrow", "actions d’une série"],
+    ["#r", "main [data-add-goal]", "nouvel objectif"],
+    ["#r", "main [data-levels]", "niveaux"],
+    ["#r", "main [data-goal-menu]", "options d’un objectif"],
+  ];
+  for (const [screen, opener, label] of dialogs) {
+    await page.goto(`./${screen}`);
+    if (opener.includes("setrow")) await openLatestDay(page);
+    await page.locator(opener).first().click();
+    found.push(...await dialogProblems(page, `${screen} ${label}`));
+  }
+  // Reached from the actions of a set: sharing it, editing it.
+  for (const [action, label] of [["[data-share]", "partage"], ["[data-edit-set]", "modifier la série"]]) {
+    await page.goto("./#e/1");
+    await openLatestDay(page);
+    await page.locator("main .setrow").first().click();
+    await page.locator(`dialog[open] ${action}`).click();
+    found.push(...await dialogProblems(page, `#e/1 ${label}`));
+  }
   expect(found, found.join("\n")).toEqual([]);
 });
+
+async function openLatestDay(page: import("@playwright/test").Page) {
+  await page.locator("main [data-day]").first().waitFor();
+  if (!await page.locator("main .setrow").count()) await page.locator("main [data-day]").first().click();
+}
+
+async function dialogProblems(page: import("@playwright/test").Page, label: string) {
+  await page.locator("dialog[open]").last().waitFor();
+  await page.waitForTimeout(200);
+  const found = await problems(page, label);
+  await page.keyboard.press("Escape");
+  return found;
+}

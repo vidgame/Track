@@ -450,7 +450,7 @@ nav.bottom a.on svg.i { background: color-mix(in srgb, var(--tab) 20%, transpare
 .cat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .cat-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; border-radius: 8px; border: 0; background: var(--elevated); color: var(--gray); font-size: 11px; cursor: pointer; }
 .cat-tile img { width: 24px; height: 24px; object-fit: contain; }
-.cat-tile.on { background: var(--cat); color: #fff; }
+.cat-tile.on { background: color-mix(in srgb, var(--cat) 24%, var(--elevated)); box-shadow: inset 0 0 0 2px var(--cat); color: var(--text); }
 
 /* ---------- goal dialog (PremiumGoalDialog) ---------- */
 .goal-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }

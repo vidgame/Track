@@ -457,7 +457,7 @@ export function goalDialog(existing?: Goal) {
         <button type="button" class="icon-btn" data-search aria-label="Rechercher">${icon("search")}</button>
         <button type="button" class="link-btn danger" data-unlink>Retirer</button>
       </div>
-      <div class="auto-card" role="button" tabindex="0">
+      <div class="auto-card">
         <span><b>Validation auto</b><small class="auto-state"></small></span>
         <label class="toggle purple"><input type="checkbox" role="switch" name="auto" aria-label="Validation auto"><i></i></label>
       </div>
@@ -504,8 +504,9 @@ export function goalDialog(existing?: Goal) {
     $("[data-unlink]", d).addEventListener("click", () => { linked = null; warning = false; draw(); });
     auto.addEventListener("change", () => setAuto(auto.checked));
     const card = $(".auto-card", d);
+    // The whole card is a large target for the pointer; the switch inside it is the one control for the keyboard and
+    // screen readers (a focusable card around it would nest one control in another).
     card.addEventListener("click", event => { if (!(event.target as Element).closest(".toggle")) setAuto(!autoValidate); });
-    card.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setAuto(!autoValidate); } });
     d.querySelectorAll<HTMLElement>("[data-exact]").forEach(b => b.addEventListener("click", () => { exactMatch = b.dataset.exact === "true"; draw(); }));
     form.addEventListener("input", draw);
     draw();
