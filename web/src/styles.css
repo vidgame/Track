@@ -100,7 +100,7 @@ svg.i.trend { width: 16px; height: 16px; }
 .trend-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; padding: 4px 7px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .trend-pill svg.i.trend { width: 14px; height: 14px; color: inherit; }
 .trend-pill.up { color: color-mix(in srgb, var(--green) 85%, transparent); background: color-mix(in srgb, var(--green) 2.5%, transparent); }
-.trend-pill.down { color: color-mix(in srgb, var(--red) 85%, transparent); background: color-mix(in srgb, var(--red) 2.5%, transparent); }
+.trend-pill.down { color: var(--red); background: color-mix(in srgb, var(--red) 2.5%, transparent); }
 .chev { color: var(--dark-gray); display: flex; }
 .chev svg.i { width: 20px; height: 20px; }
 
@@ -200,7 +200,7 @@ dialog .actions .btn { flex: 1; }
 .daycard-head .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .daycard-top { display: flex; align-items: center; gap: 8px; }
 .daycard-top .log-when { flex: 1; }
-.pill { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
+.pill { color: color-mix(in srgb, var(--accent) 80%, #fff); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
 .daycard-label { color: var(--gray); font-size: 10px; font-weight: 600; margin: 10px 0 3px; letter-spacing: .02em; }
 .expand { color: var(--accent); display: flex; transition: transform .15s; transform: rotate(90deg); }
 [aria-expanded=true] .expand { transform: rotate(-90deg); }
@@ -275,7 +275,7 @@ dialog .actions .btn { flex: 1; }
 .records-empty b { display: block; font-size: 16px; font-weight: 600; margin-top: 16px; }
 .records-empty p { color: var(--gray); font-size: 12px; line-height: 1.6; margin: 8px 0 0; }
 .fab.extended { width: auto; padding: 0 20px 0 16px; gap: 8px; display: flex; align-items: center; font-weight: 600; font-size: 13px; }
-.fab.purple { background: var(--purple); color: var(--text); }
+.fab.purple { background: var(--purple); color: #000; }
 .section-title.best { margin-top: 24px; }
 .chip.rec { background: var(--card); border-color: #fafafa0e; color: var(--gray); font-size: 12px; font-weight: 500; min-height: 32px; padding: 6px 16px; }
 .chip.rec.on { background: color-mix(in srgb, var(--accent) 8%, var(--card)); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
@@ -509,14 +509,14 @@ h2.overline { display: block; margin: 26px 4px 10px; }
 .text-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin: 16px auto 0; border: 0; background: none; color: var(--gray); font-size: 13px; cursor: pointer; text-decoration: none; }
 .text-btn.danger { color: var(--red); }
 .sign-in { margin-top: 16px; }
-.profile-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: #5b6170; font-size: 10px; }
+.profile-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: var(--dark-gray); font-size: 10px; }
 .profile-foot .text-btn { margin: 0; font-size: 12px; }
 .settings-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
 .settings-head h1 { margin: 0; font-size: 24px; }
 .settings-head small { color: var(--gray); font-size: 12px; }
 .icon-btn.round { width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--elevated) 60%, transparent); }
 .pro-row.setting small { display: block; color: var(--gray); font-size: 12px; font-weight: 400; }
-.about a { color: var(--blue); }
+.about a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
 .action-row .grow { flex: 1; }
 
 /* Share card (LiftShareDialog): preview, switches, then save or share. */

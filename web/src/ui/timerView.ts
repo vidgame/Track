@@ -25,9 +25,9 @@ export function timerView(main: HTMLElement): () => void {
       <button class="link orange" data-notify hidden>Me notifier si l’onglet est en arrière-plan</button>
     </div>
     <div class="timer-card">
-      <button class="ring" data-custom aria-label="Choisir un temps personnalisé">
+      <button class="ring" data-custom>
         <svg viewBox="0 0 254 254" aria-hidden="true"><circle class="track" cx="127" cy="127" r="${R}"/><circle class="value" cx="127" cy="127" r="${R}" stroke-dasharray="${C}"/></svg>
-        <span class="time" role="timer" aria-live="off"><b></b><span></span></span>
+        <span class="time" role="timer" aria-live="off"><b></b><span></span></span><span class="sr-only"> : choisir un temps personnalisé</span>
       </button>
     </div>
     <div class="timer-controls">
