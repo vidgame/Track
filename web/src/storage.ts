@@ -117,10 +117,19 @@ export function replaceSnapshot(next: Snapshot, previous: Snapshot, source: stri
 export const restoreCopies = () => run<RestoreCopy[]>("readonly", s => s.getAll(IDBKeyRange.bound("before_restore:", "before_restore:\uffff")))
   .then(list => (list ?? []).sort((a, b) => b.at - a.at));
 
-/** Erases everything this site keeps in the browser (data, copies, preferences). */
-export async function eraseAll() {
-  await run("readwrite", s => { s.clear(); });
+/**
+ * Erases everything this site keeps in the browser (data, copies, preferences); resolves with the new revision. The
+ * revision is not erased but moved on, in the same transaction: started again from 0, it could come back to the
+ * number another open tab holds, and that tab would then take its old data for the current one and write it back.
+ */
+export async function eraseAll(): Promise<number> {
+  let rev: IDBRequest<number | undefined> | undefined;
+  await run("readwrite", s => {
+    rev = s.get(REV) as IDBRequest<number | undefined>;
+    rev.onsuccess = () => { s.clear(); s.put((rev!.result ?? 0) + 1, REV); };
+  });
   for (const key of Object.keys(localStorage)) if (key.startsWith("track.")) localStorage.removeItem(key);
+  return (rev?.result ?? 0) + 1;
 }
 
 /** Asks the browser not to evict the data under storage pressure (granted silently to installed apps). */

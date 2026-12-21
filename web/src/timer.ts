@@ -30,7 +30,13 @@ const save = () => { setPref("timer", state); listeners.forEach(l => l()); };
 // One timer for all the tabs (and the installed app next to a tab): started, paused or changed in one, the others
 // show it at once.
 addEventListener("storage", event => {
-  if (event.key === "track.timer") { state = saved(); listeners.forEach(l => l()); }
+  if (event.key === "track.timer") {
+    const before = state;
+    state = saved();
+    // Another tab saw the end first: this tab is a candidate to ring as well (ringOnce picks one).
+    if (!before.rang && before.endAt != null && state.rang) ringOnce();
+    listeners.forEach(l => l());
+  }
   else if (event.key === "track.timerMuted") listeners.forEach(l => l());
 });
 
@@ -94,14 +100,25 @@ function ring() {
   }
 }
 
-/** Each open tab sees the end: only the first one to get there rings (the others find the lock taken). */
+/** Whether this tab can be heard: shown, and its sound allowed by a tap (or muted: then sound does not matter). */
+const audible = () => !document.hidden && (muted() || audio?.state === "running");
+
+/**
+ * Every open tab is a candidate when the run ends (its own clock, or the end saved by another tab): only one rings,
+ * the first to take the lock. A tab that can be heard asks at once; the others wait a moment, so the tab in front of
+ * the user, where sound was unlocked by a tap, rings rather than a background tab that would ring silently. When no
+ * tab can be heard, one of them still rings (vibration, notification).
+ */
 function ringOnce() {
   if (!navigator.locks) return ring();
-  navigator.locks.request("track-timer-ring", { ifAvailable: true }, async lock => {
-    if (!lock) return;
-    ring();
-    await new Promise(done => setTimeout(done, 5000)); // the other tabs reach the end within a second or so
-  }).catch(() => ring());
+  const locks = navigator.locks;
+  setTimeout(() => {
+    locks.request("track-timer-ring", { ifAvailable: true }, async lock => {
+      if (!lock) return;
+      ring();
+      await new Promise(done => setTimeout(done, 5000)); // longer than the wait of the tabs that cannot be heard
+    }).catch(() => ring());
+  }, audible() ? 0 : 1500);
 }
 
 /** Browsers only allow sound after a user gesture: the AudioContext is created on the first tap. */

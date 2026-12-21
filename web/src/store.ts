@@ -3,7 +3,7 @@
 import { emptySnapshot, type Exercise, type Goal, type Snapshot, type WorkoutRecord } from "./domain/model.ts";
 import { recordMatchesGoal, validNewRecord } from "./domain/workout.ts";
 import { existingFavorites, validate } from "./domain/snapshot.ts";
-import { readRevision, readSnapshotAndRevision, replaceSnapshot, writeSnapshot } from "./storage.ts";
+import { eraseAll as eraseStorage, readRevision, readSnapshotAndRevision, replaceSnapshot, writeSnapshot } from "./storage.ts";
 
 let state: Snapshot = emptySnapshot();
 const listeners = new Set<() => void>();
@@ -226,5 +226,16 @@ export function replaceAll(next: Snapshot, source: string) {
     written(next, await replaceSnapshot(next, state, source));
     listeners.forEach(l => l());
     editListeners.forEach(l => l());
+  }));
+}
+
+/**
+ * Erases everything kept in this browser, under the lock shared by the tabs, and tells the other tabs: they show the
+ * empty data at once instead of keeping the old one in memory.
+ */
+export function eraseAll() {
+  return serial(() => shared(async () => {
+    written(emptySnapshot(), await eraseStorage());
+    listeners.forEach(l => l());
   }));
 }

@@ -207,7 +207,13 @@ test("errors become statuses: slow connection, newer app required, refused acces
   assert.match((e2.status as any).detail, /Accès refusé/);
 });
 
-test("another device publishing during an upload: the sync starts again and merges, no error", async () => {
+test("another device publishing during an upload: the sync starts again and merges, no error", async (t) => {
+  // Two devices here share one process: with Node's Web Locks (Node 24) the phone would wait for the site's sync lock,
+  // which only the tabs of one browser share. Each device keeps its own engine queue.
+  if ((globalThis.navigator as Navigator | undefined)?.locks) {
+    Object.defineProperty(navigator, "locks", { value: undefined, configurable: true });
+    t.after(() => { delete (navigator as { locks?: unknown }).locks; });
+  }
   const cloud = new FakeCloud();
   const phone = new Device();
   phone.data = structuredClone(start);

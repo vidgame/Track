@@ -20,6 +20,8 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 - Une série assistée notée sur le téléphone ne pouvait pas être modifiée sur le site (« Série refusée »).
 - Poids et répétitions ont les mêmes limites que sur le téléphone (9 999 kg, 1 000 répétitions) : une faute de frappe comme « 15000 » ne fausse plus records et graphiques, et la série reste lisible par l’app PC.
 - Plusieurs onglets ouverts (ou l’app installée à côté d’un onglet) : une série notée dans l’un n’est plus effacée par une modification faite dans l’autre.
+- « Effacer les données de ce navigateur » dans un onglet : les autres onglets ouverts affichent aussitôt des données vides, au lieu de garder les anciennes et de pouvoir les réécrire plus tard.
+- Minuteur ouvert dans plusieurs onglets : la fin sonne dans l’onglet où tu as touché l’écran, plutôt que dans un onglet en arrière-plan qui n’a pas le droit de jouer un son.
 - Hors ligne dès la première visite : sans réseau, Track s’ouvrait seulement si le site avait déjà été visité deux fois.
 - Synchronisation : quand un autre appareil sauvegarde au même moment, Track fusionne au lieu d’afficher « La sauvegarde cloud a changé. Relance la synchronisation. ».
 - Sur iPhone, l’app installée qui revient de l’arrière-plan pouvait perdre l’accès à ses données jusqu’au rechargement : Track rouvre la connexion et enregistre quand même.

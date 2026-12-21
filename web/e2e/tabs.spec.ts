@@ -66,3 +66,77 @@ test("the rest timer is the same in every tab, and its end rings once", async ({
   const rings = (p: typeof a) => p.evaluate(() => (window as unknown as { rings: number }).rings);
   expect((await rings(a)) + (await rings(b))).toBe(1);
 });
+
+test("the end rings in the tab whose sound was allowed by a tap, not in one that would ring silently", async ({ context }) => {
+  // Sound needs a tap in the tab (autoplay rules): a fake AudioContext, suspended until resumed, counts the beeps.
+  await context.addInitScript(() => {
+    const w = window as unknown as { beeps: number; rings: number };
+    w.beeps = 0;
+    w.rings = 0;
+    navigator.vibrate = () => { w.rings++; return true; };
+    class FakeAudio {
+      state = "suspended";
+      currentTime = 0;
+      destination = {};
+      resume() { this.state = "running"; return Promise.resolve(); }
+      createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (x: unknown) => x }; }
+      createOscillator() {
+        return { frequency: {}, connect: (x: unknown) => x, start: () => { if (this.state === "running") w.beeps++; }, stop() {} };
+      }
+    }
+    (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudio;
+  });
+  const a = await context.newPage(), b = await context.newPage();
+  await a.goto("./#t");
+  await a.evaluate(() => localStorage.setItem("track.timer", JSON.stringify({ total: 2, endAt: null, pausedLeft: 2, rang: false })));
+  await a.reload();
+  await b.goto("./#t");
+  await expect(b.locator(".time span")).not.toHaveText("En cours");
+  // Started by a tap in the first tab only: the second one has never been touched.
+  await a.getByRole("button", { name: "Démarrer" }).click();
+  await expect(b.locator(".time span")).toHaveText("En cours");
+  // The untouched tab sees the end first: the tab with sound is kept busy across it, as a tab whose clock ticks later.
+  await a.evaluate(() => { const until = (JSON.parse(localStorage.getItem("track.timer")!) as { endAt: number }).endAt + 600; while (Date.now() < until) { /* busy */ } });
+  await expect(a.locator(".time span")).toHaveText("Terminé", { timeout: 8000 });
+  await expect(b.locator(".time span")).toHaveText("Terminé");
+  await a.waitForTimeout(2500);
+  const count = (p: typeof a, key: "beeps" | "rings") => p.evaluate(k => (window as unknown as Record<string, number>)[k], key);
+  expect(await count(a, "beeps")).toBe(3);
+  expect(await count(b, "beeps")).toBe(0);
+  expect((await count(a, "rings")) + (await count(b, "rings"))).toBe(1);
+});
+
+test("data erased in one tab: the other tab shows it at once and never writes its old data back", async ({ context }) => {
+  // Without reloading the page: a reload would read the data again and hide the problem.
+  const create = async (page: Page, search: string, name: string) => {
+    if (!page.url().endsWith("/") && !page.url().endsWith("#")) await page.goto("./#");
+    await page.getByRole("button", { name: "Ajouter" }).click();
+    const dialog = page.locator("dialog[open]");
+    await dialog.getByRole("searchbox", { name: "Rechercher un exercice" }).fill(search);
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await dialog.getByRole("button", { name: "Créer" }).click();
+    await expect(page).toHaveURL(/#e\/\d+$/);
+  };
+  const a = await context.newPage();
+  await a.goto("./");
+  await create(a, "squat", "Squat");
+  const b = await context.newPage();
+  await b.goto("./");
+  await expect(b.getByText("Squat", { exact: true })).toBeVisible();
+
+  await a.goto("./#p/s");
+  await a.getByRole("button", { name: "Effacer les données de ce navigateur" }).click();
+  await a.locator("dialog[open]").getByRole("button", { name: "Effacer" }).click();
+  // The other tab follows at once.
+  await expect(b.getByText("Bienvenue dans Track")).toBeVisible();
+  await a.goto("./#");
+  await expect(a.getByText("Bienvenue dans Track")).toBeVisible();
+
+  // As many changes after the erase as before it: the tab left open must not take its old data for the current one.
+  await create(a, "dips", "Dips Poids de corps");
+  await create(b, "tractions", "Tractions Poids de corps");
+  await a.goto("./");
+  await expect(a.getByText("Dips", { exact: true })).toBeVisible();
+  await expect(a.getByText("Tractions", { exact: true })).toBeVisible();
+  await expect(a.getByText("Squat", { exact: true })).toHaveCount(0);
+});

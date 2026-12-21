@@ -6,7 +6,7 @@ import { parseWeight } from "../domain/workout.ts";
 import * as cloud from "../cloud/session.ts";
 import { isUpToDate, syncLabel } from "../cloud/sync-engine.ts";
 import * as store from "../store.ts";
-import { eraseAll, restoreCopies } from "../storage.ts";
+import { restoreCopies } from "../storage.ts";
 import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { analysisDialog } from "./analysis.ts";
 import { rewindLibrary } from "./rewind.ts";
@@ -242,7 +242,7 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
       else toast("Utilise le menu du navigateur : « Installer l’application » ou « Ajouter à l’écran d’accueil ».");
     } else if (t.closest("[data-erase]")) {
       if (await confirmDialog("Effacer les données de ce navigateur ?", "Exercices, séries, objectifs, copies et réglages de ce site seront supprimés de ce navigateur. Ta sauvegarde cloud et le téléphone ne sont pas touchés.", "Effacer")) {
-        await eraseAll();
+        await store.eraseAll();
         location.reload();
       }
     } else if (t.closest("[data-cloud-out]")) {
