@@ -1,5 +1,5 @@
-// Accessibility: axe-core on every screen with the demo data, and on the empty first visit. Serious and critical
-// problems fail the test.
+// Accessibility: axe-core on every screen and dialog with the demo data, and on the empty first visit. Any problem
+// fails the test, minor ones included (none is left).
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { importDemo } from "./helpers.ts";
@@ -8,18 +8,18 @@ const SCREENS = ["#", "#e/1", "#e/3", "#r", "#r/best", "#t", "#p", "#p/s"];
 
 async function problems(page: import("@playwright/test").Page, label: string) {
   const { violations } = await new AxeBuilder({ page }).analyze();
-  return violations.filter(v => v.impact === "serious" || v.impact === "critical")
+  return violations
     .map(v => `${label} ${v.id}: ${v.help}\n    ${v.nodes.slice(0, 4).map(n => `${n.target.join(" ")} — ${n.failureSummary?.split("\n").slice(1, 2).join("")}`).join("\n    ")}`);
 }
 
-test("no serious accessibility problem on the first visit", async ({ page }) => {
+test("no accessibility problem on the first visit", async ({ page }) => {
   await page.goto("./");
   await page.locator("html[data-ready]").waitFor({ state: "attached" });
   const found = await problems(page, "# (vide)");
   expect(found, found.join("\n")).toEqual([]);
 });
 
-test("no serious accessibility problem with data", async ({ page }) => {
+test("no accessibility problem with data", async ({ page }) => {
   await importDemo(page);
   const found: string[] = [];
   for (const screen of SCREENS) {
@@ -45,6 +45,18 @@ test("no serious accessibility problem with data", async ({ page }) => {
     await page.locator(opener).first().click();
     found.push(...await dialogProblems(page, `${screen} ${label}`));
   }
+  // The search for the exercise of a goal, and the search of the home screen.
+  await page.goto("./#r");
+  await page.locator("main [data-add-goal]").click();
+  await page.locator("dialog[open] [data-search]").first().click();
+  await page.locator("dialog[open]").last().getByRole("searchbox").fill("s");
+  found.push(...await problems(page, "#r recherche d’exercice d’un objectif"));
+  await page.goto("./");
+  await page.reload();
+  await page.locator("main [data-search]").click();
+  await page.keyboard.type("dev");
+  await page.waitForTimeout(200);
+  found.push(...await problems(page, "# recherche"));
   // Reached from the actions of a set: sharing it, editing it.
   for (const [action, label] of [["[data-share]", "partage"], ["[data-edit-set]", "modifier la série"]]) {
     await page.goto("./#e/1");

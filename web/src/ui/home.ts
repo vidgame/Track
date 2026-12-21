@@ -26,6 +26,7 @@ export function homeView(main: HTMLElement) {
   const progress = calculateCategoryProgress(s.exercises, s.records);
   const account = cloud.currentAccount();
   main.innerHTML = `
+    <h1 class="sr-only">Mes exercices</h1>
     <header class="home-top"${searching ? " hidden" : ""}>
       <img class="home-logo" src="img/logo.webp" alt="Track">
       <a class="badge-stage" href="#p/s" title="Version candidate 1.0 : dernières vérifications avant la version finale">Bêta</a>

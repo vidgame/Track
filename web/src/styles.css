@@ -482,6 +482,7 @@ nav.bottom a.on svg.i { background: color-mix(in srgb, var(--tab) 20%, transpare
 .btn.big.goal-submit { margin-top: 12px; width: 100%; min-height: 56px; border-radius: 20px; font-size: 16px; font-weight: 800; background: var(--elevated); color: var(--gray); }
 .btn.big.goal-submit.ready { background: var(--purple); border-color: var(--purple); color: #000; }
 .pick-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 50vh; overflow: auto; }
+.pick-item > .entry { width: 100%; }
 
 /* ---------- profile (ProfileUi.kt) ---------- */
 .profile { padding: 20px 20px calc(var(--nav) + 24px); max-width: 640px; margin: 0 auto; }

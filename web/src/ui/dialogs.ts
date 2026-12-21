@@ -419,8 +419,10 @@ function exerciseSearchDialog(selectedId: number | null, onPick: (exercise: Exer
     const draw = () => {
       const q = catalogSearchKey(search.value);
       const shown = exercises.filter(e => !q || catalogSearchKey(e.name).includes(q));
-      list.innerHTML = shown.length ? shown.map(e => `<button type="button" class="entry${e.id === selectedId ? " on" : ""}" data-id="${e.id}" role="listitem" style="--cat:${categoryOf(e.category)?.color ?? "var(--blue)"}">
-          <span><span class="entry-name">${highlighted(e.name, search.value)}</span><small>${esc(e.category)}${e.id === selectedId ? " · Sélection actuelle" : ""}</small></span>${e.id === selectedId ? icon("check") : ""}</button>`).join("")
+      // Each entry stays a button inside its list item: a button given the role of a list item is no longer announced as
+      // something to press.
+      list.innerHTML = shown.length ? shown.map(e => `<div role="listitem" class="pick-item"><button type="button" class="entry${e.id === selectedId ? " on" : ""}" data-id="${e.id}" style="--cat:${categoryOf(e.category)?.color ?? "var(--blue)"}">
+          <span><span class="entry-name">${highlighted(e.name, search.value)}</span><small>${esc(e.category)}${e.id === selectedId ? " · Sélection actuelle" : ""}</small></span>${e.id === selectedId ? icon("check") : ""}</button></div>`).join("")
         : `<p class="muted empty-small">Aucun exercice trouvé.</p>`;
     };
     search.addEventListener("input", draw);
