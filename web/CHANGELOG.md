@@ -10,9 +10,12 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 - Quand une nouvelle version du site sort pendant que Track reste ouvert, un bandeau propose de recharger. Rien n’est forcé : tu peux finir ta série.
 - Appui long sur l’icône de l’app installée : raccourcis vers le minuteur et les records.
 - Icône adaptée aux formes d’icônes d’Android : le mot TRACK n’est plus rogné.
+- Séries assistées au poids du corps (élastique, machine) : un lest négatif comme « −15 » est accepté, comme sur le téléphone, et s’affiche « PDC 80 kg − 15 kg ». Elles comptent dans le Rewind.
 
 **Corrections**
 
+- Une série assistée notée sur le téléphone ne pouvait pas être modifiée sur le site (« Série refusée »).
+- Poids et répétitions ont les mêmes limites que sur le téléphone (9 999 kg, 1 000 répétitions) : une faute de frappe comme « 15000 » ne fausse plus records et graphiques, et la série reste lisible par l’app PC.
 - Plusieurs onglets ouverts (ou l’app installée à côté d’un onglet) : une série notée dans l’un n’est plus effacée par une modification faite dans l’autre.
 - Hors ligne dès la première visite : sans réseau, Track s’ouvrait seulement si le site avait déjà été visité deux fois.
 - Synchronisation : quand un autre appareil sauvegarde au même moment, Track fusionne au lieu d’afficher « La sauvegarde cloud a changé. Relance la synchronisation. ».

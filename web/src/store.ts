@@ -132,7 +132,7 @@ export function addRecord(record: Omit<WorkoutRecord, "id">) {
   return write(s => {
     const exercise = exerciseById(s, record.exerciseId);
     const saved = { ...record, id: nextId(s.records) };
-    if (!exercise || !validNewRecord(saved)) return null;
+    if (!exercise || !validNewRecord(saved, exercise)) return null;
     return { next: { ...s, records: [...s.records, saved], goals: validateGoals(s.goals, exercise, saved) }, result: saved };
   });
 }
@@ -140,7 +140,7 @@ export function addRecord(record: Omit<WorkoutRecord, "id">) {
 export function updateRecord(record: WorkoutRecord) {
   return write(s => {
     const exercise = exerciseById(s, record.exerciseId);
-    if (!exercise || !validNewRecord(record) || !s.records.some(r => r.id === record.id)) return null;
+    if (!exercise || !validNewRecord(record, exercise) || !s.records.some(r => r.id === record.id)) return null;
     return { next: { ...s, records: s.records.map(r => r.id === record.id ? record : r), goals: validateGoals(s.goals, exercise, record) }, result: record };
   });
 }

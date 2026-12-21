@@ -2,11 +2,11 @@
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
 import { CATEGORIES, EXERCISE_CATALOG, categoryOf, catalogMatchRanges, catalogSearchKey, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
 import { effortLabel, parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
-import { parseWeight } from "../domain/workout.ts";
+import { MAX_REPS, MAX_WEIGHT_KG, parseBodyweightLoad, parseWeight } from "../domain/workout.ts";
 import * as store from "../store.ts";
 import * as cloud from "../cloud/session.ts";
 import { pref, setPref } from "../storage.ts";
-import { $, esc, errorText, icon, inputNum, toast } from "./dom.ts";
+import { $, esc, errorText, icon, inputNum, num, toast } from "./dom.ts";
 import { liftShareDialog } from "./share.ts";
 
 /** Opens a modal dialog; it is removed from the page once closed. */
@@ -378,13 +378,16 @@ export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
       const error = $(".error", d);
       const show = (text: string) => { error.hidden = false; error.textContent = text; };
       const weightText = field("weight")!.value;
-      const weight = exercise.isBodyweight && !weightText.trim() ? 0 : parseWeight(weightText);
+      // At bodyweight the load can be negative (assistance): otherwise an assisted set made on another device could
+      // not be edited here.
+      const weight = exercise.isBodyweight ? (weightText.trim() ? parseBodyweightLoad(weightText) : 0) : parseWeight(weightText);
       const reps = /^\s*\d+\s*$/.test(field("reps")!.value) ? Number(field("reps")!.value) : null;
       const bodyweight = exercise.isBodyweight ? parseWeight(field("bodyweight")!.value) : 0;
       const date = new Date(field("date")!.value).getTime();
       const effort = proMode ? parseSetEffort(scale, field("effort")!.value) : { rir: null, rpe: null };
-      if (weight == null || reps == null || reps <= 0 || bodyweight == null || (exercise.isBodyweight && bodyweight <= 0) || !Number.isFinite(date)) {
-        return show("Saisis un poids valide et au moins 1 répétition. En poids de corps, renseigne aussi ton poids (supérieur à 0).");
+      if (weight == null || reps == null || reps < 1 || reps > MAX_REPS || bodyweight == null || !Number.isFinite(date)
+        || (exercise.isBodyweight && (bodyweight <= 0 || bodyweight + weight < 0))) {
+        return show(`Saisis un poids valide (${num(MAX_WEIGHT_KG)} kg au plus) et de 1 à ${num(MAX_REPS)} répétitions. En poids de corps, renseigne aussi ton poids (supérieur à 0).`);
       }
       if (!effort) { effortError = true; drawScale(); return field("effort")!.focus(); }
       const note = (form.elements.namedItem("note") as HTMLTextAreaElement).value.trim() || null;

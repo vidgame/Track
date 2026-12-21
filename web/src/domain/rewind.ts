@@ -50,14 +50,16 @@ export function buildMonthlyRewind(exercises: Exercise[], records: WorkoutRecord
   const through = lastDay(month) < today ? lastDay(month) : today;
   const byId = new Map(exercises.map(e => [e.id, e]));
   const date = (r: WorkoutRecord) => dayKey(r.date, timeZone);
-  const valid = records.filter(r => byId.has(r.exerciseId) && r.reps > 0 && Number.isFinite(r.weight) && r.weight >= 0
-    && Number.isFinite(r.bodyweightKg) && date(r) <= through);
+  const valid = records.filter(r => byId.has(r.exerciseId) && r.reps > 0 && Number.isFinite(r.weight)
+    // A negative load (assistance): a real bodyweight set, counted as the others.
+    && (r.weight >= 0 || byId.get(r.exerciseId)!.isBodyweight) && Number.isFinite(r.bodyweightKg) && date(r) <= through);
   const current = valid.filter(r => monthOf(date(r)) === month);
   const previousMonth = addMonths(month, -1);
   const previous = valid.filter(r => monthOf(date(r)) === previousMonth);
   const volume = (rows: WorkoutRecord[]) => rows.reduce((sum, row) => {
     const bodyweight = byId.get(row.exerciseId)!.isBodyweight ? Math.max(row.bodyweightKg, 0) : 0;
-    return sum + (row.weight + bodyweight) * row.reps;
+    // Without a recorded bodyweight, an assistance does not make the volume negative.
+    return sum + Math.max(row.weight + bodyweight, 0) * row.reps;
   }, 0);
   const days = [...new Set(current.map(r => Number(date(r).slice(8))))].sort((a, b) => a - b);
   let streak = 0, longest = 0, last = -2;

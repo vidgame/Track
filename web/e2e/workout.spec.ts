@@ -1,6 +1,7 @@
 // The everyday path on an empty browser: create an exercise from the catalogue, log sets, see them in the history,
 // the chart and the records, then edit and delete them.
 import { expect, test } from "@playwright/test";
+import { demoExport } from "./helpers.ts";
 
 test("create an exercise, log sets, edit and delete one", async ({ page }) => {
   await page.goto("./");
@@ -159,4 +160,49 @@ test("a goal linked to an exercise is validated automatically", async ({ page })
   // 10 kg × 6 already beats 10 kg × 5.
   await expect(page.locator(".toast")).toContainText("Déjà atteint");
   await expect(page.locator(".goal-card", { hasText: "Tractions lestées" })).toBeVisible();
+});
+
+test("an assisted bodyweight set made on the phone can be edited; an absurd load is refused", async ({ page }) => {
+  // The phone's export, with a pull-up assisted by a band (−15 kg), its most recent set.
+  const data = JSON.parse(demoExport().toString());
+  const id = Math.max(...data.records.map((r: { id: number }) => r.id)) + 1;
+  data.records.push({ id, exerciseId: 3, date: Date.now() - 60_000, weight: -15, reps: 6, bodyweightKg: 80, note: null, rir: null, rpe: null });
+  await page.goto("#p/s");
+  await page.locator("html[data-ready]").waitFor({ state: "attached" });
+  await page.locator("input[type=file]").setInputFiles({ name: "track-export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+  await page.locator("dialog[open]").getByRole("button", { name: "Remplacer" }).click();
+  await expect(page.locator(".toast")).toContainText("importées");
+
+  await page.goto("./#e/3");
+  const set = page.locator(`.setrow[data-record="${id}"]`);
+  if (!await set.count()) await page.locator("main [data-day]").first().click();
+  await expect(set).toContainText("PDC 80 kg − 15 kg x 6");
+  await set.click();
+  await page.locator("dialog[open] [data-edit-set]").click();
+  const form = page.locator("dialog[open]");
+  await expect(form.locator("input[name=weight]")).toHaveValue("-15");
+  await form.locator("input[name=reps]").fill("8");
+  await form.getByRole("button", { name: "Valider" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(set).toContainText("PDC 80 kg − 15 kg x 8");
+
+  // A typing mistake: the phone's limits, and its message.
+  await page.locator("main [data-add]").click();
+  await form.locator("input[name=weight]").fill("15000");
+  await form.locator("input[name=reps]").fill("5");
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(form.locator(".error")).toContainText("au plus");
+  await form.locator("input[name=weight]").fill("10");
+  await form.locator("input[name=reps]").fill("5000");
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(form.locator(".error")).toContainText("répétitions");
+  // An assistance heavier than the body is refused too.
+  await form.locator("input[name=weight]").fill("-90");
+  await form.locator("input[name=reps]").fill("5");
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(form.locator(".error")).toBeVisible();
+  await form.locator("input[name=weight]").fill("−10");
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.locator(".setrow", { hasText: "− 10 kg x 5" })).toBeVisible();
 });
