@@ -1302,6 +1302,10 @@ fn notices(payload: &Payload, data: &Dataset) -> Vec<String> {
             if std::ptr::eq(data, &payload.data) { "sauvegarde active" } else { "collections historiques" }
         ));
     }
+    if data.records.is_empty() && payload.source != Source::Demo {
+        // Sinon, des pages de zéros sans explication.
+        out.push("Cette sauvegarde ne contient aucune série : enregistre une séance dans Track, puis exporte de nouveau.".into());
+    }
     let warnings = data.warnings();
     if !warnings.is_empty() {
         out.push(warnings.join(" "));
@@ -1700,6 +1704,27 @@ mod tests {
         assert_eq!(version_label("2.0.0"), "2.0");
         assert_eq!(version_label("2.1.3"), "2.1.3");
         assert_eq!(version_label("2.0.0-beta.2"), "2.0 bêta 2");
+    }
+
+    #[test]
+    fn an_export_without_sets_says_so() {
+        let raw = serde_json::json!({ "exercises": [{ "id": 1, "name": "Squat" }], "records": [], "timezone": "Europe/Brussels" });
+        let data = crate::data::normalize(&crate::raw::RawExport::from_value(&raw)).unwrap();
+        let payload = Payload {
+            source: Source::File,
+            filename: Some("track.json".into()),
+            email: None,
+            uid: None,
+            imported_at: 0,
+            last_sync: None,
+            active: None,
+            data: data.clone(),
+            alternative: None,
+        };
+        assert!(super::notices(&payload, &data).iter().any(|n| n.starts_with("Cette sauvegarde ne contient aucune série")));
+        let demo = crate::demo::demo_data();
+        let payload = Payload { source: Source::File, data: demo.clone(), ..payload };
+        assert!(!super::notices(&payload, &demo).iter().any(|n| n.contains("aucune série")));
     }
 
     #[test]

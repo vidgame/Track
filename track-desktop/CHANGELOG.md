@@ -15,6 +15,7 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - Lecteurs d’écran (Narrateur, NVDA, Orca, VoiceOver) : chaque graphique est décrit (« Courbe, 13 semaines du 28 sept. au 21 déc. : de 6 320 à 25 184,7 kg… », jours d’entraînement du calendrier, créneau le plus fréquent de la grille des séances).
 
 - Une période sans série (historique arrêté avant les 12 dernières semaines, par exemple) l’explique en tête de page (« Aucune série du … au …. Ta dernière série date du … ») avec un bouton « Afficher tout l’historique ». Le message figure aussi dans le rapport PDF.
+- Un export sans aucune série le signale (« Cette sauvegarde ne contient aucune série… ») au lieu d’afficher des pages de zéros.
 
 **Corrections**
 
