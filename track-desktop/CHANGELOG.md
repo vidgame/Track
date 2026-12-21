@@ -14,9 +14,12 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - La version s’affiche dans la fenêtre des raccourcis clavier (F1).
 - Lecteurs d’écran (Narrateur, NVDA, Orca, VoiceOver) : chaque graphique est décrit (« Courbe, 13 semaines du 28 sept. au 21 déc. : de 6 320 à 25 184,7 kg… », jours d’entraînement du calendrier, créneau le plus fréquent de la grille des séances).
 
+- Une période sans série (historique arrêté avant les 12 dernières semaines, par exemple) l’explique en tête de page (« Aucune série du … au …. Ta dernière série date du … ») avec un bouton « Afficher tout l’historique ». Le message figure aussi dans le rapport PDF.
+
 **Corrections**
 
 - Un nom d’exercice très long ou sans espace (« Développécouchéinclinéprisserrée… ») ne pousse plus les charges et répétitions hors des tableaux : il passe à la ligne. Dans les listes déroulantes, il est raccourci (en entier au survol et dans la liste).
 - Fenêtre à sa taille minimale : les dates et le groupe musculaire passent sous les périodes au lieu de recouvrir « Tout ».
 - Fenêtre étroite : un chiffre trop large pour sa carte (« 8 051,9 pas / jour ») n’est plus coupé en deux lignes ; il est écrit un peu plus petit et l’unité passe dessous.
 - Une infobulle ouverte avant une fenêtre de dialogue (survol de l’icône du filtre, puis Ctrl+E) ne reste plus affichée par-dessus le dialogue.
+- Courbe d’un seul jour : le point est au milieu sous une seule date, au lieu de « 21 déc. · 22 déc. · 22 déc. ».

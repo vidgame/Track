@@ -937,6 +937,26 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
                 }
             });
         }
+        Control::EmptyPeriod { text } => {
+            egui::Frame::new()
+                .fill(hex(0x141a23))
+                .stroke(Stroke::new(1.0, HAIRLINE))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(16))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(16.0, 10.0);
+                        widgets::label(ui, text, regular(13.0), TEXT);
+                        if widgets::button(ui, "Afficher tout l’historique", Kind::Subtle, true).clicked() {
+                            cx.state.period = Period::All;
+                            cx.state.record_page = 0;
+                            cx.state.set_dates(Some(cx.data), crate::time::now_ms());
+                            cx.dirty = true;
+                        }
+                    });
+                });
+        }
         Control::Pagination { text, prev, next } => {
             ui.add_space(18.0);
             ui.horizontal(|ui| {

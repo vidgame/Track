@@ -207,3 +207,56 @@ fn every_chart_has_a_spoken_summary() {
     // À égalité, le premier créneau de la semaine.
     assert!(heat_summary(&slots).contains("le lundi à 7 h (5 séances estimées)"), "{}", heat_summary(&slots));
 }
+
+#[test]
+fn a_single_day_chart_shows_its_date_once() {
+    let day = 20_443; // 21 déc. 2025
+    let x = day as f64 * 86_400_000.0 + 43_200_000.0;
+    let Item::Line(one) = line_chart(vec![Point { x, y: 500.0, day }], &time::Zone::utc(), 0, "kg", 200.0, true, PointLabel::Short) else {
+        panic!("courbe attendue")
+    };
+    let labels: Vec<&str> = one.x_ticks.iter().map(|t| t.1.as_str()).collect();
+    assert_eq!(labels.iter().filter(|l| !l.is_empty()).count(), 1, "{labels:?}");
+    assert!(one.xmin < x && x < one.xmax && ((x - one.xmin) - (one.xmax - x)).abs() < 1.0, "le point est au milieu");
+    // Deux jours : pas deux fois la même date sous l'axe.
+    let two = vec![Point { x, y: 1.0, day }, Point { x: x + 86_400_000.0, y: 2.0, day: day + 1 }];
+    let Item::Line(two) = line_chart(two, &time::Zone::utc(), 0, "kg", 200.0, true, PointLabel::Short) else { panic!("courbe attendue") };
+    let labels: Vec<&str> = two.x_ticks.iter().map(|t| t.1.as_str()).filter(|l| !l.is_empty()).collect();
+    let mut unique = labels.clone();
+    unique.dedup();
+    assert_eq!(labels, unique);
+}
+
+#[test]
+fn an_empty_period_explains_itself_and_offers_the_whole_history() {
+    let now = time::now_ms();
+    let day = 86_400_000;
+    let records: Vec<_> =
+        (0..5).map(|i| serde_json::json!({ "id": i + 1, "exerciseId": 1, "date": now - 400 * day + i * day, "weight": 80 + i, "reps": 5 })).collect();
+    let raw =
+        serde_json::json!({ "exercises": [{ "id": 1, "name": "Squat", "category": "Jambes" }], "records": records, "timezone": "Europe/Brussels" });
+    let data = track_desktop::data::normalize(&track_desktop::raw::RawExport::from_value(&raw)).unwrap();
+    let mut cache = AnalysisCache::default();
+    let mut state = ViewState::default();
+    state.set_dates(Some(&data), now);
+    for page in [PageId::Overview, PageId::Records, PageId::Exercises] {
+        state.page = page;
+        let p = build(&data, &mut cache, &mut state);
+        let Some(Block::Control(Control::EmptyPeriod { text })) = p.blocks.first() else { panic!("{page:?} : pas d'explication") };
+        assert!(text.starts_with("Aucune série du ") && text.contains("Ta dernière série date du "), "{text}");
+        assert!(page_text(&p).contains(text.as_str()));
+    }
+    // Pas de message là où les dates du filtre ne s'appliquent pas, ni une fois tout affiché.
+    state.page = PageId::Goals;
+    assert!(!matches!(build(&data, &mut cache, &mut state).blocks.first(), Some(Block::Control(Control::EmptyPeriod { .. }))));
+    state.page = PageId::Overview;
+    state.period = Period::All;
+    state.set_dates(Some(&data), now);
+    assert!(!matches!(build(&data, &mut cache, &mut state).blocks.first(), Some(Block::Control(Control::EmptyPeriod { .. }))));
+    // La démonstration, elle, a des séries dans la période : aucun message.
+    let demo = demo_data();
+    let mut cache = AnalysisCache::default();
+    let mut state = ViewState::default();
+    state.set_dates(Some(&demo), now);
+    assert!(!matches!(build(&demo, &mut cache, &mut state).blocks.first(), Some(Block::Control(Control::EmptyPeriod { .. }))));
+}

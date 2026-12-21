@@ -647,6 +647,10 @@ pub enum Control {
     },
     /// Fenêtre de la colonne d'évolution récente (3, 7, 14 ou 30 jours), au-dessus du tableau.
     TrendWindow,
+    /// Période sans série alors que l'historique en contient : message et bouton « Tout ».
+    EmptyPeriod {
+        text: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -773,16 +777,28 @@ pub fn line_chart(points: Vec<Point>, zone: &time::Zone, color: u32, unit: &'sta
         ymin = if ymin >= 0.0 { (ymin - pad).max(0.0) } else { ymin - pad };
         ymax += pad;
     }
-    let xmin = fold(f64::min, f64::INFINITY, |p| p.x);
+    let mut xmin = fold(f64::min, f64::INFINITY, |p| p.x);
     let mut xmax = fold(f64::max, f64::NEG_INFINITY, |p| p.x);
     if xmax == xmin {
+        // Un seul jour : le point au milieu, sous une seule date.
+        xmin -= DAY_MS as f64;
         xmax += DAY_MS as f64;
     }
     let y_ticks = std::array::from_fn(|i| {
         let v = ymin + (ymax - ymin) * i as f64 / 3.0;
         (v, n(v))
     });
-    let x_ticks = [xmin, (xmin + xmax) / 2.0, xmax].map(|v| (v, format::date(v as i64, zone, true)));
+    let mut x_ticks = [xmin, (xmin + xmax) / 2.0, xmax].map(|v| (v, format::date(v as i64, zone, true)));
+    if points.iter().all(|p| p.x == points[0].x) {
+        x_ticks[0].1.clear();
+        x_ticks[2].1.clear();
+    }
+    // Période courte : pas deux fois la même date sous l'axe.
+    for i in 1..x_ticks.len() {
+        if x_ticks[i].1 == x_ticks[i - 1].1 {
+            x_ticks[i].1.clear();
+        }
+    }
     Item::Line(Box::new(LineChart { points, color, unit, height, label, xmin, xmax, ymin, ymax, y_ticks, x_ticks, partial_last: false }))
 }
 
@@ -850,7 +866,7 @@ impl Builder<'_> {
 
     pub fn build(&mut self, state: &mut ViewState) -> Page {
         let a = self.current(state);
-        let blocks = match state.page {
+        let mut blocks = match state.page {
             PageId::Overview => self.overview(state, &a),
             PageId::Exercises => self.exercises(state, &a),
             PageId::Sessions => self.sessions(state, &a),
@@ -862,7 +878,31 @@ impl Builder<'_> {
             PageId::Records => self.journal(state, &a),
             PageId::Methods => self.methods(state, &a),
         };
+        if let Some(text) = self.empty_period(state, &a) {
+            blocks.insert(0, Block::Control(Control::EmptyPeriod { text }));
+        }
         Page { id: state.page, blocks }
+    }
+
+    /// Un historique qui s'arrête avant la période affichée (12 semaines au premier import)
+    /// donnait des pages vides sans explication.
+    fn empty_period(&self, state: &ViewState, a: &Analysis) -> Option<String> {
+        if a.sets > 0 || matches!(state.page, PageId::Compare | PageId::Goals | PageId::Methods) {
+            return None;
+        }
+        let in_group = |r: &&crate::data::Record| state.category.is_empty() || *self.data.exercises[r.ex as usize].category == *state.category;
+        let last = self.data.records.iter().rev().find(in_group)?;
+        let first = self.data.records.iter().find(in_group)?;
+        let (from, to) = (format::day(state.from, false), format::day(state.to, false));
+        let group = if state.category.is_empty() { String::new() } else { format!(" en {}", state.category) };
+        let when = if last.day < state.from {
+            format!("Ta dernière série{group} date du {}.", format::day(last.day, false))
+        } else if first.day > state.to {
+            format!("Ta première série{group} date du {}.", format::day(first.day, false))
+        } else {
+            format!("Ton historique{group} va du {} au {}.", format::day(first.day, false), format::day(last.day, false))
+        };
+        Some(format!("Aucune série{group} du {from} au {to}. {when}"))
     }
 
     fn spark(&self, e: &ExerciseStat) -> Option<Spark> {
@@ -1893,7 +1933,7 @@ pub fn page_text(page: &Page) -> String {
                     push(&b.name);
                     push(&b.value);
                 }),
-                Item::Line(l) => l.y_ticks.iter().map(|t| &t.1).chain(l.x_ticks.iter().map(|t| &t.1)).for_each(|t| push(t)),
+                Item::Line(l) => l.y_ticks.iter().map(|t| &t.1).chain(l.x_ticks.iter().map(|t| &t.1)).filter(|t| !t.is_empty()).for_each(|t| push(t)),
                 Item::Scatter(sc) => sc.x_ticks.iter().chain(sc.y_ticks.iter()).for_each(|t| push(&t.1)),
                 Item::Calendar(c) => {
                     push(&c.from_label);
@@ -1945,6 +1985,7 @@ pub fn page_text(page: &Page) -> String {
                 push(p);
             }),
             Block::Control(Control::ExerciseToolbar { selected_name, .. } | Control::LabToolbar { selected_name, .. }) => push(selected_name),
+            Block::Control(Control::EmptyPeriod { text }) => push(text),
             Block::Control(_) | Block::Spacer => {}
         }
     }

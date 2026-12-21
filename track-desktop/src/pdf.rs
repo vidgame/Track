@@ -587,10 +587,13 @@ impl Lay<'_> {
         out
     }
 
-    /// Commandes : seul le résumé des périodes comparées reste utile sur papier.
+    /// Commandes : seuls le résumé des périodes comparées et l'explication d'une période vide
+    /// restent utiles sur papier.
     fn control(&mut self, ctl: &Control, w: f32) -> Option<Leaf> {
         match ctl {
-            Control::Compare { summary } => Some(self.para_leaf(w, summary, Style::Regular, 11.0, MUTED, 0.0)),
+            Control::Compare { summary } | Control::EmptyPeriod { text: summary } => {
+                Some(self.para_leaf(w, summary, Style::Regular, 11.0, MUTED, 0.0))
+            }
             _ => None,
         }
     }
