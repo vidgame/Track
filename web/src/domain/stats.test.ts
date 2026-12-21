@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Exercise, Goal, WorkoutRecord } from "./model.ts";
-import { axis, goalProgress, periodTotals, setVolume, weekStart, weeklyTotals } from "./stats.ts";
+import { axis, goalProgress, periodTotals, recordSteps, setVolume, weekStart, weeklyTotals } from "./stats.ts";
 
 const bench: Exercise = { id: 1, name: "Développé couché", category: "Pecs", isBodyweight: false, bodyweightKg: 0 };
 const pull: Exercise = { id: 2, name: "Tractions", category: "Dos", isBodyweight: true, bodyweightKg: 0 };
@@ -40,4 +40,11 @@ test("goal: best performance against the one asked for", () => {
   assert.equal(goalProgress(goal, bench, [set({ weight: 200, reps: 1 })])!.fraction, 1);
   assert.equal(goalProgress(goal, bench, []), null);
   assert.equal(goalProgress(goal, undefined, [set({})]), null);
+});
+
+test("steps of a record: only the days that beat the earlier ones, whatever the order of the sets", () => {
+  const one = (day: number, weight: number, hour = 12) => set({ date: at(day, hour), weight, reps: 1 });
+  const steps = recordSteps(bench, [one(9, 95), one(1, 80), one(3, 90), one(3, 70, 18), one(5, 90), one(7, 85), set({ date: at(8), exerciseId: 2, weight: 300 })]);
+  assert.deepEqual(steps.map(s => [s.date, s.value]), [[at(1), 80], [at(3), 90], [at(9), 95]]);
+  assert.deepEqual(recordSteps(pull, []), []);
 });

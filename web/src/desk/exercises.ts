@@ -27,10 +27,9 @@ const dayMonth = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-di
 const dayLabel = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 /** "75 kg × 9"; the added load alone for a bodyweight exercise ("+15 kg × 10", "PDC × 10"). */
-function setLabel(e: Exercise, r: WorkoutRecord) {
-  const load = !e.isBodyweight ? `${num(r.weight)} kg` : r.weight ? `${r.weight > 0 ? "+" : "−"}${num(Math.abs(r.weight))} kg` : "PDC";
-  return `${load} × ${r.reps}`;
-}
+const setLabel = (e: Exercise, r: WorkoutRecord) => `${loadLabel(e, r)} × ${r.reps}`;
+export const loadLabel = (e: Exercise, r: WorkoutRecord) =>
+  !e.isBodyweight ? `${num(r.weight)} kg` : r.weight ? `${r.weight > 0 ? "+" : "−"}${num(Math.abs(r.weight))} kg` : "PDC";
 
 export function exercisesView(main: HTMLElement, id: number | null): () => void {
   const { exercises, records } = store.data();
@@ -124,11 +123,11 @@ function drawDetail(root: HTMLElement, exercise: Exercise, own: WorkoutRecord[])
         ${view.mode === "repmax" ? segmented("Série de référence", "data-basis", [["max", "Record"], ["recent", "Plus récente"]], view.basis) : ""}</div>
       ${points.length ? `<div data-plot></div>` : emptyPanel("Aucune série sur cette période", "Choisis une période plus longue.")}</section>
     <section class="d-panel"><div class="d-panel-head"><h2>Historique</h2></div>
-      <table class="d-table d-history"><thead><tr><th>Date</th><th>Séries</th><th class="n">Volume</th><th class="n">Performance</th></tr></thead><tbody>
+      <table class="d-table d-history"><thead><tr><th>Date</th><th>Séries</th><th class="n extra">Volume</th><th class="n">Performance</th></tr></thead><tbody>
       ${days.slice(0, view.all ? undefined : DAYS_SHOWN).map(d => `<tr><td class="soft">${esc(dayLabel.format(d.records[0].date))}</td><td><div class="d-sets">${d.records.toReversed().map(r => {
         const effort = effortLabel(r);
         return `<button data-record="${r.id}">${esc(setLabel(exercise, r))}${effort ? `<small>${esc(effort)}</small>` : ""}${isRecord(r) ? `<em>Record</em>` : ""}${favorites.has(r.id) ? `<span class="sr-only">Favori</span>${icon("heartOn")}` : ""}${r.note ? `<span class="sr-only">Note</span>${icon("note")}` : ""}</button>`;
-      }).join("")}</div></td><td class="n soft">${num(Math.round(d.records.reduce((s, r) => s + setVolume(exercise, r), 0)))} kg</td><td class="n">${num(perfOf(strongest(d.records)), 1)} kg</td></tr>`).join("")}
+      }).join("")}</div></td><td class="n soft extra">${num(Math.round(d.records.reduce((s, r) => s + setVolume(exercise, r), 0)))} kg</td><td class="n">${num(perfOf(strongest(d.records)), 1)} kg</td></tr>`).join("")}
       </tbody></table>
       ${!view.all && days.length > DAYS_SHOWN ? `<button class="d-more" data-all>Afficher les ${num(days.length)} séances</button>` : ""}</section>`
     : `<section class="d-panel">${emptyPanel("Aucune série enregistrée", "Note ta première série pour voir ta progression ici.")}</section>`}`;

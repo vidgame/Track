@@ -19,7 +19,7 @@ import { offerMonthlyRewind } from "./ui/rewind.ts";
 import { drawAvatar, drawRest, drawShell, isDesk, onLayoutChange, pageHead } from "./desk/shell.ts";
 import { dashboardView } from "./desk/dashboard.ts";
 import { exercisesView } from "./desk/exercises.ts";
-import { goalsView, recordsTableView } from "./desk/records.ts";
+import { goalsView, personalBestView } from "./desk/records.ts";
 import { drawAccount } from "./desk/account.ts";
 import { keepLoadedFiles, watchForUpdates } from "./update.ts";
 import { acceptFiles } from "./ui/fileOpen.ts";
@@ -43,7 +43,7 @@ function phoneScreen(main: HTMLElement, route: string, arg: string | undefined) 
 
 function deskScreen(main: HTMLElement, route: string, arg: string | undefined): (() => void) | void {
   if (route === "e") return exercisesView(main, arg ? Number(arg) : null);
-  if (route === "r") return arg === "best" ? recordsTableView(main) : goalsView(main);
+  if (route === "r") return arg === "best" ? personalBestView(main) : goalsView(main);
   if (route === "p") return profileView(main, "profile", drawAccount);
   if (route !== "t") return dashboardView(main);
   main.innerHTML = `${pageHead("Minuteur")}<section class="d-panel d-timer"></section>`;

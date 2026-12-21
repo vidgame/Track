@@ -64,3 +64,14 @@ export function goalProgress(goal: Goal, exercise: Exercise | undefined, records
   const target = calculatePerformance(exercise, { ...best, weight: goal.targetWeight, reps: goal.targetReps });
   return target > 0 ? { best: bestValue, target, fraction: Math.min(1, bestValue / target) } : null;
 }
+
+/** How the record of an exercise was built: every day that beat all the days before it, oldest first. */
+export function recordSteps(exercise: Exercise, records: WorkoutRecord[], timeZone?: string): { date: number; value: number }[] {
+  const days = [...groupBy(records.filter(r => r.exerciseId === exercise.id), r => dayKey(r.date, timeZone))].sort((a, b) => a[0].localeCompare(b[0]));
+  const steps: { date: number; value: number }[] = [];
+  for (const [, sets] of days) {
+    const value = Math.max(...sets.map(r => calculatePerformance(exercise, r)));
+    if (value > (steps.at(-1)?.value ?? 0)) steps.push({ date: sets[0].date, value });
+  }
+  return steps;
+}

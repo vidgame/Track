@@ -86,10 +86,10 @@ export function dashboardView(main: HTMLElement) {
           return `<li>${dot(c.name)}<span>${esc(c.name)}</span><div class="d-bar${(p ?? 0) < 0 ? " down" : ""}"><i style="width:${Math.abs(p ?? 0) / widest * 100}%"></i></div>${trend(p)}</li>`;
         }).join("")}</ul></section>
       <section class="d-panel"><div class="d-panel-head"><h2>Derniers exercices</h2><a class="d-link" href="#e">Tous les exercices</a></div>
-        <table class="d-table"><thead><tr><th>Exercice</th><th>Groupe</th><th>Dernière séance</th><th>Record</th><th class="n">30 jours</th></tr></thead><tbody>
+        <table class="d-table"><thead><tr><th>Exercice</th><th class="extra">Groupe</th><th>Dernière séance</th><th>Record</th><th class="n">30 jours</th></tr></thead><tbody>
         ${buildDashboardExerciseRows(exercises, records).slice(0, 6).map(({ exercise: e, latestDate }) => {
           const pr = best.get(e.id);
-          return `<tr data-href="#e/${e.id}"><td><a href="#e/${e.id}">${esc(e.name)}</a></td><td class="soft">${dot(e.category)}${esc(e.category)}</td>
+          return `<tr data-href="#e/${e.id}"><td><a href="#e/${e.id}">${esc(e.name)}</a></td><td class="soft extra">${dot(e.category)}${esc(e.category)}</td>
             <td class="soft">${Number.isFinite(latestDate) ? esc(relativeTime(latestDate)) : "–"}</td><td class="fix">${pr ? `${esc(weightLabel(e, pr))} × ${pr.reps}` : "–"}</td>
             <td class="n">${trend(estimateSmoothedExerciseProgressPercent(e, byExercise.get(e.id) ?? [], now))}</td></tr>`;
         }).join("")}</tbody></table></section>

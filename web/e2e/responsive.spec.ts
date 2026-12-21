@@ -80,7 +80,7 @@ test("computers: the exercise list stays beside the chosen exercise; upright tab
   await expect(title).toBeHidden();
 });
 
-test("computers: a set added on the page shows in its history, and the records can be sorted", async ({ page }) => {
+test("computers: a set added on the page shows in its history and leads the records, which can be filtered and sorted", async ({ page }) => {
   await importDemo(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("#e/1");
@@ -92,12 +92,20 @@ test("computers: a set added on the page shows in its history, and the records c
   await expect(page.locator(".d-history tbody tr").first()).toContainText("150 kg × 3");
   await expect(page.locator(".d-strip")).toContainText("150 kg × 3");
   await page.goto("#r/best");
-  const names = page.locator(".d-records [data-open]");
-  await page.locator(".d-records").getByRole("button", { name: "Exercice" }).click();
+  await expect(page.locator(".d-hero").first()).toContainText("Développé couché");
+  await expect(page.locator(".d-hero").first()).toContainText("150kg");
+  const names = page.locator(".d-pr-top b"), sort = page.getByRole("combobox", { name: "Trier par" });
+  const total = await names.count();
+  await sort.selectOption("name");
   const sorted = await names.allTextContents();
+  expect(sorted).toHaveLength(total);
   expect(sorted).toEqual(sorted.toSorted((a, b) => a.localeCompare(b, "fr")));
-  await page.locator(".d-records").getByRole("button", { name: "Performance" }).click();
+  await sort.selectOption("best");
   await expect(names.first()).toHaveText("Développé couché");
+  await page.getByRole("button", { name: "Pecs", exact: false }).and(page.locator("[data-group]")).click();
+  await expect(names).toHaveText(["Développé couché"]);
+  await names.first().click();
+  await expect(page.locator("dialog[open]")).toContainText("150 kg x 3");
 });
 
 test("the rest timer runs from the side bar and carries on across the pages and layouts", async ({ page }) => {
