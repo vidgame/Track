@@ -15,9 +15,24 @@ export interface TimerState {
   rang: boolean;
 }
 
-let state: TimerState = pref<TimerState>("timer", { total: 0, endAt: null, pausedLeft: 0, rang: false });
+const STOPPED: TimerState = { total: 0, endAt: null, pausedLeft: 0, rang: false };
+/** The saved timer, or a stopped one when it is missing or unreadable. */
+function saved(): TimerState {
+  const t = pref<Partial<TimerState> | null>("timer", null);
+  const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  return t && n(t.total) && (t.endAt === null || n(t.endAt)) && n(t.pausedLeft) && typeof t.rang === "boolean" ? t as TimerState : STOPPED;
+}
+
+let state: TimerState = saved();
 const listeners = new Set<() => void>();
 const save = () => { setPref("timer", state); listeners.forEach(l => l()); };
+
+// One timer for all the tabs (and the installed app next to a tab): started, paused or changed in one, the others
+// show it at once.
+addEventListener("storage", event => {
+  if (event.key === "track.timer") { state = saved(); listeners.forEach(l => l()); }
+  else if (event.key === "track.timerMuted") listeners.forEach(l => l());
+});
 
 export const timer = () => state;
 export const onTimer = (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); };
@@ -79,6 +94,16 @@ function ring() {
   }
 }
 
+/** Each open tab sees the end: only the first one to get there rings (the others find the lock taken). */
+function ringOnce() {
+  if (!navigator.locks) return ring();
+  navigator.locks.request("track-timer-ring", { ifAvailable: true }, async lock => {
+    if (!lock) return;
+    ring();
+    await new Promise(done => setTimeout(done, 5000)); // the other tabs reach the end within a second or so
+  }).catch(() => ring());
+}
+
 /** Browsers only allow sound after a user gesture: the AudioContext is created on the first tap. */
 export function unlockAudio() {
   try { audio ??= new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch { /* ignored */ }
@@ -88,7 +113,7 @@ export function unlockAudio() {
 setInterval(() => {
   if (state.endAt == null) return;
   if (remaining() === 0) {
-    if (!state.rang) { state = { ...state, rang: true, endAt: null, pausedLeft: 0 }; ring(); }
+    if (!state.rang) { state = { ...state, rang: true, endAt: null, pausedLeft: 0 }; ringOnce(); }
     else state = { ...state, endAt: null };
     save();
   } else listeners.forEach(l => l());
