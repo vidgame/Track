@@ -10,7 +10,7 @@ mod widgets;
 use crate::backend::{Backend, Restored};
 use crate::data::Dataset;
 use crate::export::{self, Kind as ExportKind};
-use crate::page::{AnalysisCache, Builder, Page, PageId, Period, SourceInfo, ViewState};
+use crate::page::{AnalysisCache, Builder, History, Page, PageId, Period, Place, SourceInfo, ViewState};
 use crate::storage::{Payload, Source};
 use crate::time;
 use eframe::egui::{self, Align, Align2, Color32, CornerRadius, Id, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2};
@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use theme::*;
-use widgets::Kind;
+use widgets::{Kind, Tip};
 
 /// Boîtes de dialogue de fichiers (remplaçables pour le test de fumée).
 pub trait FileDialogs {
@@ -69,15 +69,18 @@ enum Dialog {
 }
 
 /// Raccourcis clavier (affichés dans l'aide F1 et les infobulles).
-const SHORTCUTS: [(&str, &str); 9] = [
+const SHORTCUTS: [(&str, &str); 12] = [
     ("Ctrl+1 … Ctrl+9", "Aller à une page (dans l’ordre du menu)"),
     ("Ctrl+Pg. suiv. / Pg. préc.", "Page suivante / précédente"),
+    ("Alt+← / Alt+→", "Revenir à la page précédente / Avancer (aussi les boutons latéraux de la souris)"),
     ("Ctrl+O", "Importer un export Track"),
+    ("Glisser-déposer", "Importer un export Track lâché sur la fenêtre"),
     ("Ctrl+E", "Exporter (puis 1 à 4 pour choisir le format)"),
+    ("Ctrl+P", "Rapport PDF de la page, à imprimer ou partager"),
     ("F5", "Relire la sauvegarde cloud"),
     ("Ctrl+F", "Rechercher (exercices, journal)"),
     ("Tab / Maj+Tab, Entrée, Espace", "Parcourir et activer les contrôles"),
-    ("Ctrl+plus / Ctrl+moins / Ctrl+0", "Agrandir, réduire ou rétablir la taille de l’affichage"),
+    ("Ctrl+plus / Ctrl+moins / Ctrl+0", "Agrandir, réduire ou rétablir la taille de l’affichage (gardée au lancement suivant)"),
     ("Échap · F1", "Fermer une fenêtre · Afficher cette aide"),
 ];
 
@@ -97,6 +100,8 @@ pub struct App {
     account: Option<String>,
     can_remember: bool,
     state: ViewState,
+    /// Pages visitées (Retour, Avancer).
+    history: History,
     cache: AnalysisCache,
     page: Option<Page>,
     notices: Vec<String>,
@@ -114,6 +119,26 @@ pub struct App {
     /// minuit même si la fenêtre reste ouverte.
     today: i32,
     smoke: Option<smoke::Smoke>,
+    /// Fichier donné au lancement (« Ouvrir avec », ou déposé sur l'icône) : importé dès que la
+    /// restauration du profil est terminée.
+    pending_open: Option<PathBuf>,
+    /// Fichiers transmis par une seconde instance lancée avec un fichier pendant que la fenêtre
+    /// est ouverte.
+    opened_files: Option<std::sync::mpsc::Receiver<PathBuf>>,
+    /// Préférences d'affichage telles qu'enregistrées dans le profil.
+    saved_prefs: crate::prefs::Preferences,
+    /// Taille et état de la fenêtre vus à la dernière image : enregistrés à la fermeture.
+    window: Option<crate::prefs::WindowState>,
+    /// Aucune taille enregistrée : la fenêtre est agrandie si l'écran est trop petit pour elle.
+    fit_window: bool,
+    /// Taille d'affichage voulue (Ctrl + / Ctrl −), enregistrée à la fermeture ; celle appliquée
+    /// peut être plus petite tant que la fenêtre ne peut pas l'afficher.
+    zoom: f32,
+    /// Zoom appliqué à la dernière image : un autre zoom vient des touches d'egui.
+    zoom_applied: f32,
+    /// Zoom lu à l'image précédente : celui avec lequel egui a converti la taille de la fenêtre
+    /// de cette image (un nouveau zoom ne prend effet qu'après cette conversion).
+    zoom_seen: f32,
 }
 
 impl App {
@@ -131,6 +156,7 @@ impl App {
             account: None,
             can_remember: true,
             state: ViewState::default(),
+            history: History::default(),
             cache: AnalysisCache::default(),
             page: None,
             notices: Vec::new(),
@@ -145,7 +171,21 @@ impl App {
             focus_search: false,
             today: 0,
             smoke,
+            pending_open: None,
+            opened_files: None,
+            saved_prefs: crate::prefs::Preferences::default(),
+            window: None,
+            fit_window: false,
+            zoom: 1.0,
+            zoom_applied: 1.0,
+            zoom_seen: 1.0,
         };
+        // Page, période et filtres du dernier lancement (sauf pour le test de fumée, qui part des
+        // réglages par défaut).
+        if app.smoke.is_none() {
+            app.saved_prefs = crate::prefs::Preferences::load(app.backend.storage().dir());
+            app.saved_prefs.apply(&mut app.state);
+        }
         app.state.set_dates(None, time::now_ms());
         app.today = app.current_day();
         app.task(&cc.egui_ctx, |b, tx| {
@@ -190,6 +230,7 @@ impl App {
     pub fn accept(&mut self, payload: Arc<Payload>) {
         self.payload = Some(payload);
         self.alternative = false;
+        self.history.clear();
         self.state.exercise = None;
         self.state.record_page = 0;
         self.switch_data();
@@ -311,11 +352,72 @@ impl App {
             return;
         }
         let Some(path) = self.dialogs.open(frame) else { return };
+        self.import_path(ctx, path);
+    }
+
+    fn import_path(&mut self, ctx: &egui::Context, path: PathBuf) {
         self.task(ctx, move |b, tx| {
             let p = b.import(&path)?;
             let _ = tx.send(Msg::Loaded(p, "Historique Track importé. Les analyses sont prêtes."));
             Ok(())
         });
+    }
+
+    /// Fichier à importer au lancement (argument de la ligne de commande).
+    pub fn open_on_start(&mut self, path: PathBuf) {
+        self.pending_open = Some(path);
+    }
+
+    /// Fichiers que les instances suivantes demandent d'ouvrir (voir `instance`).
+    pub fn receive_files(&mut self, files: std::sync::mpsc::Receiver<PathBuf>) {
+        self.opened_files = Some(files);
+    }
+
+    /// Glisser-déposer d'un export Track sur la fenêtre : un voile l'annonce pendant le survol,
+    /// le fichier lâché est importé comme avec « Importer Track ».
+    fn file_drop(&mut self, ctx: &egui::Context) {
+        // Le dernier fichier demandé l'emporte sur un éventuel fichier encore en attente.
+        if let Some(path) = self.opened_files.as_ref().and_then(|rx| rx.try_iter().last()) {
+            self.dialog = None;
+            self.pending_open = Some(path);
+        }
+        if let Some(path) = self.pending_open.take() {
+            if self.busy {
+                self.pending_open = Some(path);
+            } else {
+                self.import_path(ctx, path);
+            }
+        }
+        let (hovering, dropped) =
+            ctx.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()));
+        if hovering {
+            let screen = ctx.content_rect();
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("depot")));
+            painter.rect_filled(screen, CornerRadius::ZERO, Color32::from_black_alpha(190));
+            let zone = screen.shrink(28.0);
+            painter.rect_stroke(zone, CornerRadius::same(24), Stroke::new(2.0, LIME), egui::StrokeKind::Inside);
+            painter.text(zone.center() - Vec2::new(0.0, 14.0), egui::Align2::CENTER_CENTER, "Dépose ton export Track", strong(24.0), TEXT);
+            painter.text(
+                zone.center() + Vec2::new(0.0, 22.0),
+                egui::Align2::CENTER_CENTER,
+                "Fichier JSON de l’app (Profil → Exporter mes données) ou export « Analyser avec une IA »",
+                regular(14.0),
+                MUTED,
+            );
+        }
+        let Some(path) = dropped_import(&dropped) else {
+            if !dropped.is_empty() {
+                self.show_toast("Ce fichier ne peut pas être lu ici : dépose-le depuis l’explorateur de fichiers.".into(), true);
+            }
+            return;
+        };
+        if dropped.len() > 1 {
+            self.show_toast("Un seul fichier à la fois : seul le premier est importé.".into(), false);
+        }
+        if self.dialog.is_some() {
+            self.dialog = None;
+        }
+        self.import_path(ctx, path);
     }
 
     fn sync(&mut self, ctx: &egui::Context) {
@@ -421,6 +523,19 @@ impl App {
 
     // ── Affichage ───────────────────────────────────────────────────────────────────────────
 
+    /// Retour (`back`) ou Avancer dans les pages visitées.
+    fn walk(&mut self, back: bool) {
+        let place = if back { self.history.back() } else { self.history.forward() };
+        let Some(place) = place else { return };
+        self.state.page = place.page;
+        if place.page == PageId::Exercises {
+            self.state.exercise = place.exercise;
+            self.state.query.clear();
+        }
+        self.dirty = true;
+        self.scroll_top = true;
+    }
+
     fn go(&mut self, page: PageId) {
         if self.state.page != page {
             self.state.page = page;
@@ -450,6 +565,18 @@ impl App {
         if self.dialog.is_some() {
             return;
         }
+        // Retour et Avancer : Alt+flèches (sauf dans un champ de saisie, où elles déplacent le
+        // curseur) et boutons latéraux de la souris.
+        if self.payload.is_some() {
+            let typing = ctx.egui_wants_keyboard_input();
+            let mouse = |b| ctx.input(|i| i.pointer.button_pressed(b));
+            if (!typing && pressed(Ks::new(M::ALT, Key::ArrowLeft))) || mouse(egui::PointerButton::Extra1) {
+                self.walk(true);
+            }
+            if (!typing && pressed(Ks::new(M::ALT, Key::ArrowRight))) || mouse(egui::PointerButton::Extra2) {
+                self.walk(false);
+            }
+        }
         // Ctrl+0 reste à egui (taille d'affichage normale).
         const DIGITS: [egui::Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
         for (i, key) in DIGITS.into_iter().enumerate() {
@@ -469,6 +596,10 @@ impl App {
         }
         if pressed(Ks::new(M::COMMAND, Key::E)) && self.payload.is_some() {
             self.dialog = Some(Dialog::Export);
+        }
+        // Le raccourci d'impression habituel : le rapport PDF de la page, prêt à imprimer.
+        if pressed(Ks::new(M::COMMAND, Key::P)) && self.payload.is_some() {
+            self.export(ctx, frame, ExportKind::Pdf);
         }
         if pressed(Ks::new(M::NONE, Key::F5)) && self.account.is_some() {
             self.sync(ctx);
@@ -520,12 +651,12 @@ impl App {
             let g = ui.painter().layout_job(job);
             let gw = g.size().x;
             ui.painter().galley(pos2(icon.right() + 12.0, icon.center().y - g.size().y / 2.0), g, TEXT);
-            // Pastille « Alpha » : à côté du nom si la place le permet, sinon sous le logo.
+            // Pastille « Bêta » : à côté du nom si la place le permet, sinon sous le logo.
             let badge_x = icon.right() + 12.0 + gw + 8.0;
             if !narrow {
-                widgets::alpha_badge(ui.painter(), pos2(badge_x, icon.center().y));
+                widgets::stage_badge(ui.painter(), pos2(badge_x, icon.center().y));
             } else {
-                widgets::alpha_badge(ui.painter(), pos2(icon.right() + 12.0, icon.bottom() + 12.0));
+                widgets::stage_badge(ui.painter(), pos2(icon.right() + 12.0, icon.bottom() + 12.0));
             }
             ui.add_space(34.0);
             for (i, page) in PageId::NAV.into_iter().enumerate() {
@@ -544,7 +675,7 @@ impl App {
                 let height = (galley.size().y + 20.0).max(40.0);
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(inner.width(), height), Sense::click());
                 let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                let resp = if key.is_empty() { resp } else { resp.on_hover_text(format!("Ctrl+{key}")) };
+                let resp = if key.is_empty() { resp } else { resp.tip(format!("Ctrl+{key}")) };
                 if active {
                     ui.painter().rect_filled(r, CornerRadius::same(10), hex(0x161d17));
                     ui.painter().add(textured(r, 10, glow_texture(ui.ctx()), widgets::fade(LIME, 0.08)));
@@ -617,6 +748,12 @@ impl App {
             let text_w = (inner.width() - actions_w).max(160.0);
             ui.allocate_ui_with_layout(Vec2::new(text_w, inner.height()), Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
+                if self.payload.is_some()
+                    && self.history.can_go_back()
+                    && widgets::icon_button(ui, icons::Glyph::ArrowLeft, true, "Retour (Alt+←)").clicked()
+                {
+                    self.walk(true);
+                }
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 match page_icon {
                     Some(page) => icons::paint(ui.painter(), r, page, LIME),
@@ -633,13 +770,10 @@ impl App {
                 if widgets::icon_button(ui, Glyph::Help, true, "Raccourcis clavier (F1)").clicked() {
                     self.dialog = Some(Dialog::Shortcuts);
                 }
-                if widgets::icon_text_button(ui, Some(Glyph::Download), "Exporter", Kind::Normal, self.payload.is_some())
-                    .on_hover_text("Ctrl+E")
-                    .clicked()
-                {
+                if widgets::icon_text_button(ui, Some(Glyph::Download), "Exporter", Kind::Normal, self.payload.is_some()).tip("Ctrl+E").clicked() {
                     self.dialog = Some(Dialog::Export);
                 }
-                if widgets::icon_text_button(ui, Some(Glyph::Upload), "Importer", Kind::Primary, !self.busy).on_hover_text("Ctrl+O").clicked() {
+                if widgets::icon_text_button(ui, Some(Glyph::Upload), "Importer", Kind::Primary, !self.busy).tip("Ctrl+O").clicked() {
                     self.import(&ctx, frame);
                 }
                 if self.account.is_some() && widgets::icon_button(ui, Glyph::Refresh, !self.busy, "Relire la sauvegarde cloud (F5)").clicked() {
@@ -662,7 +796,15 @@ impl App {
                 self.state.set_dates(d, time::now_ms());
                 self.dirty = true;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Dates et groupe à droite ; à la ligne quand la fenêtre est trop étroite pour les
+            // poser à côté des périodes (sinon ils les recouvrent). Largeur mesurée à l'image
+            // précédente.
+            let right_id = Id::unique("filterbar-right");
+            let right_width = ctx.data(|d| d.get_temp::<f32>(right_id)).unwrap_or(520.0);
+            if ui.available_size_before_wrap().x < right_width + 16.0 {
+                ui.end_row();
+            }
+            let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 if let Some(d) = widgets::date_field(ui, "filter-to", "Fin de la période", self.state.to, 124.0, self.today) {
                     self.set_date(&ctx, false, d);
@@ -683,7 +825,9 @@ impl App {
                     self.dirty = true;
                 }
                 glyph_label(ui, icons::Glyph::Filter, "Groupe musculaire");
+                ui.min_rect().width()
             });
+            ctx.data_mut(|d| d.insert_temp(right_id, right.inner));
         });
         ui.add_space(20.0);
     }
@@ -748,7 +892,7 @@ impl App {
                         let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x.min(text_w), 20.0), Sense::hover());
                         ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, amber);
                         if !open {
-                            resp.on_hover_text(text.as_str());
+                            resp.tip(text.as_str());
                         }
                     }
                     if open {
@@ -904,7 +1048,7 @@ impl App {
             }
             ui.add_space(14.0);
             let label = if self.busy { "Lecture en cours…" } else { "Continuer" };
-            if widgets::icon_text_button_full(ui, None, label, Kind::Primary, !self.busy).on_hover_text("F5").clicked() {
+            if widgets::icon_text_button_full(ui, None, label, Kind::Primary, !self.busy).tip("F5").clicked() {
                 self.sync(ctx);
             }
             ui.add_space(4.0);
@@ -928,7 +1072,7 @@ impl App {
         }
         divider(ui, "ou");
         if widgets::icon_text_button_full(ui, Some(Glyph::Upload), "Ouvrir un fichier Track", Kind::Normal, !self.busy)
-            .on_hover_text("Ctrl+O, fichier .json ou .txt")
+            .tip("Ctrl+O, fichier .json ou .txt")
             .clicked()
         {
             self.import(ctx, frame);
@@ -947,8 +1091,12 @@ impl App {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     widgets::label(ui, "Où trouver ton fichier ?", strong(12.5), TEXT);
                     ui.add(
-                        egui::Label::new(egui::RichText::new("Sur le téléphone : Profil → Exporter les données.").font(regular(12.0)).color(MUTED))
-                            .wrap(),
+                        egui::Label::new(
+                            egui::RichText::new("Sur le téléphone : Profil → Exporter les données. Ensuite, glisse-le sur cette fenêtre.")
+                                .font(regular(12.0))
+                                .color(MUTED),
+                        )
+                        .wrap(),
                     );
                 });
             },
@@ -1117,13 +1265,21 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             close |= dialog_head(ui, "Aller plus vite", "Raccourcis clavier", None);
             ui.add_space(24.0);
-            egui::Grid::new("shortcuts-grid").num_columns(2).spacing(Vec2::new(18.0, 12.0)).show(ui, |ui| {
-                for (keys, what) in SHORTCUTS {
-                    widgets::label_nowrap(ui, keys, strong(12.0), LIME);
-                    widgets::label(ui, what, regular(12.0), TEXT);
-                    ui.end_row();
-                }
+            // Fenêtre minimale (700 px) ou affichage agrandi : la liste défile plutôt que de sortir de l'écran.
+            let room = (ui.ctx().content_rect().height() - 260.0).max(120.0);
+            egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+                // Place de la barre de défilement, pour qu'elle ne recouvre pas la fin des lignes.
+                ui.set_max_width(ui.available_width() - 16.0);
+                egui::Grid::new("shortcuts-grid").num_columns(2).spacing(Vec2::new(18.0, 9.0)).show(ui, |ui| {
+                    for (keys, what) in SHORTCUTS {
+                        widgets::label_nowrap(ui, keys, strong(12.0), LIME);
+                        widgets::label(ui, what, regular(12.0), TEXT);
+                        ui.end_row();
+                    }
+                });
             });
+            ui.add_space(22.0);
+            widgets::label(ui, &format!("Track Analytics {}", version_label(env!("CARGO_PKG_VERSION"))), regular(11.0), MUTED);
         });
         if close || resp.should_close() {
             self.dialog = None;
@@ -1193,6 +1349,10 @@ fn notices(payload: &Payload, data: &Dataset) -> Vec<String> {
             if std::ptr::eq(data, &payload.data) { "sauvegarde active" } else { "collections historiques" }
         ));
     }
+    if data.records.is_empty() && payload.source != Source::Demo {
+        // Sinon, des pages de zéros sans explication.
+        out.push("Cette sauvegarde ne contient aucune série : enregistre une séance dans Track, puis exporte de nouveau.".into());
+    }
     let warnings = data.warnings();
     if !warnings.is_empty() {
         out.push(warnings.join(" "));
@@ -1205,7 +1365,7 @@ fn glyph_label(ui: &mut Ui, glyph: icons::Glyph, label: &str) {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(18.0, 36.0), Sense::hover());
     icons::glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), glyph, NOTE);
     widgets::describe(&resp, egui::Role::Label, true, label);
-    resp.on_hover_text(label);
+    resp.tip(label);
 }
 
 fn ellipsis(text: &str, font: egui::FontId, color: Color32, max_width: f32) -> egui::text::LayoutJob {
@@ -1252,7 +1412,7 @@ fn showcase(ui: &mut Ui, area: Rect) {
     let g = p.layout_job(job);
     let gw = g.size().x;
     p.galley(pos2(logo.right() + 12.0, logo.center().y - g.size().y / 2.0), g, TEXT);
-    widgets::alpha_badge(&p, pos2(logo.right() + 12.0 + gw + 10.0, logo.center().y));
+    widgets::stage_badge(&p, pos2(logo.right() + 12.0 + gw + 10.0, logo.center().y));
     // Accroche.
     let x = area.left() + pad;
     let text_w = (area.width() - 2.0 * pad).min(520.0);
@@ -1392,6 +1552,8 @@ impl eframe::App for App {
             self.smoke = Some(smoke);
         }
         self.shortcuts(&ctx, frame);
+        self.file_drop(&ctx);
+        self.fit_zoom(&ctx);
         let width = ctx.content_rect().width();
         let narrow = width < 1200.0;
         let sidebar = if narrow { 200.0 } else { 236.0 };
@@ -1402,6 +1564,7 @@ impl eframe::App for App {
             egui::Panel::left("sidebar").exact_size(sidebar).resizable(false).frame(egui::Frame::NONE).show(ui, |ui| self.sidebar(ui, narrow));
             egui::Panel::top("topbar").exact_size(64.0).resizable(false).frame(egui::Frame::NONE).show(ui, |ui| self.topbar(ui, frame, narrow));
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(BG)).show(ui, |ui| self.content(ui, narrow));
+            self.history.visit(Place::of(&self.state));
         }
         match self.dialog {
             Some(Dialog::Source) => self.source_dialog(&ctx, frame),
@@ -1410,6 +1573,91 @@ impl eframe::App for App {
             None => {}
         }
         self.toast_ui(&ctx, sidebar);
+        self.save_prefs();
+        self.watch_window(&ctx);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.smoke.is_none()
+            && let Some(window) = self.window
+        {
+            let _ = window.save(self.backend.storage().dir());
+        }
+    }
+}
+
+impl App {
+    /// Premier lancement sans taille enregistrée (voir `main`) : la fenêtre s'adapte à l'écran.
+    pub fn fit_window_to_screen(&mut self) {
+        self.fit_window = true;
+    }
+
+    /// Taille d'affichage du dernier lancement, appliquée dès que la fenêtre peut la recevoir.
+    pub fn restore_zoom(&mut self, zoom: f32) {
+        self.zoom = zoom;
+    }
+
+    /// Tient le zoom dans ce que la fenêtre peut afficher : au-delà, le menu, l'en-tête et les
+    /// fenêtres de dialogue se chevauchent. Le zoom voulu revient quand la fenêtre s'agrandit.
+    fn fit_zoom(&mut self, ctx: &egui::Context) {
+        let current = ctx.zoom_factor();
+        let seen = std::mem::replace(&mut self.zoom_seen, current);
+        let Some(inner) = ctx.input(|i| i.viewport().inner_rect) else { return };
+        let limit = crate::prefs::WindowState::zoom_limit([inner.width() * seen, inner.height() * seen]);
+        if (current - self.zoom_applied).abs() > 1e-3 {
+            // Ctrl + / Ctrl − / Ctrl 0 depuis l'image précédente.
+            if current > limit + 1e-3 {
+                self.show_toast(
+                    format!(
+                        "Affichage déjà au plus grand pour cette fenêtre ({} %) : agrandis la fenêtre pour zoomer davantage.",
+                        (limit * 100.0).round()
+                    ),
+                    false,
+                );
+            }
+            self.zoom = current.min(limit);
+        }
+        let target = self.zoom.min(limit);
+        if (target - current).abs() > 1e-3 {
+            ctx.set_zoom_factor(target);
+        }
+        self.zoom_applied = target;
+    }
+
+    /// Note la taille de la fenêtre (enregistrée à la fermeture). Une fenêtre agrandie garde la
+    /// taille qu'elle avait avant, pour la retrouver en sortant de l'agrandissement.
+    fn watch_window(&mut self, ctx: &egui::Context) {
+        let (inner, maximized, monitor) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.inner_rect, v.maximized.unwrap_or(false), v.monitor_size)
+        });
+        if self.fit_window
+            && let Some(monitor) = monitor
+        {
+            self.fit_window = false;
+            if crate::prefs::WindowState::first_launch([monitor.x, monitor.y]) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            }
+        }
+        let size = match (maximized, self.window, inner) {
+            (true, Some(previous), _) => previous.size,
+            (_, _, Some(rect)) => [rect.width(), rect.height()],
+            _ => return,
+        };
+        self.window = Some(crate::prefs::WindowState { size, maximized, zoom: self.zoom });
+    }
+
+    /// Enregistre les préférences d'affichage quand elles ont changé (pas à chaque image).
+    fn save_prefs(&mut self) {
+        if self.smoke.is_some() {
+            return;
+        }
+        let now = crate::prefs::Preferences::of(&self.state);
+        if now != self.saved_prefs {
+            // Un profil en lecture seule ne doit pas empêcher d'utiliser l'application.
+            let _ = now.save(self.backend.storage().dir());
+            self.saved_prefs = now;
+        }
     }
 }
 
@@ -1474,5 +1722,84 @@ impl App {
             self.rebuild();
         }
         self.notices.clone()
+    }
+}
+
+/// Premier fichier déposé qui a un vrai chemin sur le disque (un chemin relatif réduit au nom
+/// du fichier ne permet pas de le relire : il n'est pas importé).
+pub fn dropped_import(files: &[PathBuf]) -> Option<PathBuf> {
+    files.iter().find(|p| p.is_absolute()).cloned()
+}
+
+/// « 2.0.0-rc.1 » → « 2.0 RC 1 », « 2.0.0 » → « 2.0 » (même règle que les sites web).
+pub fn version_label(version: &str) -> String {
+    let (core, pre) = version.split_once('-').map_or((version, None), |(c, p)| (c, Some(p)));
+    let core = core.strip_suffix(".0").unwrap_or(core);
+    match pre.and_then(|p| p.split_once('.')) {
+        Some(("rc", n)) => format!("{core} RC {n}"),
+        Some(("beta", n)) => format!("{core} bêta {n}"),
+        _ => core.to_owned(),
+    }
+}
+
+/// Stade affiché par la pastille à côté du nom. Comme sur Track web, une version candidate
+/// garde « Bêta » (plus parlant que « RC ») ; la pastille disparaît avec la version finale.
+pub fn stage_label(version: &str) -> Option<&'static str> {
+    let pre = version.split_once('-')?.1;
+    match pre.split('.').next() {
+        Some("alpha") => Some("Alpha"),
+        Some("beta" | "rc") => Some("Bêta"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_badge_follows_the_version() {
+        assert_eq!(stage_label("2.0.0-rc.1"), Some("Bêta"));
+        assert_eq!(stage_label("2.0.0-beta.2"), Some("Bêta"));
+        assert_eq!(stage_label("2.0.0-alpha"), Some("Alpha"));
+        assert_eq!(stage_label("2.0.0"), None);
+    }
+
+    #[test]
+    fn version_labels() {
+        assert_eq!(version_label("2.0.0-rc.1"), "2.0 RC 1");
+        assert_eq!(version_label("2.0.0"), "2.0");
+        assert_eq!(version_label("2.1.3"), "2.1.3");
+        assert_eq!(version_label("2.0.0-beta.2"), "2.0 bêta 2");
+    }
+
+    #[test]
+    fn an_export_without_sets_says_so() {
+        let raw = serde_json::json!({ "exercises": [{ "id": 1, "name": "Squat" }], "records": [], "timezone": "Europe/Brussels" });
+        let data = crate::data::normalize(&crate::raw::RawExport::from_value(&raw)).unwrap();
+        let payload = Payload {
+            source: Source::File,
+            filename: Some("track.json".into()),
+            email: None,
+            uid: None,
+            imported_at: 0,
+            last_sync: None,
+            active: None,
+            data: data.clone(),
+            alternative: None,
+        };
+        assert!(super::notices(&payload, &data).iter().any(|n| n.starts_with("Cette sauvegarde ne contient aucune série")));
+        let demo = crate::demo::demo_data();
+        let payload = Payload { source: Source::File, data: demo.clone(), ..payload };
+        assert!(!super::notices(&payload, &demo).iter().any(|n| n.contains("aucune série")));
+    }
+
+    #[test]
+    fn only_dropped_files_with_a_path_are_imported() {
+        let root = std::env::temp_dir();
+        let (a, b) = (root.join("a.json"), root.join("b.json"));
+        assert_eq!(dropped_import(&[]), None);
+        assert_eq!(dropped_import(&[PathBuf::from("x.json")]), None);
+        assert_eq!(dropped_import(&[PathBuf::from("x.json"), a.clone(), b]), Some(a));
     }
 }

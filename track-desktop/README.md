@@ -1,5 +1,7 @@
 # Track Analytics — PC application
 
+Version 2.0 RC 1 (release candidate): feature-complete, in final testing. What changed: [release notes](CHANGELOG.md) (in French).
+
 Native application written in Rust (its interface is in French), to explore Track data on a PC (Windows, Linux, macOS). Calculations and the imported history stay local. The app reads Firebase with the owner's Google account; it writes no workout data to the cloud.
 
 It replaces the Electron version, with the same pages, analyses, exports and cloud reading rules.
@@ -30,7 +32,7 @@ On Linux, running the app requires `libxkbcommon-x11` and an OpenGL driver (Mesa
 
 ### File import — available without cloud configuration
 
-In Track on the phone, **Profile → Export data**, then transfer the JSON file to the PC. In the PC app, click **Importer Track** (Import Track). The JSON text exports from **Analyze with ChatGPT** are also accepted (100 MB maximum). A new import replaces the local copy, with no merging and no change on the phone.
+In Track on the phone, **Profile → Export data**, then transfer the JSON file to the PC. In the PC app, click **Importer Track** (Import Track), press Ctrl+O, or drag the file onto the window. Opening the file with the app ("Open with", or dropping it on the executable's icon) works too, even when the app is already open: the running window imports it. The JSON text exports from **Analyze with ChatGPT** are also accepted (100 MB maximum). A new import replaces the local copy, with no merging and no change on the phone.
 
 ### Google account — latest synced backup
 
@@ -72,13 +74,13 @@ Sessions are estimates based on the filtered sets. The first historical performa
 
 ## Storage and security
 
-The profile lives in the user's configuration folder, under `Track Analytics` (the same folder as the Electron version: `%APPDATA%\Track Analytics` on Windows). It contains `snapshot.dat` (local copy of the history) and `account.dat` (account tokens). Both are encrypted (ChaCha20-Poly1305) with a random key kept in the system keychain (Windows Credential Manager, macOS Keychain, Secret Service on Linux). Without a keychain, the history copy stays readable on disk with a checksum, and the sign-in is kept in memory only. Writes are atomic (temporary file, then rename).
+The profile lives in the user's configuration folder, under `Track Analytics` (the same folder as the Electron version: `%APPDATA%\Track Analytics` on Windows). It contains `snapshot.dat` (local copy of the history), `account.dat` (account tokens) `preferences.json` (the last page, period, filters and chart settings, restored at the next launch; custom date ranges are not kept) and `window.json` (window size and maximized state; on the very first launch, the window is maximized when the screen is smaller than its default size). Both are encrypted (ChaCha20-Poly1305) with a random key kept in the system keychain (Windows Credential Manager, macOS Keychain, Secret Service on Linux). Without a keychain, the history copy stays readable on disk with a checksum, and the sign-in is kept in memory only. Writes are atomic (temporary file, then rename).
 
 On first launch, a plain-text Electron local copy (`snapshot.json`) is migrated automatically. Files encrypted by Electron (`snapshot.bin`, `account.bin`) cannot be read outside Electron: just import the file again or sign in again.
 
 **Effacer la copie locale** (Erase local copy) deletes the history from the PC; **Déconnecter** (Sign out) erases the tokens and the local cloud copy. Nothing is deleted in the cloud. Signing out does not revoke sessions on other devices.
 
-Only one window is open at a time: a second launch brings the first one to the front (file lock and local signal authenticated by a random token). There is no web engine and no JavaScript in the app: data texts are drawn as plain text. The analysis engine is pure, independent of the UI and tested on its own. Firestore REST requests go over TLS (rustls, system certificates) and perform no writes.
+Only one window is open at a time: a second launch brings the first one to the front, passing on the file it was given (file lock and local signal authenticated by a random token). There is no web engine and no JavaScript in the app: data texts are drawn as plain text. The analysis engine is pure, independent of the UI and tested on its own. Firestore REST requests go over TLS (rustls, system certificates) and perform no writes.
 
 ## Performance and memory
 

@@ -8,6 +8,7 @@ import * as cloud from "../cloud/session.ts";
 import { pref, setPref } from "../storage.ts";
 import { openDialog } from "./dialogs.ts";
 import { $, esc, icon } from "./dom.ts";
+import { weightLabel } from "./exercise.ts";
 
 const ACCENTS = ["#C3FF74", "#B5A0FF", "#FFC56E", "#76D9FF", "#C3FF74"];
 const CATEGORY_COLORS = ["#B5A0FF", "#76D9FF", "#FF96BF", "#FFC56E"];
@@ -122,7 +123,8 @@ function page(d: MonthlyRewind, index: number, accent: string) {
       return `${head}${title(d.records.length ? "Tes limites ont\nbougé." : "Les bases\nde tes futurs PR.")}
         <div class="rewind-pr-head">${orbit(accent, 125, `<span class="rewind-trophy">${icon("trophy")}</span>`)}${big(String(d.records.length), "exercices avec un nouveau PR")}</div>
         ${d.records.length ? `${top.map(pr => `<div class="rewind-pr"><span><b>${esc(pr.exercise.name)}</b><small>${esc(pr.exercise.isBodyweight
-            ? `PDC${pr.record.bodyweightKg > 0 ? ` ${decimal.format(pr.record.bodyweightKg)} kg` : ""} + ${decimal.format(pr.record.weight)} kg × ${pr.record.reps}`
+            // Same label as the history: "PDC 82,5 kg − 10 kg" for an assisted set (not "+ -10 kg").
+            ? `${weightLabel(pr.exercise, pr.record)} × ${pr.record.reps}`
             : `${decimal.format(pr.record.weight)} kg × ${pr.record.reps} reps`)}</small></span>
           <em>${pr.gainPercent == null ? "PR" : `+${pr.gainPercent.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`}</em></div>`).join("")}
           ${note(`Progression de la performance · les ${top.length} plus fortes hausses${d.records.length > 3 ? ` sur ${d.records.length} exercices` : ""}.`)}`

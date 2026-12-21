@@ -206,3 +206,48 @@ test("errors become statuses: slow connection, newer app required, refused acces
   assert.equal(e2.status.kind, "error");
   assert.match((e2.status as any).detail, /Accès refusé/);
 });
+
+test("another device publishing during an upload: the sync starts again and merges, no error", async (t) => {
+  // Two devices here share one process: with Node's Web Locks (Node 24) the phone would wait for the site's sync lock,
+  // which only the tabs of one browser share. Each device keeps its own engine queue.
+  if ((globalThis.navigator as Navigator | undefined)?.locks) {
+    Object.defineProperty(navigator, "locks", { value: undefined, configurable: true });
+    t.after(() => { delete (navigator as { locks?: unknown }).locks; });
+  }
+  const cloud = new FakeCloud();
+  const phone = new Device();
+  phone.data = structuredClone(start);
+  const phoneSync = phone.engine(cloud);
+  await phoneSync.triggerSync();
+  const site = new Device();
+  const siteSync = site.engine(cloud);
+  await siteSync.triggerSync();
+  // Both have the same base; each logs a set, and the phone publishes right while the site uploads.
+  phone.data = { ...phone.data, records: [...phone.data.records, set(3, 110)] };
+  site.data = { ...site.data, records: [...site.data.records, set(4, 112.5, { date: 4500 })] };
+  const publish = cloud.publish.bind(cloud);
+  let raced = false;
+  cloud.publish = async (...args) => {
+    if (!raced) { raced = true; await phoneSync.triggerSync(); }
+    return publish(...args);
+  };
+  await siteSync.triggerSync();
+  assert.ok(["upToDate", "merged"].includes(siteSync.status.kind), `status ${siteSync.status.kind}`);
+  assert.deepEqual(site.data.records.map(r => r.weight).sort(), [100, 105, 110, 112.5]);
+  assert.deepEqual(cloud.snapshot!.records.map(r => r.weight).sort(), [100, 105, 110, 112.5]);
+});
+
+test("a requested sync says so at once, even while another one holds the turn", async () => {
+  const cloud = new FakeCloud();
+  const phone = new Device();
+  phone.data = structuredClone(start);
+  const sync = phone.engine(cloud);
+  await sync.triggerSync();
+  assert.equal(sync.status.kind, "upToDate");
+  const first = sync.triggerSync(), second = sync.triggerSync();
+  // Before any await: the tap on "Synchroniser maintenant" must not leave "À jour" on screen.
+  assert.equal(sync.status.kind, "syncing");
+  await first;
+  await second;
+  assert.equal(sync.status.kind, "upToDate");
+});

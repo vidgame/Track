@@ -8,6 +8,7 @@ use std::sync::Arc;
 use track_desktop::backend::Backend;
 use track_desktop::cloud::{CloudConfig, NetHttp};
 use track_desktop::instance::{self, Instance};
+use track_desktop::prefs::WindowState;
 use track_desktop::storage::{KeyStore, Storage, SystemKeyring};
 use track_desktop::ui::{self, App, FileDialogs, NativeDialogs};
 
@@ -27,8 +28,15 @@ fn smoke_dir() -> Option<PathBuf> {
     Some(dir.unwrap_or_else(|| std::env::temp_dir().join("track-smoke")))
 }
 
+/// Fichier donné au lancement : « Ouvrir avec Track Analytics », ou un export déposé sur l'icône
+/// de l'exécutable. Les options (`--…`) sont ignorées.
+fn file_argument() -> Option<PathBuf> {
+    std::env::args_os().skip(1).map(PathBuf::from).find(|p| !p.to_string_lossy().starts_with("--") && p.is_file())
+}
+
 fn main() {
     let smoke = smoke_dir();
+    let open_file = if smoke.is_none() { file_argument() } else { None };
     let Some(profile) = (match &smoke {
         Some(dir) => Some(std::path::absolute(dir).unwrap_or_else(|_| dir.clone())),
         None => Storage::default_dir(),
@@ -37,10 +45,11 @@ fn main() {
         std::process::exit(1);
     };
 
-    // Une seule fenêtre : une seconde instance réveille la première puis se ferme.
+    // Une seule fenêtre : une seconde instance réveille la première (en lui passant son fichier)
+    // puis se ferme.
     let mut primary = None;
     if smoke.is_none() {
-        match instance::acquire(&profile) {
+        match instance::acquire(&profile, open_file.as_deref()) {
             Instance::Primary(p) => primary = Some(p),
             Instance::Secondary => return,
         }
@@ -65,11 +74,15 @@ fn main() {
         None => (None, Box::new(NativeDialogs)),
     };
 
+    // Taille et agrandissement du dernier arrêt ; au tout premier lancement, l'app s'adapte à l'écran.
+    let window = if smoke.is_none() { WindowState::load(&profile) } else { None };
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Track Analytics (alpha)")
+        .with_title("Track Analytics")
         .with_app_id("track-analytics")
-        .with_inner_size([1480.0, 960.0])
-        .with_min_inner_size([1000.0, 700.0]);
+        .with_inner_size(window.map_or(WindowState::DEFAULT, |w| w.size))
+        .with_min_inner_size(WindowState::MIN)
+        .with_maximized(window.is_some_and(|w| w.maximized));
+    let fit_window = window.is_none() && smoke.is_none();
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON) {
         viewport = viewport.with_icon(Arc::new(icon));
     }
@@ -83,6 +96,7 @@ fn main() {
         ..Default::default()
     };
 
+    let (files_tx, files_rx) = std::sync::mpsc::channel();
     let guard = &mut primary;
     let result = eframe::run_native(
         "Track Analytics",
@@ -90,14 +104,30 @@ fn main() {
         Box::new(move |cc| {
             if let Some(p) = guard.as_mut() {
                 let ctx = cc.egui_ctx.clone();
-                p.serve(move || {
+                let opened = files_tx.clone();
+                p.serve(move |file| {
+                    if let Some(path) = file {
+                        let _ = opened.send(path);
+                    }
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                     ctx.request_repaint();
                 });
             }
-            Ok(Box::new(App::new(cc, backend, dialogs, smoke_state)))
+            let mut app = App::new(cc, backend, dialogs, smoke_state);
+            // Taille d'affichage choisie au dernier lancement (Ctrl + / Ctrl −, Ctrl 0).
+            if let Some(w) = window {
+                app.restore_zoom(w.zoom);
+            }
+            app.receive_files(files_rx);
+            if let Some(path) = open_file {
+                app.open_on_start(path);
+            }
+            if fit_window {
+                app.fit_window_to_screen();
+            }
+            Ok(Box::new(app))
         }),
     );
     // Le verrou d'instance est gardé jusqu'à la fermeture de la fenêtre.

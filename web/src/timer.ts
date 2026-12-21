@@ -15,9 +15,30 @@ export interface TimerState {
   rang: boolean;
 }
 
-let state: TimerState = pref<TimerState>("timer", { total: 0, endAt: null, pausedLeft: 0, rang: false });
+const STOPPED: TimerState = { total: 0, endAt: null, pausedLeft: 0, rang: false };
+/** The saved timer, or a stopped one when it is missing or unreadable. */
+function saved(): TimerState {
+  const t = pref<Partial<TimerState> | null>("timer", null);
+  const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  return t && n(t.total) && (t.endAt === null || n(t.endAt)) && n(t.pausedLeft) && typeof t.rang === "boolean" ? t as TimerState : STOPPED;
+}
+
+let state: TimerState = saved();
 const listeners = new Set<() => void>();
 const save = () => { setPref("timer", state); listeners.forEach(l => l()); };
+
+// One timer for all the tabs (and the installed app next to a tab): started, paused or changed in one, the others
+// show it at once.
+addEventListener("storage", event => {
+  if (event.key === "track.timer") {
+    const before = state;
+    state = saved();
+    // Another tab saw the end first: this tab is a candidate to ring as well (ringOnce picks one).
+    if (!before.rang && before.endAt != null && state.rang) ringOnce();
+    listeners.forEach(l => l());
+  }
+  else if (event.key === "track.timerMuted") listeners.forEach(l => l());
+});
 
 export const timer = () => state;
 export const onTimer = (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); };
@@ -79,6 +100,27 @@ function ring() {
   }
 }
 
+/** Whether this tab can be heard: shown, and its sound allowed by a tap (or muted: then sound does not matter). */
+const audible = () => !document.hidden && (muted() || audio?.state === "running");
+
+/**
+ * Every open tab is a candidate when the run ends (its own clock, or the end saved by another tab): only one rings,
+ * the first to take the lock. A tab that can be heard asks at once; the others wait a moment, so the tab in front of
+ * the user, where sound was unlocked by a tap, rings rather than a background tab that would ring silently. When no
+ * tab can be heard, one of them still rings (vibration, notification).
+ */
+function ringOnce() {
+  if (!navigator.locks) return ring();
+  const locks = navigator.locks;
+  setTimeout(() => {
+    locks.request("track-timer-ring", { ifAvailable: true }, async lock => {
+      if (!lock) return;
+      ring();
+      await new Promise(done => setTimeout(done, 5000)); // longer than the wait of the tabs that cannot be heard
+    }).catch(() => ring());
+  }, audible() ? 0 : 1500);
+}
+
 /** Browsers only allow sound after a user gesture: the AudioContext is created on the first tap. */
 export function unlockAudio() {
   try { audio ??= new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch { /* ignored */ }
@@ -88,7 +130,7 @@ export function unlockAudio() {
 setInterval(() => {
   if (state.endAt == null) return;
   if (remaining() === 0) {
-    if (!state.rang) { state = { ...state, rang: true, endAt: null, pausedLeft: 0 }; ring(); }
+    if (!state.rang) { state = { ...state, rang: true, endAt: null, pausedLeft: 0 }; ringOnce(); }
     else state = { ...state, endAt: null };
     save();
   } else listeners.forEach(l => l());

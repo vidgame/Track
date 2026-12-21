@@ -2,11 +2,11 @@
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
 import { CATEGORIES, EXERCISE_CATALOG, categoryOf, catalogMatchRanges, catalogSearchKey, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
 import { effortLabel, parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
-import { parseWeight } from "../domain/workout.ts";
+import { MAX_REPS, MAX_WEIGHT_KG, parseBodyweightLoad, parseWeight } from "../domain/workout.ts";
 import * as store from "../store.ts";
 import * as cloud from "../cloud/session.ts";
 import { pref, setPref } from "../storage.ts";
-import { $, esc, errorText, icon, inputNum, toast } from "./dom.ts";
+import { $, esc, errorText, icon, inputNum, num, onSubmit, toast } from "./dom.ts";
 import { liftShareDialog } from "./share.ts";
 
 /** Opens a modal dialog; it is removed from the page once closed. */
@@ -81,8 +81,7 @@ export function exerciseDialog(existing?: Exercise, onCreated?: (e: Exercise) =>
     const bw = form.elements.namedItem("bw") as HTMLInputElement;
     let category = existing.category;
     bindCategoryGrid(d, value => { category = value; });
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       const error = $(".error", d);
       if (!name.value.trim()) { error.hidden = false; error.textContent = "Donne un nom à l’exercice."; return; }
       try { await store.editExercise(existing.id, name.value, category, bw.checked); close(); }
@@ -202,7 +201,7 @@ function addExerciseDialog(onCreated?: (e: Exercise) => void) {
         expanded = expanded === head.dataset.muscle ? null : head.dataset.muscle!;
         drawCatalog();
         // The opened muscle moves to the top of the list so its exercises are visible.
-        muscles.querySelector<HTMLElement>(`[data-muscle="${CSS.escape(expanded ?? "")}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+        muscles.querySelector<HTMLElement>(`[data-muscle="${CSS.escape(expanded ?? "")}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         return;
       }
       const entry = target.closest<HTMLElement>("[data-entry]");
@@ -217,8 +216,7 @@ function addExerciseDialog(onCreated?: (e: Exercise) => void) {
     bindCategoryGrid(d, value => { category = value; });
     drawMode();
     drawCatalog();
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       if (!canCreate()) return;
       const error = $(".error", d);
       const values = mode === "catalog" ? { name: selected!.name, category: selected!.category, bw: selected!.isBodyweight } : { name: name.value, category, bw: bw.checked };
@@ -373,18 +371,20 @@ export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
       "Ta marge est ajoutée aux répétitions faites pour le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7. Au-delà de 4 répétitions en réserve (RPE inférieur à 6), seules 4 sont comptées.",
       "⚠️ Évaluer sa marge est difficile : une mauvaise estimation fausse ton 1RM estimé. Ce mode est fait pour les pratiquants expérimentés.",
     ]));
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       const error = $(".error", d);
       const show = (text: string) => { error.hidden = false; error.textContent = text; };
       const weightText = field("weight")!.value;
-      const weight = exercise.isBodyweight && !weightText.trim() ? 0 : parseWeight(weightText);
+      // At bodyweight the load can be negative (assistance): otherwise an assisted set made on another device could
+      // not be edited here.
+      const weight = exercise.isBodyweight ? (weightText.trim() ? parseBodyweightLoad(weightText) : 0) : parseWeight(weightText);
       const reps = /^\s*\d+\s*$/.test(field("reps")!.value) ? Number(field("reps")!.value) : null;
       const bodyweight = exercise.isBodyweight ? parseWeight(field("bodyweight")!.value) : 0;
       const date = new Date(field("date")!.value).getTime();
       const effort = proMode ? parseSetEffort(scale, field("effort")!.value) : { rir: null, rpe: null };
-      if (weight == null || reps == null || reps <= 0 || bodyweight == null || (exercise.isBodyweight && bodyweight <= 0) || !Number.isFinite(date)) {
-        return show("Saisis un poids valide et au moins 1 répétition. En poids de corps, renseigne aussi ton poids (supérieur à 0).");
+      if (weight == null || reps == null || reps < 1 || reps > MAX_REPS || bodyweight == null || !Number.isFinite(date)
+        || (exercise.isBodyweight && (bodyweight <= 0 || bodyweight + weight < 0))) {
+        return show(`Saisis un poids valide (${num(MAX_WEIGHT_KG)} kg au plus) et de 1 à ${num(MAX_REPS)} répétitions. En poids de corps, renseigne aussi ton poids (supérieur à 0).`);
       }
       if (!effort) { effortError = true; drawScale(); return field("effort")!.focus(); }
       const note = (form.elements.namedItem("note") as HTMLTextAreaElement).value.trim() || null;
@@ -416,8 +416,10 @@ function exerciseSearchDialog(selectedId: number | null, onPick: (exercise: Exer
     const draw = () => {
       const q = catalogSearchKey(search.value);
       const shown = exercises.filter(e => !q || catalogSearchKey(e.name).includes(q));
-      list.innerHTML = shown.length ? shown.map(e => `<button type="button" class="entry${e.id === selectedId ? " on" : ""}" data-id="${e.id}" role="listitem" style="--cat:${categoryOf(e.category)?.color ?? "var(--blue)"}">
-          <span><span class="entry-name">${highlighted(e.name, search.value)}</span><small>${esc(e.category)}${e.id === selectedId ? " · Sélection actuelle" : ""}</small></span>${e.id === selectedId ? icon("check") : ""}</button>`).join("")
+      // Each entry stays a button inside its list item: a button given the role of a list item is no longer announced as
+      // something to press.
+      list.innerHTML = shown.length ? shown.map(e => `<div role="listitem" class="pick-item"><button type="button" class="entry${e.id === selectedId ? " on" : ""}" data-id="${e.id}" style="--cat:${categoryOf(e.category)?.color ?? "var(--blue)"}">
+          <span><span class="entry-name">${highlighted(e.name, search.value)}</span><small>${esc(e.category)}${e.id === selectedId ? " · Sélection actuelle" : ""}</small></span>${e.id === selectedId ? icon("check") : ""}</button></div>`).join("")
         : `<p class="muted empty-small">Aucun exercice trouvé.</p>`;
     };
     search.addEventListener("input", draw);
@@ -457,7 +459,7 @@ export function goalDialog(existing?: Goal) {
         <button type="button" class="icon-btn" data-search aria-label="Rechercher">${icon("search")}</button>
         <button type="button" class="link-btn danger" data-unlink>Retirer</button>
       </div>
-      <div class="auto-card" role="button" tabindex="0">
+      <div class="auto-card">
         <span><b>Validation auto</b><small class="auto-state"></small></span>
         <label class="toggle purple"><input type="checkbox" role="switch" name="auto" aria-label="Validation auto"><i></i></label>
       </div>
@@ -504,13 +506,13 @@ export function goalDialog(existing?: Goal) {
     $("[data-unlink]", d).addEventListener("click", () => { linked = null; warning = false; draw(); });
     auto.addEventListener("change", () => setAuto(auto.checked));
     const card = $(".auto-card", d);
+    // The whole card is a large target for the pointer; the switch inside it is the one control for the keyboard and
+    // screen readers (a focusable card around it would nest one control in another).
     card.addEventListener("click", event => { if (!(event.target as Element).closest(".toggle")) setAuto(!autoValidate); });
-    card.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setAuto(!autoValidate); } });
     d.querySelectorAll<HTMLElement>("[data-exact]").forEach(b => b.addEventListener("click", () => { exactMatch = b.dataset.exact === "true"; draw(); }));
     form.addEventListener("input", draw);
     draw();
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       if (!complete()) { attempted = true; draw(); return; }
       const input = {
         name: get("name").value.trim(), targetWeight: parseWeight(get("weight").value)!, targetReps: Number(get("reps").value),

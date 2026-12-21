@@ -3,7 +3,7 @@
 import { emptySnapshot, type Exercise, type Goal, type Snapshot, type WorkoutRecord } from "./domain/model.ts";
 import { recordMatchesGoal, validNewRecord } from "./domain/workout.ts";
 import { existingFavorites, validate } from "./domain/snapshot.ts";
-import { readSnapshot, replaceSnapshot, writeSnapshot } from "./storage.ts";
+import { eraseAll as eraseStorage, readRevision, readSnapshotAndRevision, replaceSnapshot, writeSnapshot } from "./storage.ts";
 
 let state: Snapshot = emptySnapshot();
 const listeners = new Set<() => void>();
@@ -16,29 +16,71 @@ const editListeners = new Set<() => void>();
 export const onEdit = (listener: () => void) => { editListeners.add(listener); return () => editListeners.delete(listener); };
 
 export async function load() {
-  const saved = await readSnapshot();
-  if (saved) state = saved;
+  const saved = await readSnapshotAndRevision();
+  state = saved.snapshot ?? emptySnapshot();
+  revision = saved.rev;
 }
+
+// ---------- several tabs (or the installed app next to a browser tab) on the same data ----------
+// Each tab keeps the data in memory and writes it whole. Without care, a set logged in one tab would be erased by the
+// next change made in another. So every change runs under a lock shared by all the tabs of this site (Web Locks),
+// reads the data again first when another tab changed it (revision), and tells the other tabs to redraw.
+
+/** Revision of the data this tab holds (storage.ts). */
+let revision = 0;
+const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("track-data") : undefined;
+
+/** Runs `work` with no other tab changing the data meanwhile. Browsers without Web Locks run it at once. */
+function shared<T>(work: () => Promise<T>): Promise<T> {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  return locks ? locks.request("track-data", work) as Promise<T> : work();
+}
+
+/** Takes the data written by another tab, if any. Returns true when it changed. */
+async function refresh(): Promise<boolean> {
+  if (await readRevision() === revision) return false;
+  const saved = await readSnapshotAndRevision();
+  state = saved.snapshot ?? emptySnapshot();
+  revision = saved.rev;
+  listeners.forEach(l => l());
+  return true;
+}
+
+/** After a write: this tab's revision, and a word to the other tabs. */
+function written(next: Snapshot, rev: number) {
+  state = next;
+  revision = rev;
+  channel?.postMessage(rev);
+}
+
+// Another tab wrote: redraw with its data (in turn with this tab's own writes).
+channel?.addEventListener("message", () => { serial(() => shared(refresh)).catch(() => {}); });
+// A tab put in the background may have missed messages (or the browser has no BroadcastChannel).
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (!document.hidden) serial(() => shared(refresh)).catch(() => {}); });
 
 /** Writes first: the screen never shows a change that the browser did not keep. */
 async function commit(next: Snapshot) {
-  await writeSnapshot(next);
-  state = next;
+  written(next, await writeSnapshot(next));
   listeners.forEach(l => l());
   editListeners.forEach(l => l());
 }
 
 // Writes run one after the other, each on the result of the previous one (dataMutex on the phone).
 let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work);
+  queue = run.catch(() => {});
+  return run;
+}
+
 function write<T>(change: (s: Snapshot) => { next: Snapshot; result: T } | null): Promise<T | null> {
-  const run = queue.then(async () => {
+  return serial(() => shared(async () => {
+    await refresh();
     const out = change(state);
     if (!out) return null;
     await commit(out.next);
     return out.result;
-  });
-  queue = run.catch(() => {});
-  return run;
+  }));
 }
 
 const nextId = (list: { id: number }[]) => list.reduce((max, x) => Math.max(max, x.id), 0) + 1;
@@ -90,7 +132,7 @@ export function addRecord(record: Omit<WorkoutRecord, "id">) {
   return write(s => {
     const exercise = exerciseById(s, record.exerciseId);
     const saved = { ...record, id: nextId(s.records) };
-    if (!exercise || !validNewRecord(saved)) return null;
+    if (!exercise || !validNewRecord(saved, exercise)) return null;
     return { next: { ...s, records: [...s.records, saved], goals: validateGoals(s.goals, exercise, saved) }, result: saved };
   });
 }
@@ -98,7 +140,7 @@ export function addRecord(record: Omit<WorkoutRecord, "id">) {
 export function updateRecord(record: WorkoutRecord) {
   return write(s => {
     const exercise = exerciseById(s, record.exerciseId);
-    if (!exercise || !validNewRecord(record) || !s.records.some(r => r.id === record.id)) return null;
+    if (!exercise || !validNewRecord(record, exercise) || !s.records.some(r => r.id === record.id)) return null;
     return { next: { ...s, records: s.records.map(r => r.id === record.id ? record : r), goals: validateGoals(s.goals, exercise, record) }, result: record };
   });
 }
@@ -165,28 +207,35 @@ export function setBodyweight(kg: number | null) {
  * the data in one step. A returned snapshot replaces the data, keeping a copy of the previous one.
  */
 export function exclusive(work: (current: Snapshot) => Promise<{ next: Snapshot; source: string } | null>): Promise<boolean> {
-  const run = queue.then(async () => {
+  return serial(() => shared(async () => {
+    await refresh();
     const out = await work(state);
     if (!out) return false;
     validate(out.next);
-    await replaceSnapshot(out.next, state, out.source);
-    state = out.next;
+    written(out.next, await replaceSnapshot(out.next, state, out.source));
     listeners.forEach(l => l());
     return true;
-  });
-  queue = run.catch(() => {});
-  return run;
+  }));
 }
 
 /** Replaces all the data (import of a file or of the cloud backup), keeping a copy of what was there. */
 export function replaceAll(next: Snapshot, source: string) {
   validate(next);
-  const run = queue.then(async () => {
-    await replaceSnapshot(next, state, source);
-    state = next;
+  return serial(() => shared(async () => {
+    await refresh();
+    written(next, await replaceSnapshot(next, state, source));
     listeners.forEach(l => l());
     editListeners.forEach(l => l());
-  });
-  queue = run.catch(() => {});
-  return run;
+  }));
+}
+
+/**
+ * Erases everything kept in this browser, under the lock shared by the tabs, and tells the other tabs: they show the
+ * empty data at once instead of keeping the old one in memory.
+ */
+export function eraseAll() {
+  return serial(() => shared(async () => {
+    written(emptySnapshot(), await eraseStorage());
+    listeners.forEach(l => l());
+  }));
 }

@@ -6,11 +6,11 @@ import { parseWeight } from "../domain/workout.ts";
 import * as cloud from "../cloud/session.ts";
 import { isUpToDate, syncLabel } from "../cloud/sync-engine.ts";
 import * as store from "../store.ts";
-import { eraseAll, restoreCopies } from "../storage.ts";
+import { restoreCopies } from "../storage.ts";
 import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { analysisDialog } from "./analysis.ts";
 import { rewindLibrary } from "./rewind.ts";
-import { $, errorText, esc, icon, inputNum, toast } from "./dom.ts";
+import { $, errorText, esc, icon, inputNum, onSubmit, toast, versionLabel } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
 const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
@@ -32,6 +32,14 @@ async function replaceWith(next: Snapshot, source: string, what: string) {
   toast("Données importées ✅");
 }
 
+/** Imports a Track export (the phone's JSON file), after asking: from the settings, a drop on the page or "Open with". */
+export async function importFile(f: File) {
+  try {
+    if (f.size > 100 * 1024 * 1024) throw new Error("Fichier trop volumineux (100 Mo au plus).");
+    await replaceWith(fromExportJson(await f.text()), "import d’un fichier", `Fichier « ${f.name} »`);
+  } catch (e) { toast(errorText(e)); }
+}
+
 const TERMS = "https://track-44dc4.web.app/terms.html";
 const PRIVACY = "https://track-44dc4.web.app/privacy.html";
 
@@ -45,8 +53,7 @@ function bodyweightDialog() {
       <p class="error" hidden></p>
       <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">Enregistrer</button></div>
     </form>`, (d, close) => {
-    $<HTMLFormElement>("form", d).addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit($<HTMLFormElement>("form", d), async () => {
       const text = $<HTMLInputElement>("input", d).value;
       const kg = text.trim() ? parseWeight(text) : null;
       if (text.trim() && (kg == null || kg <= 0)) { const e = $(".error", d); e.hidden = false; e.textContent = "Poids invalide."; return; }
@@ -105,7 +112,7 @@ function drawProfile(main: HTMLElement) {
           ${legalCheckbox()}
           <button class="btn wide primary big-login" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>
           ${signInProblemHtml()}</div>` : ""}
-      <div class="profile-foot"><span>Version ${esc(__APP_VERSION__)}</span><a class="text-btn" href="#">Fermer</a></div>
+      <div class="profile-foot"><span>Version ${esc(versionLabel(__APP_VERSION__))}</span><a class="text-btn" href="#">Fermer</a></div>
     </div>`;
 }
 
@@ -130,7 +137,7 @@ function drawSettings(main: HTMLElement) {
       <header class="settings-head"><a class="icon-btn round" href="#p" aria-label="Retour">${icon("back")}</a>
         <span><h1>Paramètres</h1><small>Préférences de l’application</small></span></header>
       <section class="card notice">
-        <b>Track web · pré-alpha</b>
+        <b>Track web · version ${esc(versionLabel(__APP_VERSION__))}</b>
         <p class="hint">${cloud.available()
           ? "Tes données sont gardées dans ce navigateur et, si tu te connectes avec ton compte Google, synchronisées avec l’app Android comme sur un deuxième téléphone."
           : "Tes données restent dans ce navigateur. Exporte-les régulièrement."}</p>
@@ -148,7 +155,7 @@ function drawSettings(main: HTMLElement) {
           <button class="btn wide primary" data-sync${busy ? " disabled" : ""}>${icon("cloud")} Synchroniser maintenant</button>
           ${engine?.conflict ? `<button class="btn wide" data-choice>Choisir la version à conserver</button>` : ""}`
         : `<p class="hint">${cloud.available() ? "Connecte-toi depuis ton profil pour accéder aux paramètres Cloud et de synchronisation." : "La synchronisation cloud n’est pas configurée pour ce site."}</p>`}
-        <p class="hint">${esc(summary(s))}. Le fichier JSON est le même que l’export du téléphone (Profil → Exporter mes données) : l’app PC Track Analytics le lit aussi.</p>
+        <p class="hint">${esc(summary(s))}. Le fichier JSON est le même que l’export du téléphone (Profil → Exporter mes données) : l’app PC Track Analytics le lit aussi. Sur ordinateur, tu peux aussi le glisser sur la page.</p>
         <button class="btn wide" data-export>${icon("download")} Exporter mes données</button>
         <button class="btn wide" data-import>${icon("upload")} Importer un export du téléphone</button>
         <input type="file" accept="application/json,.json" hidden>
@@ -166,7 +173,7 @@ function drawSettings(main: HTMLElement) {
         <a class="action-row" href="${TERMS}" target="_blank" rel="noopener"><span class="grow">Conditions d’utilisation</span>${icon("chevron")}</a>
         <a class="action-row" href="${PRIVACY}" target="_blank" rel="noopener"><span class="grow">Politique de confidentialité</span>${icon("chevron")}</a>
       </section>
-      <p class="hint about">Track · logiciel libre (GPL-3.0) · <a href="https://github.com/vidgame/Track">code source</a> · version ${esc(__APP_VERSION__)}</p>
+      <p class="hint about">Track · logiciel libre (GPL-3.0) · <a href="https://github.com/vidgame/Track">code source</a> · version ${esc(versionLabel(__APP_VERSION__))}</p>
     </div>`;
   restoreCopies().then(copies => {
     if (!copies.length) return;
@@ -198,11 +205,7 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
     file.addEventListener("change", async () => {
       const f = file.files?.[0];
       file.value = "";
-      if (!f) return;
-      try {
-        if (f.size > 100 * 1024 * 1024) throw new Error("Fichier trop volumineux (100 Mo au plus).");
-        await replaceWith(fromExportJson(await f.text()), "import d’un fichier", `Fichier « ${f.name} »`);
-      } catch (e) { toast(errorText(e)); }
+      if (f) await importFile(f);
     });
   };
   draw();
@@ -239,7 +242,7 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
       else toast("Utilise le menu du navigateur : « Installer l’application » ou « Ajouter à l’écran d’accueil ».");
     } else if (t.closest("[data-erase]")) {
       if (await confirmDialog("Effacer les données de ce navigateur ?", "Exercices, séries, objectifs, copies et réglages de ce site seront supprimés de ce navigateur. Ta sauvegarde cloud et le téléphone ne sont pas touchés.", "Effacer")) {
-        await eraseAll();
+        await store.eraseAll();
         location.reload();
       }
     } else if (t.closest("[data-cloud-out]")) {

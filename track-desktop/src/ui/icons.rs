@@ -53,6 +53,7 @@ pub enum Glyph {
     Compare,
     Lock,
     Monitor,
+    ArrowLeft,
 }
 
 impl Glyph {
@@ -90,6 +91,7 @@ impl Glyph {
             Glyph::Compare => "M4 6h16 M16 2l4 4-4 4 M20 18H4 M8 14l-4 4 4 4",
             Glyph::Lock => "M5 11h14v10H5z M8 11V8a4 4 0 0 1 8 0v3",
             Glyph::Monitor => "M3 4h18v12H3z M8 21h8 M12 16v5",
+            Glyph::ArrowLeft => "M19 12H5 M12 19l-7-7 7-7",
         }
     }
 }

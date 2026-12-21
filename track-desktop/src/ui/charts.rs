@@ -2,8 +2,8 @@
 //! Mêmes proportions que les SVG de la version Electron (le dessin suit la largeur de la carte).
 
 use super::theme::*;
-use super::widgets::fade;
-use crate::page::{Bar, COLORS, Calendar, LineChart, Scatter, Spark, WEEKDAYS, WEEKDAYS_LONG};
+use super::widgets::{Tip, fade};
+use crate::page::{Bar, COLORS, Calendar, LineChart, Scatter, Spark, WEEKDAYS, WEEKDAYS_LONG, heat_summary};
 use eframe::egui::{self, Align2, Color32, CornerRadius, Id, Mesh, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, epaint::Vertex, pos2};
 
 /// Point le plus proche du pointeur (dans un rayon donné).
@@ -30,6 +30,12 @@ fn grid_line(painter: &egui::Painter, plot: Rect, y: f32) {
     painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, GRID_LINE));
 }
 
+/// Un graphique, pour les lecteurs d'écran (AccessKit) : une image décrite par son résumé.
+/// Le résumé n'est calculé que si un lecteur d'écran (ou un événement d'accessibilité) le demande.
+fn describe(resp: &egui::Response, summary: impl Fn() -> String) {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, summary()));
+}
+
 /// Point mis en valeur : halo, anneau sombre et cœur coloré.
 fn highlight(painter: &egui::Painter, p: Pos2, color: Color32, r: f32) {
     painter.circle_filled(p, r + 7.0, fade(color, 0.16));
@@ -38,6 +44,7 @@ fn highlight(painter: &egui::Painter, p: Pos2, color: Color32, r: f32) {
 
 pub fn line(ui: &mut Ui, c: &LineChart) {
     let (rect, plot, resp) = plot_area(ui, c.height, 54.0, 30.0);
+    describe(&resp, || c.summary());
     if !ui.is_rect_visible(rect) {
         return;
     }
@@ -70,9 +77,16 @@ pub fn line(ui: &mut Ui, c: &LineChart) {
     }
     painter.add(Shape::mesh(mesh));
     if pts.len() > 1 {
-        // Trait lumineux : un voile large sous la ligne nette.
-        painter.add(Shape::line(pts.clone(), Stroke::new(6.0, fade(color, 0.12))));
-        painter.add(Shape::line(pts.clone(), Stroke::new(2.4, color)));
+        // Trait lumineux : un voile large sous la ligne nette. Une dernière semaine incomplète
+        // est reliée en pointillés.
+        let solid = if c.partial_last { &pts[..pts.len() - 1] } else { &pts[..] };
+        if solid.len() > 1 {
+            painter.add(Shape::line(solid.to_vec(), Stroke::new(6.0, fade(color, 0.12))));
+            painter.add(Shape::line(solid.to_vec(), Stroke::new(2.4, color)));
+        }
+        if c.partial_last {
+            painter.extend(Shape::dashed_line(&pts[pts.len() - 2..], Stroke::new(2.0, fade(color, 0.8)), 5.0, 4.0));
+        }
     }
     // Repères seulement quand ils restent lisibles ; le dernier point est toujours marqué.
     if pts.len() <= 24 {
@@ -98,12 +112,13 @@ pub fn line(ui: &mut Ui, c: &LineChart) {
     if let Some((i, p)) = hovered {
         painter.extend(Shape::dashed_line(&[pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, fade(TEXT, 0.3)), 3.0, 4.0));
         highlight(&painter, p, color, 5.0);
-        resp.on_hover_text_at_pointer(c.tooltip(&c.points[i]));
+        resp.tip_at_pointer(c.tooltip(&c.points[i]));
     }
 }
 
 pub fn scatter(ui: &mut Ui, s: &Scatter) {
     let (rect, plot, resp) = plot_area(ui, 265.0, 58.0, 46.0);
+    describe(&resp, || s.summary());
     if !ui.is_rect_visible(rect) {
         return;
     }
@@ -131,7 +146,7 @@ pub fn scatter(ui: &mut Ui, s: &Scatter) {
     painter.text(pos2(plot.center().x, rect.bottom()), Align2::CENTER_BOTTOM, s.x_unit, font, CHART_TEXT);
     if let Some((i, p)) = nearest(pts.iter().copied().enumerate(), resp.hover_pos(), 10.0) {
         highlight(&painter, p, color, 5.0);
-        resp.on_hover_text_at_pointer(s.tooltip(&s.points[i]));
+        resp.tip_at_pointer(s.tooltip(&s.points[i]));
     }
 }
 
@@ -197,6 +212,7 @@ pub fn calendar(ui: &mut Ui, c: &Calendar, id: Id) {
     let radius = (cell_h / 4.0) as u8;
     let draw = |ui: &mut Ui| {
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(grid_w, 7.0 * step_y - gap + 15.0), Sense::hover());
+        describe(&resp, || c.summary());
         let p = ui.painter();
         for (d, name) in WEEKDAYS.iter().enumerate().step_by(2) {
             p.text(pos2(rect.left(), rect.top() + 5.0 + d as f32 * step_y + cell_h / 2.0), Align2::LEFT_CENTER, *name, regular(10.5), NOTE);
@@ -219,7 +235,7 @@ pub fn calendar(ui: &mut Ui, c: &Calendar, id: Id) {
         }
         if let Some((i, r)) = hovered {
             p.rect_stroke(r, CornerRadius::same(radius), Stroke::new(1.5, TEXT), egui::StrokeKind::Outside);
-            resp.on_hover_text_at_pointer(c.tooltip(i));
+            resp.tip_at_pointer(c.tooltip(i));
         }
     };
     if grid_w > width {
@@ -247,6 +263,7 @@ pub fn heat(ui: &mut Ui, slots: &[[u32; 24]; 7]) {
     let cell = ((width - 35.0 - 24.0 * gap) / 24.0).max(3.0);
     let height = 14.0 + 7.0 * (cell + gap);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    describe(&resp, || heat_summary(slots));
     let p = ui.painter();
     let max = slots.iter().flatten().copied().max().unwrap_or(0).max(1) as f32;
     let col = |h: usize| rect.left() + 35.0 + gap + h as f32 * (cell + gap);
@@ -269,7 +286,7 @@ pub fn heat(ui: &mut Ui, slots: &[[u32; 24]; 7]) {
     }
     if let Some((d, h, n, r)) = hovered {
         p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, TEXT), egui::StrokeKind::Outside);
-        resp.on_hover_text_at_pointer(format!("{} {h} h : {n} séances estimées", WEEKDAYS_LONG[d]));
+        resp.tip_at_pointer(format!("{} {h} h : {n} séances estimées", WEEKDAYS_LONG[d]));
     }
 }
 
@@ -282,5 +299,50 @@ pub fn progress(ui: &mut Ui, frac: f32) {
     if fill.width() > 0.0 {
         ui.painter().rect_filled(fill, CornerRadius::same(255), LIME);
         ui.painter().add(textured(fill.with_max_y(fill.center().y), 5, fade_texture(ui.ctx()), Color32::from_white_alpha(45)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page::{Point, PointLabel};
+
+    /// L'arbre d'accessibilité d'une image de l'interface contenant ce graphique.
+    fn spoken(draw: impl Fn(&mut Ui)) -> Vec<(egui::accesskit::Role, String)> {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))), ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| draw(ui));
+        });
+        out.textures_delta.clear(); // aucun rendu ici
+        let update = out.platform_output.accesskit_update.expect("arbre AccessKit");
+        update.nodes.iter().filter_map(|(_, node)| node.label().map(|l| (node.role(), l.to_string()))).collect()
+    }
+
+    #[test]
+    fn charts_are_described_to_screen_readers() {
+        let points: Vec<Point> = (0..5).map(|i| Point { x: i as f64, y: 80.0 + i as f64, day: 20_000 + 7 * i }).collect();
+        let tick = |v: f64| (v, format!("{v}"));
+        let chart = LineChart {
+            points,
+            color: COLORS[0],
+            unit: "kg",
+            height: 200.0,
+            label: PointLabel::Week,
+            xmin: 0.0,
+            xmax: 4.0,
+            ymin: 78.0,
+            ymax: 86.0,
+            y_ticks: [tick(78.0), tick(80.0), tick(82.0), tick(84.0)],
+            x_ticks: [tick(0.0), tick(2.0), tick(4.0)],
+            partial_last: false,
+        };
+        let nodes = spoken(|ui| line(ui, &chart));
+        assert!(nodes.contains(&(egui::accesskit::Role::Image, chart.summary())), "{nodes:?}");
+        let mut slots = [[0u32; 24]; 7];
+        slots[4][18] = 3;
+        let nodes = spoken(|ui| heat(ui, &slots));
+        assert!(nodes.iter().any(|(role, label)| *role == egui::accesskit::Role::Image && label.contains("vendredi à 18 h")), "{nodes:?}");
     }
 }

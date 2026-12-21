@@ -37,12 +37,27 @@ export function formatWeightDisplay(exercise: Exercise, record: WorkoutRecord): 
   return "PDC";
 }
 
-/** Decimal comma or point, positive (parseWeight). */
+/** Repetitions of a set at most (MAX_REPS): beyond, the PC companion refuses the set on import. */
+export const MAX_REPS = 1000;
+/** Load entered at most (MAX_WEIGHT_KG: set, goal, bodyweight). Beyond, it is a typing mistake, and a huge value
+ * ("1e38") would make the performance infinite and the charts wrong. */
+export const MAX_WEIGHT_KG = 9999;
+
+/** Decimal comma or point, from 0 to MAX_WEIGHT_KG (parseWeight). */
 export function parseWeight(input: string): number | null {
   const text = input.trim().replace(",", ".");
   if (!/^[+]?(\d+\.?\d*|\.\d+)$/.test(text)) return null;
   const value = Number(text);
-  return Number.isFinite(value) && value >= 0 ? value : null;
+  return Number.isFinite(value) && value >= 0 && value <= MAX_WEIGHT_KG ? value : null;
+}
+
+/** Load of a bodyweight set (parseBodyweightLoad): negative for an assistance (band, machine), shown as
+ * "PDC − 15 kg". Accepts "-15" and "−15". */
+export function parseBodyweightLoad(input: string): number | null {
+  const text = input.trim().replace(",", ".").replace("\u2212", "-");
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isFinite(value) && Math.abs(value) <= MAX_WEIGHT_KG ? value : null;
 }
 
 export function parseTimerDuration(minutes: string, seconds: string): number | null {
@@ -77,9 +92,11 @@ export function recordMatchesGoal(goal: Goal, exercise: Exercise, record: Workou
 }
 
 /** A set as the Android app accepts it from the user (GymViewModel.validRecord). */
-export function validNewRecord(record: WorkoutRecord): boolean {
-  return Number.isFinite(record.weight) && record.weight >= 0 && Number.isFinite(record.bodyweightKg) &&
-    record.bodyweightKg >= 0 && Number.isInteger(record.reps) && record.reps > 0 &&
+/** A set that can be saved (validRecord): a negative load (assistance) only for a bodyweight exercise, as in the
+ * history and the cloud format, so an assisted set made on the phone can still be edited here. */
+export function validNewRecord(record: WorkoutRecord, exercise: Exercise): boolean {
+  return Number.isFinite(record.weight) && (record.weight >= 0 || exercise.isBodyweight) && Number.isFinite(record.bodyweightKg) &&
+    record.bodyweightKg >= 0 && Number.isInteger(record.reps) && record.reps > 0 && record.reps <= MAX_REPS &&
     (record.rir == null || (Number.isInteger(record.rir) && record.rir >= 0 && record.rir <= MAX_RIR)) &&
     (record.rpe == null || isValidRpe(record.rpe)) && (record.rir == null || record.rpe == null);
 }

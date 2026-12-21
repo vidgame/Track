@@ -34,7 +34,9 @@ async function networkFirst(request, fallback) {
 
 async function cacheFirst(request) {
   const cache = await caches.open(SHELL);
-  const cached = await cache.match(request);
+  // ignoreVary: a hashed file is the same whoever asked (the page's module request sends an Origin header that the
+  // copy kept by the worker itself did not).
+  const cached = await cache.match(request, { ignoreVary: true });
   if (cached) return cached;
   const response = await fetch(request);
   if (response.ok) cache.put(request, response.clone());
@@ -51,6 +53,22 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate") event.respondWith(networkFirst(request, "./"));
   else if (path.startsWith("assets/")) event.respondWith(cacheFirst(request));
   else event.respondWith(networkFirst(request));
+});
+
+// The build files the page loaded before this worker controlled it (first visit): without them the site would only
+// open offline after a second visit. Only files of the site's assets/ folder are taken.
+self.addEventListener("message", event => {
+  const urls = event.data?.keep;
+  if (!Array.isArray(urls)) return;
+  const assets = new URL("assets/", self.registration.scope).href;
+  const wanted = urls.filter(u => typeof u === "string" && u.startsWith(assets) && !u.includes("..")).slice(0, 200);
+  event.waitUntil(caches.open(SHELL).then(cache => Promise.all(wanted.map(async url => {
+    if (await cache.match(url, { ignoreVary: true })) return;
+    try {
+      const response = await fetch(url);
+      if (response.ok) await cache.put(url, response);
+    } catch { /* offline again: kept at the next visit */ }
+  }))));
 });
 
 // Rest timer notification: a tap opens Track on the timer.

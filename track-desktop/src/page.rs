@@ -10,7 +10,7 @@ use crate::analysis::{
     session_retention,
 };
 use crate::data::{Dataset, Record, e1rm};
-use crate::format::{self, n, num};
+use crate::format::{self, n, num, unit_for};
 use crate::time::{self, DAY_MS};
 use std::sync::Arc;
 
@@ -293,6 +293,77 @@ impl ViewState {
     }
 }
 
+/// Un endroit de l'app : la page, et l'exercice affiché sur la page Exercices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub page: PageId,
+    pub exercise: Option<i64>,
+}
+
+impl Place {
+    pub fn of(state: &ViewState) -> Place {
+        Place { page: state.page, exercise: if state.page == PageId::Exercises { state.exercise } else { None } }
+    }
+}
+
+/// Pages visitées : Retour et Avancer comme dans un navigateur (Alt+←, Alt+→, boutons latéraux
+/// de la souris). Un lien vers un exercice depuis un tableau ne fait plus perdre la page d'où
+/// l'on venait.
+#[derive(Default)]
+pub struct History {
+    back: Vec<Place>,
+    forward: Vec<Place>,
+    here: Option<Place>,
+}
+
+impl History {
+    const MAX: usize = 50;
+
+    /// L'endroit affiché à cette image ; un changement est une visite (l'avance est oubliée).
+    pub fn visit(&mut self, place: Place) {
+        match self.here {
+            // Exercice choisi d'office en arrivant sur la page : ce n'est pas un nouvel endroit.
+            Some(here) if here.page == place.page && here.exercise.is_none() => {}
+            Some(here) if here != place => {
+                self.back.push(here);
+                if self.back.len() > Self::MAX {
+                    self.back.remove(0);
+                }
+                self.forward.clear();
+            }
+            _ => {}
+        }
+        self.here = Some(place);
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        !self.back.is_empty()
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        !self.forward.is_empty()
+    }
+
+    pub fn back(&mut self) -> Option<Place> {
+        let place = self.back.pop()?;
+        self.forward.extend(self.here);
+        self.here = Some(place);
+        Some(place)
+    }
+
+    pub fn forward(&mut self) -> Option<Place> {
+        let place = self.forward.pop()?;
+        self.back.extend(self.here);
+        self.here = Some(place);
+        Some(place)
+    }
+
+    /// Nouvelle source : ses exercices ne sont plus ceux de l'historique.
+    pub fn clear(&mut self) {
+        *self = History::default();
+    }
+}
+
 /// Analyses récentes, réutilisées tant que la source et les filtres ne changent pas.
 #[derive(Default)]
 pub struct AnalysisCache {
@@ -431,6 +502,9 @@ pub struct LineChart {
     /// Graduations : valeurs et libellés (4 horizontales, 3 dates).
     pub y_ticks: [(f64, String); 4],
     pub x_ticks: [(f64, String); 3],
+    /// Le dernier point couvre une semaine que la période coupe (la semaine en cours, le plus
+    /// souvent) : il est relié en pointillés pour ne pas faire croire à une chute.
+    pub partial_last: bool,
 }
 
 impl LineChart {
@@ -440,7 +514,32 @@ impl LineChart {
             PointLabel::Long => format::day(p.day, false),
             PointLabel::Short => format::day(p.day, true),
         };
-        format!("{label} : {} {}", n(p.y), self.unit)
+        let partial = if self.partial_last && self.points.last().is_some_and(|l| l.day == p.day) { " (semaine incomplète)" } else { "" };
+        format!("{label}{partial} : {} {}", n(p.y), unit_for(p.y, self.unit))
+    }
+
+    /// Ce que dit le graphique, pour un lecteur d'écran : étendue, bornes et dernier point.
+    pub fn summary(&self) -> String {
+        let (Some(first), Some(last)) = (self.points.first(), self.points.last()) else {
+            return "Courbe sans données".into();
+        };
+        let (min, max) = self.points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
+        let count = self.points.len();
+        let what = match self.label {
+            PointLabel::Week if count > 1 => "semaines",
+            PointLabel::Week => "semaine",
+            _ if count > 1 => "points",
+            _ => "point",
+        };
+        format!(
+            "Courbe, {count} {what} du {} au {} : de {} à {} {}. Dernier point, {}",
+            format::day(first.day, true),
+            format::day(last.day, true),
+            n(min),
+            n(max),
+            self.unit,
+            self.tooltip(last).replacen("Semaine du", "semaine du", 1)
+        )
     }
 
     pub fn marker_radius(&self) -> f32 {
@@ -463,7 +562,28 @@ pub struct Scatter {
 
 impl Scatter {
     pub fn tooltip(&self, p: &Point) -> String {
-        format!("{} : {} {} ; {} {}", format::day(p.day, true), n(p.x), self.x_unit, n(p.y), self.y_unit)
+        format!("{} : {} {} ; {} {}", format::day(p.day, true), n(p.x), unit_for(p.x, self.x_unit), n(p.y), unit_for(p.y, self.y_unit))
+    }
+
+    /// Ce que dit le nuage, pour un lecteur d'écran : nombre de points et étendue des deux axes.
+    pub fn summary(&self) -> String {
+        if self.points.is_empty() {
+            return "Nuage de points sans données".into();
+        }
+        let range =
+            |get: fn(&Point) -> f64| self.points.iter().map(get).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        let ((x0, x1), (y0, y1)) = (range(|p| p.x), range(|p| p.y));
+        format!(
+            "Nuage de {} point{} : {} de {} à {}, {} de {} à {}",
+            self.points.len(),
+            if self.points.len() > 1 { "s" } else { "" },
+            self.x_unit,
+            n(x0),
+            n(x1),
+            self.y_unit,
+            n(y0),
+            n(y1)
+        )
     }
 }
 
@@ -504,6 +624,35 @@ impl Calendar {
 
     pub fn tooltip(&self, i: usize) -> String {
         format!("{} · {} séries", time::day_key(self.start + i as i32), self.counts[i])
+    }
+
+    /// Ce que dit le calendrier, pour un lecteur d'écran : jours entraînés et séries de la période.
+    pub fn summary(&self) -> String {
+        let days = self.counts.iter().filter(|&&c| c > 0).count();
+        let sets: u32 = self.counts.iter().sum();
+        format!(
+            "Calendrier du {} au {} : {days} jour{} d’entraînement, {sets} série{}",
+            self.from_label,
+            self.to_label,
+            if days > 1 { "s" } else { "" },
+            if sets > 1 { "s" } else { "" }
+        )
+    }
+}
+
+/// Ce que dit la grille jour × heure, pour un lecteur d'écran : le créneau le plus fréquent.
+pub fn heat_summary(slots: &[[u32; 24]; 7]) -> String {
+    let best = slots
+        .iter()
+        .enumerate()
+        .flat_map(|(d, hours)| hours.iter().enumerate().map(move |(h, &n)| (n, d, h)))
+        .max_by_key(|&(n, d, h)| (n, std::cmp::Reverse((d, h))));
+    match best {
+        Some((n, d, h)) if n > 0 => format!(
+            "Grille des séances par jour et par heure : le créneau le plus fréquent est le {} à {h} h ({n} séances estimées)",
+            WEEKDAYS_LONG[d].to_lowercase()
+        ),
+        _ => "Grille des séances par jour et par heure : aucune séance".into(),
     }
 }
 
@@ -569,6 +718,10 @@ pub enum Control {
     },
     /// Fenêtre de la colonne d'évolution récente (3, 7, 14 ou 30 jours), au-dessus du tableau.
     TrendWindow,
+    /// Période sans série alors que l'historique en contient : message et bouton « Tout ».
+    EmptyPeriod {
+        text: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -695,17 +848,29 @@ pub fn line_chart(points: Vec<Point>, zone: &time::Zone, color: u32, unit: &'sta
         ymin = if ymin >= 0.0 { (ymin - pad).max(0.0) } else { ymin - pad };
         ymax += pad;
     }
-    let xmin = fold(f64::min, f64::INFINITY, |p| p.x);
+    let mut xmin = fold(f64::min, f64::INFINITY, |p| p.x);
     let mut xmax = fold(f64::max, f64::NEG_INFINITY, |p| p.x);
     if xmax == xmin {
+        // Un seul jour : le point au milieu, sous une seule date.
+        xmin -= DAY_MS as f64;
         xmax += DAY_MS as f64;
     }
     let y_ticks = std::array::from_fn(|i| {
         let v = ymin + (ymax - ymin) * i as f64 / 3.0;
         (v, n(v))
     });
-    let x_ticks = [xmin, (xmin + xmax) / 2.0, xmax].map(|v| (v, format::date(v as i64, zone, true)));
-    Item::Line(Box::new(LineChart { points, color, unit, height, label, xmin, xmax, ymin, ymax, y_ticks, x_ticks }))
+    let mut x_ticks = [xmin, (xmin + xmax) / 2.0, xmax].map(|v| (v, format::date(v as i64, zone, true)));
+    if points.iter().all(|p| p.x == points[0].x) {
+        x_ticks[0].1.clear();
+        x_ticks[2].1.clear();
+    }
+    // Période courte : pas deux fois la même date sous l'axe.
+    for i in 1..x_ticks.len() {
+        if x_ticks[i].1 == x_ticks[i - 1].1 {
+            x_ticks[i].1.clear();
+        }
+    }
+    Item::Line(Box::new(LineChart { points, color, unit, height, label, xmin, xmax, ymin, ymax, y_ticks, x_ticks, partial_last: false }))
 }
 
 fn scatter(points: Vec<Point>, x_unit: &'static str, y_unit: &'static str) -> Item {
@@ -747,7 +912,12 @@ fn bars(rows: impl IntoIterator<Item = (String, f64)>, unit: &str) -> Item {
     Item::Bars(
         rows.into_iter()
             .enumerate()
-            .map(|(i, (name, v))| Bar { name, value: format!("{} {unit}", n(v)), frac: (v / max) as f32, color: COLORS[i % COLORS.len()] })
+            .map(|(i, (name, v))| Bar {
+                name,
+                value: format!("{} {}", n(v), unit_for(v, unit)),
+                frac: (v / max) as f32,
+                color: COLORS[i % COLORS.len()],
+            })
             .collect(),
     )
 }
@@ -767,11 +937,11 @@ impl Builder<'_> {
 
     pub fn build(&mut self, state: &mut ViewState) -> Page {
         let a = self.current(state);
-        let blocks = match state.page {
+        let mut blocks = match state.page {
             PageId::Overview => self.overview(state, &a),
             PageId::Exercises => self.exercises(state, &a),
             PageId::Sessions => self.sessions(state, &a),
-            PageId::Volume => self.volume(&a),
+            PageId::Volume => self.volume(state, &a),
             PageId::Activity => self.activity(&a),
             PageId::Compare => self.compare(state),
             PageId::Goals => self.goals(),
@@ -779,7 +949,31 @@ impl Builder<'_> {
             PageId::Records => self.journal(state, &a),
             PageId::Methods => self.methods(state, &a),
         };
+        if let Some(text) = self.empty_period(state, &a) {
+            blocks.insert(0, Block::Control(Control::EmptyPeriod { text }));
+        }
         Page { id: state.page, blocks }
+    }
+
+    /// Un historique qui s'arrête avant la période affichée (12 semaines au premier import)
+    /// donnait des pages vides sans explication.
+    fn empty_period(&self, state: &ViewState, a: &Analysis) -> Option<String> {
+        if a.sets > 0 || matches!(state.page, PageId::Compare | PageId::Goals | PageId::Methods) {
+            return None;
+        }
+        let in_group = |r: &&crate::data::Record| state.category.is_empty() || *self.data.exercises[r.ex as usize].category == *state.category;
+        let last = self.data.records.iter().rev().find(in_group)?;
+        let first = self.data.records.iter().find(in_group)?;
+        let (from, to) = (format::day(state.from, false), format::day(state.to, false));
+        let group = if state.category.is_empty() { String::new() } else { format!(" en {}", state.category) };
+        let when = if last.day < state.from {
+            format!("Ta dernière série{group} date du {}.", format::day(last.day, false))
+        } else if first.day > state.to {
+            format!("Ta première série{group} date du {}.", format::day(first.day, false))
+        } else {
+            format!("Ton historique{group} va du {} au {}.", format::day(first.day, false), format::day(last.day, false))
+        };
+        Some(format!("Aucune série{group} du {from} au {to}. {when}"))
     }
 
     fn spark(&self, e: &ExerciseStat) -> Option<Spark> {
@@ -856,6 +1050,26 @@ impl Builder<'_> {
         }))]
     }
 
+    /// Courbe hebdomadaire ; la dernière semaine est marquée incomplète si la période s'arrête
+    /// avant son dimanche.
+    fn weekly_chart(
+        &self,
+        state: &ViewState,
+        a: &Analysis,
+        get: fn(&analysis::WeekStat) -> f64,
+        color: u32,
+        unit: &'static str,
+        height: f32,
+    ) -> Item {
+        let points = self.weekly_points(a, get);
+        let partial = points.last().is_some_and(|p| p.day + 6 > state.to);
+        let mut item = line_chart(points, self.zone(), color, unit, height, true, PointLabel::Week);
+        if let Item::Line(chart) = &mut item {
+            chart.partial_last = partial && chart.points.len() > 1;
+        }
+        item
+    }
+
     /// Semaines civiles, intermédiaires vides comprises (`fillWeeks`).
     fn weekly_points(&self, a: &Analysis, get: fn(&analysis::WeekStat) -> f64) -> Vec<Point> {
         let (Some(first), Some(last)) = (a.weekly.first(), a.weekly.last()) else { return Vec::new() };
@@ -875,7 +1089,6 @@ impl Builder<'_> {
 
     fn overview(&mut self, state: &ViewState, a: &Analysis) -> Vec<Block> {
         let practiced = a.exercises.iter().filter(|e| e.sets > 0).count();
-        let zone = self.zone();
         let mut blocks = vec![Block::Metrics(vec![
             metric("Jours d’entraînement", n(a.training_days as f64), "jours", format!("{} jours / semaine sur la période", n(a.frequency)), true),
             metric("Volume total", n(a.volume / 1000.0), "tonnes", format!("{} répétitions enregistrées", n(a.reps as f64)), false),
@@ -888,10 +1101,15 @@ impl Builder<'_> {
                 card_with(
                     "Le travail s’accumule",
                     "Tonnage hebdomadaire · charge effective × répétitions",
-                    vec![
-                        line_chart(self.weekly_points(a, |w| w.volume), zone, COLORS[0], "kg", 205.0, true, PointLabel::Week),
-                        Item::Caption("Chaque point représente une semaine civile.".into(), "Survole les points pour les détails".into()),
-                    ],
+                    {
+                        let chart = self.weekly_chart(state, a, |w| w.volume, COLORS[0], "kg", 205.0);
+                        let caption = if matches!(&chart, Item::Line(l) if l.partial_last) {
+                            "Chaque point représente une semaine civile ; pointillés : semaine incomplète."
+                        } else {
+                            "Chaque point représente une semaine civile."
+                        };
+                        vec![chart, Item::Caption(caption.into(), "Survole les points pour les détails".into())]
+                    },
                     pill("VOLUME · KG", true),
                 ),
                 card_with(
@@ -1102,7 +1320,7 @@ impl Builder<'_> {
                     card(
                         "Jours d’entraînement par semaine",
                         "Semaines civiles ; les semaines aux extrémités peuvent être partielles.",
-                        vec![line_chart(self.weekly_points(a, |w| w.days as f64), zone, COLORS[1], "jours", 180.0, true, PointLabel::Week)],
+                        vec![self.weekly_chart(state, a, |w| w.days as f64, COLORS[1], "jours", 180.0)],
                     ),
                 ],
             ),
@@ -1139,8 +1357,7 @@ impl Builder<'_> {
         blocks
     }
 
-    fn volume(&mut self, a: &Analysis) -> Vec<Block> {
-        let zone = self.zone();
+    fn volume(&mut self, state: &ViewState, a: &Analysis) -> Vec<Block> {
         let weeks = self.weekly_points(a, |w| w.sets as f64);
         let average = mean(&weeks.iter().map(|p| p.y).collect::<Vec<_>>());
         let weeks_per = (a.span / 7.0).max(1.0);
@@ -1163,12 +1380,12 @@ impl Builder<'_> {
                     card(
                         "Le volume au fil du temps",
                         "Tonnage hebdomadaire, incluant le poids du corps lorsqu’il est renseigné.",
-                        vec![line_chart(self.weekly_points(a, |w| w.volume), zone, COLORS[0], "kg", 205.0, true, PointLabel::Week)],
+                        vec![self.weekly_chart(state, a, |w| w.volume, COLORS[0], "kg", 205.0)],
                     ),
                     card(
                         "Combien de séries ?",
                         "Volume de pratique hebdomadaire, sans qualification de « séries efficaces ».",
-                        vec![line_chart(weeks, zone, COLORS[1], "séries", 205.0, true, PointLabel::Week)],
+                        vec![self.weekly_chart(state, a, |w| w.sets as f64, COLORS[1], "séries", 205.0)],
                     ),
                 ],
             ),
@@ -1736,9 +1953,9 @@ pub fn record_table(data: &Dataset, records: &[u32], include_exercise: bool) -> 
 
 /// Texte affichable d'une page (contrôles et tests).
 /// Répartition des colonnes d'un tableau (algorithme automatique des navigateurs) : largeur
-/// naturelle si elle tient, sinon interpolation entre largeurs minimale et naturelle.
-pub fn column_widths(avail: f32, natural: &[f32], minimal: &[f32]) -> Vec<f32> {
-    let pad = 24.0;
+/// naturelle si elle tient, sinon interpolation entre largeurs minimale et naturelle. `pad` :
+/// marges intérieures d'une cellule (gauche + droite), à retirer pour placer le texte.
+pub fn column_widths(avail: f32, natural: &[f32], minimal: &[f32], pad: f32) -> Vec<f32> {
     let max: Vec<f32> = natural.iter().map(|w| w + pad).collect();
     let min: Vec<f32> = minimal.iter().map(|w| w + pad).collect();
     let (smax, smin): (f32, f32) = (max.iter().sum(), min.iter().sum());
@@ -1787,7 +2004,7 @@ pub fn page_text(page: &Page) -> String {
                     push(&b.name);
                     push(&b.value);
                 }),
-                Item::Line(l) => l.y_ticks.iter().map(|t| &t.1).chain(l.x_ticks.iter().map(|t| &t.1)).for_each(|t| push(t)),
+                Item::Line(l) => l.y_ticks.iter().map(|t| &t.1).chain(l.x_ticks.iter().map(|t| &t.1)).filter(|t| !t.is_empty()).for_each(|t| push(t)),
                 Item::Scatter(sc) => sc.x_ticks.iter().chain(sc.y_ticks.iter()).for_each(|t| push(&t.1)),
                 Item::Calendar(c) => {
                     push(&c.from_label);
@@ -1839,6 +2056,7 @@ pub fn page_text(page: &Page) -> String {
                 push(p);
             }),
             Block::Control(Control::ExerciseToolbar { selected_name, .. } | Control::LabToolbar { selected_name, .. }) => push(selected_name),
+            Block::Control(Control::EmptyPeriod { text }) => push(text),
             Block::Control(_) | Block::Spacer => {}
         }
     }
