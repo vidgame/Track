@@ -97,3 +97,35 @@ test("with the system's reduce motion, nothing moves on any screen", async ({ pa
   await page.locator("main h1").waitFor();
   expect(await moving()).toBeGreaterThan(0);
 });
+
+// Windows contrast themes (forced colors) drop gradients and author colours: a dialog with a gradient-only background
+// became see-through, and the selected tab, filter or tile looked like the others.
+test("with a contrast theme, dialogs are opaque and the selected choice stands out", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("./");
+  await importDemo(page);
+  const highlight = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.cssText = "forced-color-adjust: none; background: Highlight";
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  const background = (selector: string) => page.locator(selector).first().evaluate(e => getComputedStyle(e).backgroundColor);
+
+  await page.goto("./#r");
+  expect(await background('.underline-tabs a[aria-current="page"]')).toBe(highlight);
+  expect(await background('nav.bottom a[aria-current="page"]')).toBe(highlight);
+
+  await page.goto("./#t");
+  const preset = page.locator(".presets .btn").first();
+  expect(await preset.evaluate(e => parseFloat(getComputedStyle(e).borderTopWidth))).toBeGreaterThan(0);
+
+  await page.goto("./#");
+  await page.locator("[data-add]").click();
+  const dialog = page.locator("dialog[open]");
+  expect(await dialog.evaluate(e => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await dialog.locator("[data-mode=custom]").click();
+  expect(await background("dialog[open] [data-mode=custom]")).toBe(highlight);
+  expect(await background("dialog[open] [data-mode=catalog]")).not.toBe(highlight);
+});
