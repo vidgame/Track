@@ -10,7 +10,7 @@ import { eraseAll, restoreCopies } from "../storage.ts";
 import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { analysisDialog } from "./analysis.ts";
 import { rewindLibrary } from "./rewind.ts";
-import { $, errorText, esc, icon, inputNum, toast } from "./dom.ts";
+import { $, errorText, esc, icon, inputNum, toast, versionLabel } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
 const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
@@ -105,7 +105,7 @@ function drawProfile(main: HTMLElement) {
           ${legalCheckbox()}
           <button class="btn wide primary big-login" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>
           ${signInProblemHtml()}</div>` : ""}
-      <div class="profile-foot"><span>Version ${esc(__APP_VERSION__)}</span><a class="text-btn" href="#">Fermer</a></div>
+      <div class="profile-foot"><span>Version ${esc(versionLabel(__APP_VERSION__))}</span><a class="text-btn" href="#">Fermer</a></div>
     </div>`;
 }
 
@@ -130,7 +130,7 @@ function drawSettings(main: HTMLElement) {
       <header class="settings-head"><a class="icon-btn round" href="#p" aria-label="Retour">${icon("back")}</a>
         <span><h1>Paramètres</h1><small>Préférences de l’application</small></span></header>
       <section class="card notice">
-        <b>Track web · pré-alpha</b>
+        <b>Track web · version ${esc(versionLabel(__APP_VERSION__))}</b>
         <p class="hint">${cloud.available()
           ? "Tes données sont gardées dans ce navigateur et, si tu te connectes avec ton compte Google, synchronisées avec l’app Android comme sur un deuxième téléphone."
           : "Tes données restent dans ce navigateur. Exporte-les régulièrement."}</p>
@@ -166,7 +166,7 @@ function drawSettings(main: HTMLElement) {
         <a class="action-row" href="${TERMS}" target="_blank" rel="noopener"><span class="grow">Conditions d’utilisation</span>${icon("chevron")}</a>
         <a class="action-row" href="${PRIVACY}" target="_blank" rel="noopener"><span class="grow">Politique de confidentialité</span>${icon("chevron")}</a>
       </section>
-      <p class="hint about">Track · logiciel libre (GPL-3.0) · <a href="https://github.com/vidgame/Track">code source</a> · version ${esc(__APP_VERSION__)}</p>
+      <p class="hint about">Track · logiciel libre (GPL-3.0) · <a href="https://github.com/vidgame/Track">code source</a> · version ${esc(versionLabel(__APP_VERSION__))}</p>
     </div>`;
   restoreCopies().then(copies => {
     if (!copies.length) return;

@@ -2,6 +2,8 @@
 // through esc(), and events are handled by delegation on data-action attributes (no inline handlers: CSP).
 
 export const $ = <T extends HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T>(selector)!;
+/** "1.0.0-rc.1" → "1.0 RC 1", "1.0.0" → "1.0". */
+export const versionLabel = (v: string) => v.replace(/^(\d+\.\d+)\.0/, "$1").replace(/-rc\.(\d+)$/, " RC $1").replace(/-beta\.(\d+)$/, " bêta $1");
 export const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 const ICONS = {

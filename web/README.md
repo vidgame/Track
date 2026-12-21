@@ -1,8 +1,8 @@
-# Track web (pré-alpha)
+# Track web (version candidate 1.0)
 
 Version PWA de Track : exercices, séries (mode pro RIR / RPE compris), historique et graphiques, records, score de progression, objectifs, minuteur de repos, et **sauvegarde cloud synchronisée avec le téléphone** (lecture et écriture). Elle s’installe comme une app et marche hors ligne.
 
-C’est une **pré-alpha** : l’app Android reste la référence. Le site ne fait que ce qui est listé ici.
+C’est la **version candidate 1.0** (`1.0.0-rc.1`, étiquette « Bêta » sur l’accueil) : tout ce qui est listé ici est vérifié par des tests de bout en bout à chaque modification. L’app Android reste la plus complète ; le site ne fait que ce qui est listé ici.
 
 ## Ce qui marche, ce qui manque
 
@@ -62,7 +62,8 @@ Points de sécurité :
 
 - **Interface** : une vue par fichier dans `src/ui/` (`home.ts` ↔ `DashboardScreen.kt`, `exercise.ts` + `chart.ts` ↔ `ExerciseDetailScreen.kt` + `WorkoutChartUi.kt`, `records.ts` ↔ `PerformanceScreen.kt` + `RecordsUi.kt`, `timerView.ts` ↔ `TimerScreen.kt`, `profile.ts` ↔ `ProfileUi.kt` + `ProfileDialog.kt`, `dialogs.ts` ↔ `ExerciseDialogs.kt` + `GoalDialogs.kt` + `ExerciseSearchDialog.kt`), en chaînes HTML échappées par `esc()`, routage par `#`, événements délégués (aucun gestionnaire en ligne, à cause de la CSP). Couleurs, rayons et tailles viennent de `AppTheme.kt` et des composables.
 - **Toutes les tailles d’écran** (fin de `styles.css`, vérifié par `e2e/responsive.spec.ts`) : sur téléphone, une colonne et la barre du bas comme dans l’app (petits écrans de 320 px compris) ; dès que deux cartes tiennent côte à côte (tablette, ordinateur), exercices, objectifs et records passent en grille ; sur ordinateur (≥ 1000 px) et sur téléphone tenu à l’horizontale, la barre du bas devient un rail latéral ; la fiche exercice met le graphique et l’historique côte à côte à partir de 1200 px, et le minuteur place le cadran à côté des commandes en paysage. Aucune page ne défile à l’horizontale.
-- **Données dans le navigateur** : un seul objet (le `WorkoutSnapshot`) dans IndexedDB, écrit en une transaction avant d’être affiché. Trois copies sont gardées avant chaque import ou restauration, comme les `before_restore` du téléphone.
+- **Données dans le navigateur** : un seul objet (le `WorkoutSnapshot`) dans IndexedDB, écrit en une transaction avant d’être affiché. Trois copies sont gardées avant chaque import ou restauration, comme les `before_restore` du téléphone. Plusieurs onglets (ou l’app installée à côté d’un onglet) partagent ces données sans s’écraser : chaque modification passe sous un verrou commun (Web Locks), relit les données si leur révision a changé, et les autres onglets se redessinent (BroadcastChannel).
+- **Mises à jour** : le service worker prend la main dès qu’une nouvelle version est publiée ; la page ouverte propose alors « Recharger » (`update.ts`).
 
 ## Tests
 
@@ -70,7 +71,7 @@ Points de sécurité :
 | --- | --- |
 | `npm test` | portage des règles (cas de test repris des tests Android et PC : 1RM, empreintes, décision de synchro, fusion, delta, compatibilité, favoris, graphiques) et moteur de synchronisation contre un faux cloud |
 | `npm run test:emulator` | `CloudBackupStore` contre l’émulateur Firestore **avec les vraies règles** `firestore.rules` : publication en place et préparée, révision périmée refusée, `min_app_version`, lecture d’une sauvegarde au format du téléphone, accès d’un autre compte refusé |
-| `npm run test:e2e` | parcours complets dans Chromium (écran de téléphone, et de 320 px à 1920 px pour la mise en page) : création d’exercice, séries, modification, favoris, graphiques au clavier et au doigt, records, objectifs, minuteur, persistance après rechargement |
+| `npm run test:e2e` | parcours complets dans Chromium (écran de téléphone, et de 320 px à 1920 px pour la mise en page) : création d’exercice, séries, modification, favoris, graphiques au clavier et au doigt, records, objectifs, minuteur, persistance après rechargement, deux onglets sur les mêmes données, bandeau de nouvelle version, accessibilité (axe-core sur tous les écrans) |
 | `npm run test:e2e:cloud` | deux navigateurs du même compte contre les émulateurs Firestore et Authentication : une série passe de l’un à l’autre dans les deux sens, et des modifications faites des deux côtés sont fusionnées |
 
 Les deux dernières commandes ont besoin de `firebase-tools` (Java 25 pour la version 16, ou `npm i -g firebase-tools@15` avec Java 21). Les données de démonstration s’exportent avec `node --experimental-strip-types scripts/demo-export.ts > demo.json` (à importer depuis le profil, dans un navigateur de test).

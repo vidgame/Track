@@ -30,7 +30,7 @@ main { max-width: var(--main); margin: 0 auto; padding: 0 max(var(--pad), env(sa
 .top .grow { flex: 1; }
 h2 { font-size: 19px; margin: 22px 0 10px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 h2 .count { color: var(--gray); font-weight: 500; font-size: 14px; margin-left: auto; }
-.badge-alpha { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--orange); border: 1px solid currentColor; border-radius: 8px; padding: 2px 6px; }
+.badge-stage { text-decoration: none; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--orange); border: 1px solid currentColor; border-radius: 8px; padding: 2px 6px; }
 .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; border: 0; background: var(--card); color: var(--text); cursor: pointer; flex: none; padding: 0; }
 .icon-btn.accent { color: var(--blue); }
 .icon-btn.danger { color: var(--red); }
@@ -55,7 +55,7 @@ h2 .count { color: var(--gray); font-weight: 500; font-size: 14px; margin-left: 
 /* ---------- home (DashboardScreen.kt, TopBarWithProfile, PremiumStatCard, ExerciseCard) ---------- */
 .home-top { display: flex; align-items: center; gap: 10px; padding: calc(16px + env(safe-area-inset-top)) 8px 16px; }
 .home-logo { width: 160px; aspect-ratio: 3; object-fit: contain; object-position: left center; }
-.home-top .badge-alpha { margin-right: auto; }
+.home-top .badge-stage { margin-right: auto; }
 .avatar { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; flex: none;
   background: linear-gradient(135deg, var(--elevated), var(--card)); border: 1.5px solid color-mix(in srgb, var(--blue) 55%, transparent); }
 .avatar svg.i { width: 30px; height: 30px; }
@@ -699,7 +699,7 @@ main[data-route="t"] { max-width: 640px; }
   .home-top { gap: 6px; padding-left: 4px; padding-right: 4px; }
   .home-logo { width: 116px; }
   .avatar { width: 54px; height: 54px; }
-  .badge-alpha { font-size: 9px; padding: 2px 4px; }
+  .badge-stage { font-size: 9px; padding: 2px 4px; }
   .top h1 { font-size: 23px; }
   .stat-cards { gap: 10px; margin: 0 -12px; padding: 0 12px 2px; }
   .stat-card { flex-basis: 100px; width: 100px; }

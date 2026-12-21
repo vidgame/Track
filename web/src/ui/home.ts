@@ -28,7 +28,7 @@ export function homeView(main: HTMLElement) {
   main.innerHTML = `
     <header class="home-top"${searching ? " hidden" : ""}>
       <img class="home-logo" src="img/logo.webp" alt="Track">
-      <span class="badge-alpha" title="Pré-alpha : version de test, des erreurs sont possibles">Pré-alpha</span>
+      <a class="badge-stage" href="#p/s" title="Version candidate 1.0 : dernières vérifications avant la version finale">Bêta</a>
       <a class="avatar" href="#p" aria-label="Profil et données">${account?.photo ? `<img src="${esc(account.photo)}" alt="" referrerpolicy="no-referrer">` : icon("user")}</a>
     </header>
     <div class="home-stats"${searching ? " hidden" : ""}>
