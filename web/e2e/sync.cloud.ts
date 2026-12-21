@@ -95,3 +95,29 @@ test("changes made on both sides without syncing are merged", async ({ browser }
     await expect(page.locator(".exercise-card")).toHaveCount(3);
   }
 });
+
+test("two tabs of the same browser (or the installed app next to a tab) back up every set", async ({ browser }) => {
+  const account = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const tab = await device(browser, account);
+  await signIn(tab);
+  // Same browser, same data and same sign-in: the second tab needs no sign-in of its own.
+  const other = await tab.context().newPage();
+  await other.goto("#p");
+  await expect(other.locator(".sync-pill")).toHaveText(/Cloud : /, { timeout: 20_000 });
+  await addSet(tab, "Squat", "100", "5");
+  await addSet(other, "Squat", "105", "5");
+  await addSet(tab, "Squat", "110", "3");
+  await syncNow(other);
+  await syncNow(tab);
+  await expect(tab.locator("dialog[open]")).toHaveCount(0);
+  await expect(other.locator("dialog[open]")).toHaveCount(0);
+
+  // Another device of the account receives the three sets.
+  const elsewhere = await device(browser, account);
+  await signIn(elsewhere);
+  await elsewhere.goto("./");
+  await elsewhere.locator(".exercise-card", { hasText: "Squat" }).click();
+  await expect(elsewhere.locator(".daycard-head")).toContainText("3 séries");
+  await elsewhere.locator(".daycard-head").click();
+  for (const set of ["100 kg x 5", "105 kg x 5", "110 kg x 3"]) await expect(elsewhere.locator(".setrow", { hasText: set })).toHaveCount(1);
+});
