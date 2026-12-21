@@ -1,0 +1,19 @@
+# Notes de version — Track web
+
+## Version 1.0 RC 1 (version candidate)
+
+Track web sort de la phase alpha : toutes les fonctions sont là, il reste la dernière série de vérifications avant la version 1.0. La pastille « Bêta » le rappelle en haut de l’accueil.
+
+**Nouveautés**
+
+- Glisse l’export JSON du téléphone sur n’importe quelle page pour l’importer (Track te demande toujours avant de remplacer tes données). Installé sur ordinateur, Track peut aussi ouvrir directement les fichiers .json.
+- Quand une nouvelle version du site sort pendant que Track reste ouvert, un bandeau propose de recharger. Rien n’est forcé : tu peux finir ta série.
+- Appui long sur l’icône de l’app installée : raccourcis vers le minuteur et les records.
+- Icône adaptée aux formes d’icônes d’Android : le mot TRACK n’est plus rogné.
+
+**Corrections**
+
+- Plusieurs onglets ouverts (ou l’app installée à côté d’un onglet) : une série notée dans l’un n’est plus effacée par une modification faite dans l’autre.
+- Hors ligne dès la première visite : sans réseau, Track s’ouvrait seulement si le site avait déjà été visité deux fois.
+- Synchronisation : quand un autre appareil sauvegarde au même moment, Track fusionne au lieu d’afficher « La sauvegarde cloud a changé. Relance la synchronisation. ».
+- Accessibilité : contrastes renforcés, liens soulignés, minuteur correctement annoncé par les lecteurs d’écran.

@@ -1,0 +1,13 @@
+# Notes de version — Track Analytics (PC)
+
+## Version 2.0 RC 1 (version candidate)
+
+L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la dernière série de vérifications avant la version 2.0.
+
+**Nouveautés**
+
+- Glisse ton export Track sur la fenêtre pour l’importer, ou ouvre-le avec Track Analytics (« Ouvrir avec », ou en le déposant sur l’icône de l’app). Si l’app est déjà ouverte, c’est elle qui l’importe.
+- L’app retrouve au lancement la page, la période, les filtres et les réglages des graphiques que tu avais laissés.
+- La taille de la fenêtre est retenue ; au premier lancement sur un petit écran, la fenêtre s’ouvre agrandie.
+- La semaine en cours est tracée en pointillés dans les courbes hebdomadaires (et le rapport PDF) : elle ne ressemble plus à une chute du volume.
+- La version s’affiche dans la fenêtre des raccourcis clavier (F1).
