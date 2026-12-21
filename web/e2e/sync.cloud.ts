@@ -121,3 +121,27 @@ test("two tabs of the same browser (or the installed app next to a tab) back up 
   await elsewhere.locator(".daycard-head").click();
   for (const set of ["100 kg x 5", "105 kg x 5", "110 kg x 3"]) await expect(elsewhere.locator(".setrow", { hasText: set })).toHaveCount(1);
 });
+
+test("a set logged without network is backed up when the network comes back", async ({ browser }) => {
+  const account = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const gym = await device(browser, account);
+  await signIn(gym);
+  await addSet(gym, "Soulevé de terre", "140", "3");
+  await syncNow(gym);
+  // In the basement of the gym: no network.
+  await gym.context().setOffline(true);
+  await addSet(gym, "Soulevé de terre", "150", "2");
+  await gym.goto("#p/s");
+  await expect(gym.locator(".sync-state")).toHaveText(/Hors ligne/, { timeout: 20_000 });
+  // Back outside: the backup leaves by itself.
+  const backup = gym.waitForResponse(r => r.url().includes(":commit") && r.ok(), { timeout: 30_000 });
+  await gym.context().setOffline(false);
+  await backup;
+  await expect(gym.locator(".sync-state")).toHaveText("À jour", { timeout: 20_000 });
+
+  const home = await device(browser, account);
+  await signIn(home);
+  await home.goto("./");
+  await home.locator(".exercise-card", { hasText: "Soulevé de terre" }).click();
+  await expect(home.locator(".daycard-head")).toContainText("2 séries");
+});

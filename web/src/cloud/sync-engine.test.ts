@@ -206,3 +206,27 @@ test("errors become statuses: slow connection, newer app required, refused acces
   assert.equal(e2.status.kind, "error");
   assert.match((e2.status as any).detail, /Accès refusé/);
 });
+
+test("another device publishing during an upload: the sync starts again and merges, no error", async () => {
+  const cloud = new FakeCloud();
+  const phone = new Device();
+  phone.data = structuredClone(start);
+  const phoneSync = phone.engine(cloud);
+  await phoneSync.triggerSync();
+  const site = new Device();
+  const siteSync = site.engine(cloud);
+  await siteSync.triggerSync();
+  // Both have the same base; each logs a set, and the phone publishes right while the site uploads.
+  phone.data = { ...phone.data, records: [...phone.data.records, set(3, 110)] };
+  site.data = { ...site.data, records: [...site.data.records, set(4, 112.5, { date: 4500 })] };
+  const publish = cloud.publish.bind(cloud);
+  let raced = false;
+  cloud.publish = async (...args) => {
+    if (!raced) { raced = true; await phoneSync.triggerSync(); }
+    return publish(...args);
+  };
+  await siteSync.triggerSync();
+  assert.ok(["upToDate", "merged"].includes(siteSync.status.kind), `status ${siteSync.status.kind}`);
+  assert.deepEqual(site.data.records.map(r => r.weight).sort(), [100, 105, 110, 112.5]);
+  assert.deepEqual(cloud.snapshot!.records.map(r => r.weight).sort(), [100, 105, 110, 112.5]);
+});

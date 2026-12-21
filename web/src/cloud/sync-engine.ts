@@ -110,9 +110,13 @@ export class SyncEngine {
 
   dismissConflict() { this.conflict = null; this.emit(); }
 
-  /** Syncs are serialized (syncMutex): a second request waits for the first. */
+  /**
+   * Syncs are serialized (syncMutex): a second request waits for the first. Across the tabs of this browser too (the
+   * installed app next to a tab): two tabs publishing at once would make one of them start over for nothing.
+   */
   private serialize<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(work);
+    const locks = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
+    const run = this.queue.then(() => locks ? locks.request(`track-sync-${this.uid}`, work) as Promise<T> : work());
     this.queue = run.catch(() => {});
     return run;
   }
@@ -173,45 +177,56 @@ export class SyncEngine {
     return this.serialize(async () => {
       if (this.disposed) return;
       this.setStatus({ kind: "syncing" });
-      try {
-        const remote = await withTimeout(this.readCloud(), 15_000);
-        const { baseline, fingerprint: previousFingerprint } = this.memory.get(this.uid);
-        // Favorites set on another device while this browser never synced its own: taken before deciding.
-        const adopted = cloudFavoritesToAdopt(this.local.current(), remote.snapshot, previousFingerprint);
-        if (adopted.size) {
-          await this.local.exclusive(async current => ({ next: withFavorites(current, [...current.favoriteRecordIds ?? [], ...adopted]), source: "favoris du cloud" }));
+      // Another device (or tab) publishing between the read and the upload: read again and decide again, which merges
+      // both sides' changes. A few times at most; past that the user is asked to retry.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await this.syncOnce(overwriteRevision);
+        } catch (error) {
+          if (error instanceof CloudChangedError && attempt < 3 && !this.disposed) continue;
+          this.fail("sync", error);
+          return;
         }
-        const local = this.local.current();
-        switch (await decideSync(local, remote, baseline, previousFingerprint, overwriteRevision)) {
-          case "UP_TO_DATE": return await this.rememberCloudSync(remote.revision, local);
-          case "DOWNLOAD": return await this.download(remote, await fingerprint(local));
-          case "UPLOAD": {
-            const published = await this.publish(local, remote);
-            if (!this.disposed) await this.rememberCloudSync(published.revision, local);
-            return;
-          }
-          case "CONFLICT": {
-            // Changes on both sides: row by row merge when possible (#15).
-            let message: string | null = null;
-            if (!remote.requiresLegacyReview && overwriteRevision == null) {
-              const outcome = await this.mergeWithCloud(local, remote, previousFingerprint);
-              if (outcome === true) return;
-              message = outcome;
-            }
-            if (remote.requiresLegacyReview) {
-              const s = remote.snapshot;
-              message = `Les sauvegardes de l'ancienne et de la nouvelle version sont différentes. L'ancienne sauvegarde contient ${s.exercises.length} exercices, ${s.records.length} séries et ${s.goals.length} objectifs. Choisis la version à conserver et utilise la version récente sur tes appareils. Les données remplacées restent sauvegardées.`;
-            } else if (remote.snapshot.currentBodyweightKg != null && remote.snapshot.currentBodyweightKg !== local.currentBodyweightKg) {
-              message = `Poids du corps différents : navigateur ${local.currentBodyweightKg ?? 0} kg, cloud ${remote.snapshot.currentBodyweightKg} kg. Choisis la version à conserver pour tes données et ton profil.`;
-            }
-            this.conflict = { revision: remote.revision, message: message ?? DEFAULT_MESSAGE };
-            this.setStatus({ kind: "choiceRequired", legacyBackup: remote.requiresLegacyReview });
-          }
-        }
-      } catch (error) {
-        this.fail("sync", error);
       }
     });
+  }
+
+  /** One read of the cloud and the decision that follows; a CloudChangedError means "start again". */
+  private async syncOnce(overwriteRevision: string | null) {
+    const remote = await withTimeout(this.readCloud(), 15_000);
+    const { baseline, fingerprint: previousFingerprint } = this.memory.get(this.uid);
+    // Favorites set on another device while this browser never synced its own: taken before deciding.
+    const adopted = cloudFavoritesToAdopt(this.local.current(), remote.snapshot, previousFingerprint);
+    if (adopted.size) {
+      await this.local.exclusive(async current => ({ next: withFavorites(current, [...current.favoriteRecordIds ?? [], ...adopted]), source: "favoris du cloud" }));
+    }
+    const local = this.local.current();
+    switch (await decideSync(local, remote, baseline, previousFingerprint, overwriteRevision)) {
+      case "UP_TO_DATE": return await this.rememberCloudSync(remote.revision, local);
+      case "DOWNLOAD": return await this.download(remote, await fingerprint(local));
+      case "UPLOAD": {
+        const published = await this.publish(local, remote);
+        if (!this.disposed) await this.rememberCloudSync(published.revision, local);
+        return;
+      }
+      case "CONFLICT": {
+        // Changes on both sides: row by row merge when possible (#15).
+        let message: string | null = null;
+        if (!remote.requiresLegacyReview && overwriteRevision == null) {
+          const outcome = await this.mergeWithCloud(local, remote, previousFingerprint);
+          if (outcome === true) return;
+          message = outcome;
+        }
+        if (remote.requiresLegacyReview) {
+          const s = remote.snapshot;
+          message = `Les sauvegardes de l'ancienne et de la nouvelle version sont différentes. L'ancienne sauvegarde contient ${s.exercises.length} exercices, ${s.records.length} séries et ${s.goals.length} objectifs. Choisis la version à conserver et utilise la version récente sur tes appareils. Les données remplacées restent sauvegardées.`;
+        } else if (remote.snapshot.currentBodyweightKg != null && remote.snapshot.currentBodyweightKg !== local.currentBodyweightKg) {
+          message = `Poids du corps différents : navigateur ${local.currentBodyweightKg ?? 0} kg, cloud ${remote.snapshot.currentBodyweightKg} kg. Choisis la version à conserver pour tes données et ton profil.`;
+        }
+        this.conflict = { revision: remote.revision, message: message ?? DEFAULT_MESSAGE };
+        this.setStatus({ kind: "choiceRequired", legacyBackup: remote.requiresLegacyReview });
+      }
+    }
   }
 
   /**
