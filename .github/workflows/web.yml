@@ -1,5 +1,5 @@
 name: Site web
-# Track web (pre-alpha PWA, web/): tests, build and GitHub Pages deployment. Same pipeline as the LETEC+ website.
+# Track web (PWA, 1.0 release candidate, web/): tests, build and GitHub Pages deployment. Same pipeline as the LETEC+ website.
 on:
   push:
     branches: [main]
