@@ -235,6 +235,28 @@ pub fn system_zone() -> &'static Zone {
     ZONE.get_or_init(Zone::system)
 }
 
+/// Soude un nombre à son unité ou à son mois (« 78,2 kg », « 21 déc. », « +7,9 % ») par une
+/// espace insécable : une colonne étroite ne les coupe plus en deux lignes.
+pub fn glue(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut prev = None;
+    for (i, ch) in text.char_indices() {
+        let short_word = || text[i + 1..].split([' ', '\n']).next().is_some_and(|w| (1..=4).contains(&w.chars().count()));
+        if ch == ' ' && prev.is_some_and(|p: char| p.is_ascii_digit()) && short_word() {
+            out.push('\u{a0}');
+        } else {
+            out.push(ch);
+        }
+        prev = Some(ch);
+    }
+    out
+}
+
+/// Mots d'un texte, coupés aux seules espaces sécables.
+pub fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split([' ', '\n', '\t']).filter(|w| !w.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
 

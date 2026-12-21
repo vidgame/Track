@@ -27,3 +27,4 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - Une infobulle ouverte avant une fenêtre de dialogue (survol de l’icône du filtre, puis Ctrl+E) ne reste plus affichée par-dessus le dialogue.
 - Courbe d’un seul jour : le point est au milieu sous une seule date, au lieu de « 21 déc. · 22 déc. · 22 déc. ».
 - Fenêtre basse (700 px) : la liste des raccourcis clavier (F1) défile au lieu de sortir de l’écran.
+- Tableaux dans une fenêtre étroite : « 78,2 kg » ou « 21 déc. » ne sont plus coupés sur deux lignes (les chiffres en semi-gras étaient mesurés dans la police normale, et 4 px de marge manquaient à chaque colonne). Même règle dans le rapport PDF.

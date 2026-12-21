@@ -798,7 +798,8 @@ impl Lay<'_> {
     }
 
     fn cell_text(c: &Cell) -> String {
-        if c.star { format!("★ {}", c.text) } else { c.text.clone() }
+        let text = crate::format::glue(&c.text);
+        if c.star { format!("★ {text}") } else { text }
     }
 
     /// Largeurs naturelle et minimale (comme l'écran).
@@ -810,10 +811,10 @@ impl Lay<'_> {
         let text = Self::cell_text(c);
         let rank = c.rank.as_ref().map_or(0.0, |r| self.fonts.width(r, Style::Regular, 10.0, 0.0) + 12.0);
         let full = self.fonts.width(&text, style, size, 0.0) + rank;
-        let word = text.split_whitespace().map(|w| self.fonts.width(w, style, size, 0.0)).fold(0.0, f32::max) + rank;
+        let word = crate::format::words(&text).map(|w| self.fonts.width(w, style, size, 0.0)).fold(0.0, f32::max) + rank;
         let (sf, sw) = c.small.as_ref().map_or((0.0, 0.0), |s| {
             let f = self.fonts.width(s, Style::Regular, 9.0, 0.0);
-            let w = s.split_whitespace().map(|w| self.fonts.width(w, Style::Regular, 9.0, 0.0)).fold(0.0, f32::max);
+            let w = crate::format::words(s).map(|w| self.fonts.width(w, Style::Regular, 9.0, 0.0)).fold(0.0, f32::max);
             (f, w)
         });
         let mut max = full.max(sf);
@@ -839,7 +840,7 @@ impl Lay<'_> {
                 minimal[i] = minimal[i].max(m);
             }
         }
-        let widths = column_widths(w, &natural, &minimal);
+        let widths = column_widths(w, &natural, &minimal, 24.0);
         // Tableau plus large que la page : colonnes réduites proportionnellement.
         let total: f32 = widths.iter().sum();
         let widths: Vec<f32> = if total > w { widths.iter().map(|x| x * w / total).collect() } else { widths };

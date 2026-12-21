@@ -1953,9 +1953,9 @@ pub fn record_table(data: &Dataset, records: &[u32], include_exercise: bool) -> 
 
 /// Texte affichable d'une page (contrôles et tests).
 /// Répartition des colonnes d'un tableau (algorithme automatique des navigateurs) : largeur
-/// naturelle si elle tient, sinon interpolation entre largeurs minimale et naturelle.
-pub fn column_widths(avail: f32, natural: &[f32], minimal: &[f32]) -> Vec<f32> {
-    let pad = 24.0;
+/// naturelle si elle tient, sinon interpolation entre largeurs minimale et naturelle. `pad` :
+/// marges intérieures d'une cellule (gauche + droite), à retirer pour placer le texte.
+pub fn column_widths(avail: f32, natural: &[f32], minimal: &[f32], pad: f32) -> Vec<f32> {
     let max: Vec<f32> = natural.iter().map(|w| w + pad).collect();
     let min: Vec<f32> = minimal.iter().map(|w| w + pad).collect();
     let (smax, smin): (f32, f32) = (max.iter().sum(), min.iter().sum());
