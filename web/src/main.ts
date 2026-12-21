@@ -6,7 +6,7 @@ import "./styles.css";
 import * as store from "./store.ts";
 import { onTimer } from "./timer.ts";
 import { persist } from "./storage.ts";
-import { $, icon } from "./ui/dom.ts";
+import { $, esc, icon } from "./ui/dom.ts";
 import { homeView } from "./ui/home.ts";
 import { exerciseView } from "./ui/exercise.ts";
 import { recordsView } from "./ui/records.ts";
@@ -22,6 +22,23 @@ const nav = $("nav.bottom");
 // GymBottomBar: one colour per tab (Accueil cyan, Records purple, Pause orange).
 nav.innerHTML = [["#", "home", "Accueil", "var(--blue)"], ["#r", "trophy", "Records", "var(--purple)"], ["#t", "timer", "Pause", "var(--orange)"]]
   .map(([href, name, label, color]) => `<a href="${href}" data-tab="${href}" style="--tab:${color}">${icon(name as "home")}<span>${label}</span></a>`).join("");
+
+// Computers (styles.css, ≥ 1000 px): the profile stays in the top right corner on every page.
+const corner = document.createElement("a");
+corner.className = "avatar corner-avatar";
+corner.href = "#p";
+corner.setAttribute("aria-label", "Profil et données");
+document.body.append(corner);
+let cornerPhoto: string | null | undefined;
+function drawCorner(route: string) {
+  const photo = cloud.currentAccount()?.photo ?? null;
+  if (photo !== cornerPhoto) {
+    cornerPhoto = photo;
+    corner.innerHTML = photo ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : icon("user");
+  }
+  corner.classList.toggle("on", route === "p");
+  if (route === "p") corner.setAttribute("aria-current", "page"); else corner.removeAttribute("aria-current");
+}
 
 let dispose: (() => void) | void;
 let lastRoute = "";
@@ -43,6 +60,7 @@ function render() {
     a.classList.toggle("on", a.dataset.tab === tab);
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
+  drawCorner(route);
   const old = $("main"), focus = focusOf(old), sameScreen = hash === lastRoute;
   old.replaceWith(main);
   // A new screen starts at the top; a redraw of the same screen (data changed) keeps the position.
@@ -110,6 +128,7 @@ persist();
 // The cloud session of a previous visit, and the choice to make when both sides changed the same data.
 let shownConflict: string | null = null;
 cloud.onChange(() => {
+  drawCorner((location.hash || "#").slice(1).split("/")[0]);
   const conflict = cloud.sync()?.conflict;
   if (conflict && conflict.revision !== shownConflict) { shownConflict = conflict.revision; showSyncConflict(); }
 });

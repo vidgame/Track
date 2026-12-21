@@ -5,7 +5,7 @@
   --text: #fafafa; --gray: #a1a1aa; --dark-gray: #8e8e97; --gold: #ffd700; --silver: #c0c0c0; --bronze: #cd7f32;
   --radius: 24px; --nav: 72px;
   /* Layout (responsive, see the end of this file): bottom bar on phones, side rail on wide or landscape screens. */
-  --main: 1120px; --pad: 16px; --rail: 0px; --bar: calc(var(--nav) + env(safe-area-inset-bottom));
+  --main: 1120px; --pad: 16px; --pad-r: var(--pad); --rail: 0px; --bar: calc(var(--nav) + env(safe-area-inset-bottom));
   color-scheme: dark;
   font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--text); background: var(--bg);
   -webkit-text-size-adjust: 100%;
@@ -21,7 +21,7 @@ svg.i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor;
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--gray); }
 small, .small { font-size: 13px; }
-main { max-width: var(--main); margin: 0 auto; padding: 0 max(var(--pad), env(safe-area-inset-right)) 96px max(var(--pad), env(safe-area-inset-left)); }
+main { max-width: var(--main); margin: 0 auto; padding: 0 max(var(--pad-r), env(safe-area-inset-right)) 96px max(var(--pad), env(safe-area-inset-left)); }
 main:focus { outline: none; } /* focused by the app after a redraw, so the keyboard continues from the screen */
 
 /* ---------- top bar and headings ---------- */
@@ -61,6 +61,7 @@ h2 .count { color: var(--gray); font-weight: 500; font-size: 14px; margin-left: 
   background: linear-gradient(135deg, var(--elevated), var(--card)); border: 1.5px solid color-mix(in srgb, var(--blue) 55%, transparent); }
 .avatar svg.i { width: 30px; height: 30px; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
+.corner-avatar { display: none; }
 .home-stats h2 { font-size: 18px; margin: 0 0 16px; }
 .stat-cards { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
 .stat-card { flex: none; width: 110px; height: 130px; border-radius: 22px; background: var(--card); border: 1px solid #ffffff0d; padding: 12px;
@@ -119,7 +120,7 @@ svg.i.trend { width: 16px; height: 16px; }
 .btn.danger { color: var(--red); }
 .btn.wide { width: 100%; margin: 6px 0; }
 .btn:disabled { opacity: .5; cursor: default; }
-.fab { position: fixed; right: calc(max(0px, (100vw - var(--rail) - var(--main)) / 2) + max(var(--pad), env(safe-area-inset-right)) + 4px); bottom: calc(var(--bar) + 20px); width: 58px; height: 58px; border-radius: 18px; border: 0; background: var(--blue); color: #000; display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 24px #0008; z-index: 8; }
+.fab { position: fixed; right: calc(max(0px, (100vw - var(--rail) - var(--main)) / 2) + max(var(--pad-r), env(safe-area-inset-right)) + 4px); bottom: calc(var(--bar) + 20px); width: 58px; height: 58px; border-radius: 18px; border: 0; background: var(--blue); color: #000; display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 24px #0008; z-index: 8; }
 .fab svg.i { width: 28px; height: 28px; }
 .fab-label { display: none; }
 label.field { display: block; margin: 12px 0; }
@@ -757,13 +758,21 @@ main[data-route="t"] { max-width: 640px; }
   .presets { margin: 16px 0 8px; }
 }
 @media (min-width: 1000px) {
-  :root { --pad: 40px; --main: 1240px; }
+  :root { --pad: 40px; --main: 1240px; --corner: 60px;
+    /* Room on the right for the profile button pinned in the top right corner (when the margin is too narrow for it). */
+    --pad-r: max(var(--pad), calc(var(--corner) + 52px - max(0px, (100vw - var(--rail) - var(--main)) / 2))); }
+  /* Profile: always in the top right corner, whatever the page (the home header loses its own). */
+  .corner-avatar { display: grid; position: fixed; top: 22px; right: 26px; width: var(--corner); height: var(--corner); z-index: 9;
+    border-width: 1.5px; box-shadow: 0 6px 20px #0007; transition: border-color .15s, transform .15s; }
+  .corner-avatar svg.i { width: 26px; height: 26px; }
+  .corner-avatar:hover { border-color: var(--blue); transform: scale(1.04); }
+  .corner-avatar.on { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent), 0 6px 20px #0007; }
+  .home-top .avatar { display: none; }
+  .home-top { min-height: 108px; }
   .exercise-list > .empty { grid-column: 1 / -1; }
   /* Home: a lighter header, the six muscle groups as one row of compact tiles. */
   .home-top { padding: 28px 0 24px; }
   .home-logo { width: 180px; }
-  .avatar { width: 48px; height: 48px; border-width: 1px; }
-  .avatar svg.i { width: 22px; height: 22px; }
   .home-stats h2, .list-head h2 { font-size: 20px; }
   .stat-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; overflow: visible; }
   .stat-card { width: auto; height: auto; min-height: 84px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 14px 16px;
