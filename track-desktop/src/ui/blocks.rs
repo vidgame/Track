@@ -476,6 +476,11 @@ fn cell_font(c: &Cell) -> egui::FontId {
 }
 
 /// Largeurs naturelle (sans retour à la ligne) et minimale (mot le plus long) d'une cellule.
+/// Largeur au-delà de laquelle un mot insécable est coupé dans une cellule.
+const LONG_WORD: f32 = 180.0;
+/// Largeur naturelle maximale d'une cellule de texte.
+const LONG_TEXT: f32 = 360.0;
+
 fn measure(ui: &Ui, c: &Cell) -> (f32, f32) {
     if c.spark.is_some() {
         return (110.0, 110.0);
@@ -490,7 +495,12 @@ fn measure(ui: &Ui, c: &Cell) -> (f32, f32) {
         let w = s.split_whitespace().map(|w| ui.painter().layout_no_wrap(w.to_owned(), regular(11.0), MUTED).size().x).fold(0.0, f32::max);
         (f, w)
     });
-    let mut max = full.max(sf);
+    // Un nom sans espace (collé ou très long) se coupe au caractère plutôt que d'élargir la
+    // colonne jusqu'à pousser les chiffres hors du tableau.
+    let word = word.min(LONG_WORD);
+    let sw = sw.min(LONG_WORD);
+    // Un nom très long passe sur plusieurs lignes au lieu d'écraser les autres colonnes.
+    let mut max = full.max(sf).min(LONG_TEXT);
     // Notes longues : 250 px au plus (`.record-note`).
     if c.star || (c.tone == Tone::Normal && c.small.is_none() && c.link.is_none() && text.len() > 40) {
         max = max.min(250.0);
@@ -932,5 +942,24 @@ pub fn control(ui: &mut Ui, c: &Control, cx: &mut Cx, _id: Id) {
                 });
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LONG_TEXT, LONG_WORD, measure};
+    use crate::page::Cell;
+    use eframe::egui;
+
+    #[test]
+    fn un_nom_sans_espace_ne_force_pas_une_colonne_demesuree() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let (natural, minimal) = measure(ui, &Cell::text("Développécouchéinclinéprisserrée".repeat(5)));
+            assert!(minimal <= LONG_WORD && natural <= LONG_TEXT, "{natural} / {minimal}");
+            let (natural, minimal) = measure(ui, &Cell::text("Squat"));
+            assert!(natural == minimal && natural < 60.0, "{natural} / {minimal}");
+        });
+        out.textures_delta.clear(); // aucun rendu ici
     }
 }

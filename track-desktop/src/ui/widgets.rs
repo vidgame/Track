@@ -261,19 +261,53 @@ pub fn combo<T: Copy + PartialEq>(
 ) -> Option<T> {
     let mut chosen = None;
     let mut current = value;
-    egui::ComboBox::from_id_salt(id).selected_text(RichText::new(selected_text).size(12.0).color(INPUT_TEXT)).width(width).height(360.0).show_ui(
-        ui,
-        |ui| {
+    // Un nom très long est raccourci (en entier au survol et dans la liste, sur plusieurs
+    // lignes) au lieu d'étirer la liste jusqu'à pousser le reste de la barre hors de la fenêtre.
+    let max_width = width.max(COMBO_MAX);
+    let shown = shorten(ui, selected_text, regular(12.0), max_width - 40.0);
+    let resp = egui::ComboBox::from_id_salt(id)
+        .selected_text(RichText::new(shown.as_str()).size(12.0).color(INPUT_TEXT))
+        .width(width)
+        .height(360.0)
+        .show_ui(ui, |ui| {
             ui.style_mut().override_font_id = Some(regular(12.0));
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            ui.set_max_width(max_width);
             for (v, label) in options {
                 if ui.selectable_value(&mut current, *v, label.as_str()).clicked() {
                     chosen = Some(*v);
                 }
             }
-        },
-    );
+        })
+        .response;
+    if shown != selected_text {
+        resp.on_hover_text(selected_text);
+    }
     chosen
 }
+
+/// `text` raccourci avec « … » pour tenir dans `max_width`.
+pub fn shorten(ui: &Ui, text: &str, font: egui::FontId, max_width: f32) -> String {
+    let width = |t: &str| ui.painter().layout_no_wrap(t.to_owned(), font.clone(), INPUT_TEXT).size().x;
+    if width(text) <= max_width {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let candidate: String = chars[..mid].iter().collect::<String>() + "…";
+        if width(&candidate) <= max_width {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    chars[..lo].iter().collect::<String>().trim_end().to_owned() + "…"
+}
+
+/// Largeur maximale d'une liste déroulante, quel que soit le nom choisi.
+const COMBO_MAX: f32 = 420.0;
 
 /// Champ de recherche ; renvoie `true` si le texte a changé. `focus` y place le curseur ;
 /// Échap vide le champ.
@@ -659,7 +693,28 @@ pub fn label_nowrap(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::fold;
+    use super::{fold, shorten};
+    use crate::ui::theme::regular;
+    use eframe::egui;
+
+    /// Exécute `f` dans une image d'interface sans rendu.
+    fn with_ui(f: impl Fn(&mut egui::Ui)) {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| f(ui));
+        out.textures_delta.clear(); // aucun rendu ici
+    }
+
+    #[test]
+    fn un_nom_trop_long_est_raccourci() {
+        with_ui(|ui| {
+            assert_eq!(shorten(ui, "Squat", regular(12.0), 200.0), "Squat");
+            let long = "Développécouchéinclinéprisserrée".repeat(5);
+            let short = shorten(ui, &long, regular(12.0), 200.0);
+            assert!(short.ends_with('…') && long.starts_with(short.trim_end_matches('…')), "{short}");
+            let width = ui.painter().layout_no_wrap(short, regular(12.0), egui::Color32::WHITE).size().x;
+            assert!(width <= 200.0, "{width}");
+        });
+    }
 
     #[test]
     fn recherche_sans_accents_ni_majuscules() {

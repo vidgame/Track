@@ -758,7 +758,15 @@ impl App {
                 self.state.set_dates(d, time::now_ms());
                 self.dirty = true;
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Dates et groupe à droite ; à la ligne quand la fenêtre est trop étroite pour les
+            // poser à côté des périodes (sinon ils les recouvrent). Largeur mesurée à l'image
+            // précédente.
+            let right_id = Id::unique("filterbar-right");
+            let right_width = ctx.data(|d| d.get_temp::<f32>(right_id)).unwrap_or(520.0);
+            if ui.available_size_before_wrap().x < right_width + 16.0 {
+                ui.end_row();
+            }
+            let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 if let Some(d) = widgets::date_field(ui, "filter-to", "Fin de la période", self.state.to, 124.0, self.today) {
                     self.set_date(&ctx, false, d);
@@ -779,7 +787,9 @@ impl App {
                     self.dirty = true;
                 }
                 glyph_label(ui, icons::Glyph::Filter, "Groupe musculaire");
+                ui.min_rect().width()
             });
+            ctx.data_mut(|d| d.insert_temp(right_id, right.inner));
         });
         ui.add_space(20.0);
     }

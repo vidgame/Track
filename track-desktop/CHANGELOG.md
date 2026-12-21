@@ -13,3 +13,8 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - La semaine en cours est tracée en pointillés dans les courbes hebdomadaires (et le rapport PDF) : elle ne ressemble plus à une chute du volume.
 - La version s’affiche dans la fenêtre des raccourcis clavier (F1).
 - Lecteurs d’écran (Narrateur, NVDA, Orca, VoiceOver) : chaque graphique est décrit (« Courbe, 13 semaines du 28 sept. au 21 déc. : de 6 320 à 25 184,7 kg… », jours d’entraînement du calendrier, créneau le plus fréquent de la grille des séances).
+
+**Corrections**
+
+- Un nom d’exercice très long ou sans espace (« Développécouchéinclinéprisserrée… ») ne pousse plus les charges et répétitions hors des tableaux : il passe à la ligne. Dans les listes déroulantes, il est raccourci (en entier au survol et dans la liste).
+- Fenêtre à sa taille minimale : les dates et le groupe musculaire passent sous les périodes au lieu de recouvrir « Tout ».
