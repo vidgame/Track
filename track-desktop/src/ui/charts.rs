@@ -70,9 +70,16 @@ pub fn line(ui: &mut Ui, c: &LineChart) {
     }
     painter.add(Shape::mesh(mesh));
     if pts.len() > 1 {
-        // Trait lumineux : un voile large sous la ligne nette.
-        painter.add(Shape::line(pts.clone(), Stroke::new(6.0, fade(color, 0.12))));
-        painter.add(Shape::line(pts.clone(), Stroke::new(2.4, color)));
+        // Trait lumineux : un voile large sous la ligne nette. Une dernière semaine incomplète
+        // est reliée en pointillés.
+        let solid = if c.partial_last { &pts[..pts.len() - 1] } else { &pts[..] };
+        if solid.len() > 1 {
+            painter.add(Shape::line(solid.to_vec(), Stroke::new(6.0, fade(color, 0.12))));
+            painter.add(Shape::line(solid.to_vec(), Stroke::new(2.4, color)));
+        }
+        if c.partial_last {
+            painter.extend(Shape::dashed_line(&pts[pts.len() - 2..], Stroke::new(2.0, fade(color, 0.8)), 5.0, 4.0));
+        }
     }
     // Repères seulement quand ils restent lisibles ; le dernier point est toujours marqué.
     if pts.len() <= 24 {

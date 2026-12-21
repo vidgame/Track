@@ -639,7 +639,14 @@ impl Lay<'_> {
             ops.push(Op::Path { pts: area, close: true, fill: Some((c.color, 0.10)), stroke: None, dash: None });
         }
         if pts.len() > 1 {
-            ops.push(Op::Path { pts: pts.clone(), close: false, fill: None, stroke: Some((c.color, 2.0 * k)), dash: None });
+            let solid = if c.partial_last { &pts[..pts.len() - 1] } else { &pts[..] };
+            if solid.len() > 1 {
+                ops.push(Op::Path { pts: solid.to_vec(), close: false, fill: None, stroke: Some((c.color, 2.0 * k)), dash: None });
+            }
+            if c.partial_last {
+                let tail = pts[pts.len() - 2..].to_vec();
+                ops.push(Op::Path { pts: tail, close: false, fill: None, stroke: Some((c.color, 1.6 * k)), dash: Some((4.0 * k, 3.0 * k)) });
+            }
         }
         let radius = c.marker_radius() * k;
         for p in &pts {

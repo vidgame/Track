@@ -80,6 +80,39 @@ fn compare_defaults_and_cache() {
     assert!(std::sync::Arc::ptr_eq(&a1, &a2));
 }
 
+fn first_line(p: &Page) -> LineChart {
+    p.blocks
+        .iter()
+        .find_map(|b| match b {
+            Block::Grid(_, cards) => cards.iter().flat_map(|c| &c.body).find_map(|i| if let Item::Line(l) = i { Some((**l).clone()) } else { None }),
+            Block::Card(c) => c.body.iter().find_map(|i| if let Item::Line(l) = i { Some((**l).clone()) } else { None }),
+            _ => None,
+        })
+        .expect("courbe")
+}
+
+#[test]
+fn unfinished_last_week_is_marked() {
+    let data = demo_data();
+    let mut cache = AnalysisCache::default();
+    let mut state = ViewState::default();
+    state.set_dates(Some(&data), time::now_ms());
+    let monday = time::week_start(state.to) - 7;
+    for (to, partial) in [(monday + 2, true), (monday + 6, false)] {
+        state.period = Period::Custom;
+        state.from = to - 83;
+        state.to = to;
+        for page in [PageId::Overview, PageId::Volume] {
+            state.page = page;
+            let chart = first_line(&build(&data, &mut cache, &mut state));
+            assert_eq!(chart.partial_last, partial, "{} jusqu'au jour {to}", page.key());
+            let last = chart.points.last().unwrap();
+            assert_eq!(chart.tooltip(last).contains("semaine incomplète"), partial);
+            assert!(!chart.tooltip(&chart.points[0]).contains("semaine incomplète"));
+        }
+    }
+}
+
 #[test]
 fn custom_period_is_kept() {
     let data = demo_data();

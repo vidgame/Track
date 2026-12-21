@@ -1026,8 +1026,12 @@ impl App {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     widgets::label(ui, "Où trouver ton fichier ?", strong(12.5), TEXT);
                     ui.add(
-                        egui::Label::new(egui::RichText::new("Sur le téléphone : Profil → Exporter les données.").font(regular(12.0)).color(MUTED))
-                            .wrap(),
+                        egui::Label::new(
+                            egui::RichText::new("Sur le téléphone : Profil → Exporter les données. Ensuite, glisse-le sur cette fenêtre.")
+                                .font(regular(12.0))
+                                .color(MUTED),
+                        )
+                        .wrap(),
                     );
                 });
             },

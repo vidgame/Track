@@ -431,6 +431,9 @@ pub struct LineChart {
     /// Graduations : valeurs et libellés (4 horizontales, 3 dates).
     pub y_ticks: [(f64, String); 4],
     pub x_ticks: [(f64, String); 3],
+    /// Le dernier point couvre une semaine que la période coupe (la semaine en cours, le plus
+    /// souvent) : il est relié en pointillés pour ne pas faire croire à une chute.
+    pub partial_last: bool,
 }
 
 impl LineChart {
@@ -440,7 +443,8 @@ impl LineChart {
             PointLabel::Long => format::day(p.day, false),
             PointLabel::Short => format::day(p.day, true),
         };
-        format!("{label} : {} {}", n(p.y), self.unit)
+        let partial = if self.partial_last && self.points.last().is_some_and(|l| l.day == p.day) { " (semaine incomplète)" } else { "" };
+        format!("{label}{partial} : {} {}", n(p.y), self.unit)
     }
 
     pub fn marker_radius(&self) -> f32 {
@@ -705,7 +709,7 @@ pub fn line_chart(points: Vec<Point>, zone: &time::Zone, color: u32, unit: &'sta
         (v, n(v))
     });
     let x_ticks = [xmin, (xmin + xmax) / 2.0, xmax].map(|v| (v, format::date(v as i64, zone, true)));
-    Item::Line(Box::new(LineChart { points, color, unit, height, label, xmin, xmax, ymin, ymax, y_ticks, x_ticks }))
+    Item::Line(Box::new(LineChart { points, color, unit, height, label, xmin, xmax, ymin, ymax, y_ticks, x_ticks, partial_last: false }))
 }
 
 fn scatter(points: Vec<Point>, x_unit: &'static str, y_unit: &'static str) -> Item {
@@ -771,7 +775,7 @@ impl Builder<'_> {
             PageId::Overview => self.overview(state, &a),
             PageId::Exercises => self.exercises(state, &a),
             PageId::Sessions => self.sessions(state, &a),
-            PageId::Volume => self.volume(&a),
+            PageId::Volume => self.volume(state, &a),
             PageId::Activity => self.activity(&a),
             PageId::Compare => self.compare(state),
             PageId::Goals => self.goals(),
@@ -856,6 +860,26 @@ impl Builder<'_> {
         }))]
     }
 
+    /// Courbe hebdomadaire ; la dernière semaine est marquée incomplète si la période s'arrête
+    /// avant son dimanche.
+    fn weekly_chart(
+        &self,
+        state: &ViewState,
+        a: &Analysis,
+        get: fn(&analysis::WeekStat) -> f64,
+        color: u32,
+        unit: &'static str,
+        height: f32,
+    ) -> Item {
+        let points = self.weekly_points(a, get);
+        let partial = points.last().is_some_and(|p| p.day + 6 > state.to);
+        let mut item = line_chart(points, self.zone(), color, unit, height, true, PointLabel::Week);
+        if let Item::Line(chart) = &mut item {
+            chart.partial_last = partial && chart.points.len() > 1;
+        }
+        item
+    }
+
     /// Semaines civiles, intermédiaires vides comprises (`fillWeeks`).
     fn weekly_points(&self, a: &Analysis, get: fn(&analysis::WeekStat) -> f64) -> Vec<Point> {
         let (Some(first), Some(last)) = (a.weekly.first(), a.weekly.last()) else { return Vec::new() };
@@ -875,7 +899,6 @@ impl Builder<'_> {
 
     fn overview(&mut self, state: &ViewState, a: &Analysis) -> Vec<Block> {
         let practiced = a.exercises.iter().filter(|e| e.sets > 0).count();
-        let zone = self.zone();
         let mut blocks = vec![Block::Metrics(vec![
             metric("Jours d’entraînement", n(a.training_days as f64), "jours", format!("{} jours / semaine sur la période", n(a.frequency)), true),
             metric("Volume total", n(a.volume / 1000.0), "tonnes", format!("{} répétitions enregistrées", n(a.reps as f64)), false),
@@ -888,10 +911,15 @@ impl Builder<'_> {
                 card_with(
                     "Le travail s’accumule",
                     "Tonnage hebdomadaire · charge effective × répétitions",
-                    vec![
-                        line_chart(self.weekly_points(a, |w| w.volume), zone, COLORS[0], "kg", 205.0, true, PointLabel::Week),
-                        Item::Caption("Chaque point représente une semaine civile.".into(), "Survole les points pour les détails".into()),
-                    ],
+                    {
+                        let chart = self.weekly_chart(state, a, |w| w.volume, COLORS[0], "kg", 205.0);
+                        let caption = if matches!(&chart, Item::Line(l) if l.partial_last) {
+                            "Chaque point représente une semaine civile ; pointillés : semaine incomplète."
+                        } else {
+                            "Chaque point représente une semaine civile."
+                        };
+                        vec![chart, Item::Caption(caption.into(), "Survole les points pour les détails".into())]
+                    },
                     pill("VOLUME · KG", true),
                 ),
                 card_with(
@@ -1102,7 +1130,7 @@ impl Builder<'_> {
                     card(
                         "Jours d’entraînement par semaine",
                         "Semaines civiles ; les semaines aux extrémités peuvent être partielles.",
-                        vec![line_chart(self.weekly_points(a, |w| w.days as f64), zone, COLORS[1], "jours", 180.0, true, PointLabel::Week)],
+                        vec![self.weekly_chart(state, a, |w| w.days as f64, COLORS[1], "jours", 180.0)],
                     ),
                 ],
             ),
@@ -1139,7 +1167,7 @@ impl Builder<'_> {
         blocks
     }
 
-    fn volume(&mut self, a: &Analysis) -> Vec<Block> {
+    fn volume(&mut self, state: &ViewState, a: &Analysis) -> Vec<Block> {
         let zone = self.zone();
         let weeks = self.weekly_points(a, |w| w.sets as f64);
         let average = mean(&weeks.iter().map(|p| p.y).collect::<Vec<_>>());
@@ -1163,7 +1191,7 @@ impl Builder<'_> {
                     card(
                         "Le volume au fil du temps",
                         "Tonnage hebdomadaire, incluant le poids du corps lorsqu’il est renseigné.",
-                        vec![line_chart(self.weekly_points(a, |w| w.volume), zone, COLORS[0], "kg", 205.0, true, PointLabel::Week)],
+                        vec![self.weekly_chart(state, a, |w| w.volume, COLORS[0], "kg", 205.0)],
                     ),
                     card(
                         "Combien de séries ?",
