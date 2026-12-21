@@ -8,6 +8,7 @@ use std::sync::Arc;
 use track_desktop::backend::Backend;
 use track_desktop::cloud::{CloudConfig, NetHttp};
 use track_desktop::instance::{self, Instance};
+use track_desktop::prefs::WindowState;
 use track_desktop::storage::{KeyStore, Storage, SystemKeyring};
 use track_desktop::ui::{self, App, FileDialogs, NativeDialogs};
 
@@ -73,11 +74,15 @@ fn main() {
         None => (None, Box::new(NativeDialogs)),
     };
 
+    // Taille et agrandissement du dernier arrêt ; au tout premier lancement, l'app s'adapte à l'écran.
+    let window = if smoke.is_none() { WindowState::load(&profile) } else { None };
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Track Analytics")
         .with_app_id("track-analytics")
-        .with_inner_size([1480.0, 960.0])
-        .with_min_inner_size([1000.0, 700.0]);
+        .with_inner_size(window.map_or(WindowState::DEFAULT, |w| w.size))
+        .with_min_inner_size(WindowState::MIN)
+        .with_maximized(window.is_some_and(|w| w.maximized));
+    let fit_window = window.is_none() && smoke.is_none();
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON) {
         viewport = viewport.with_icon(Arc::new(icon));
     }
@@ -114,6 +119,9 @@ fn main() {
             app.receive_files(files_rx);
             if let Some(path) = open_file {
                 app.open_on_start(path);
+            }
+            if fit_window {
+                app.fit_window_to_screen();
             }
             Ok(Box::new(app))
         }),

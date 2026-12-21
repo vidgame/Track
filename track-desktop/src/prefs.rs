@@ -104,9 +104,69 @@ impl Preferences {
     }
 }
 
+pub const WINDOW_FILE: &str = "window.json";
+
+/// Taille de la fenêtre (points logiques) et état agrandi au dernier arrêt, rétablis au lancement
+/// suivant. La position n'est pas gardée : un écran débranché entre-temps laisserait la fenêtre
+/// hors de vue.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub struct WindowState {
+    pub size: [f32; 2],
+    pub maximized: bool,
+}
+
+impl WindowState {
+    pub const MIN: [f32; 2] = [1000.0, 700.0];
+    pub const DEFAULT: [f32; 2] = [1480.0, 960.0];
+    const MAX: f32 = 16_384.0;
+
+    /// Taille ramenée entre le minimum de la fenêtre et une borne large (valeur abîmée).
+    fn clamped(self) -> Option<WindowState> {
+        let [w, h] = self.size;
+        if !w.is_finite() || !h.is_finite() {
+            return None;
+        }
+        Some(WindowState { size: [w.clamp(Self::MIN[0], Self::MAX), h.clamp(Self::MIN[1], Self::MAX)], ..self })
+    }
+
+    pub fn load(dir: &Path) -> Option<WindowState> {
+        let bytes = fs::read(dir.join(WINDOW_FILE)).ok()?;
+        serde_json::from_slice::<WindowState>(&bytes).ok()?.clamped()
+    }
+
+    pub fn save(&self, dir: &Path) -> Result<(), String> {
+        let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        atomic_write(&dir.join(WINDOW_FILE), &json)
+    }
+
+    /// Premier lancement : la taille par défaut, ou la fenêtre agrandie si l'écran est trop petit
+    /// pour elle (portable en 1366 × 768, par exemple).
+    pub fn first_launch(monitor: [f32; 2]) -> bool {
+        monitor[0] < Self::DEFAULT[0] + 40.0 || monitor[1] < Self::DEFAULT[1] + 80.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_state_is_kept_and_checked() {
+        let dir = std::env::temp_dir().join(format!("track-window-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(WindowState::load(&dir), None);
+        fs::create_dir_all(&dir).unwrap();
+        let saved = WindowState { size: [1600.0, 1000.0], maximized: true };
+        saved.save(&dir).unwrap();
+        assert_eq!(WindowState::load(&dir), Some(saved));
+        fs::write(dir.join(WINDOW_FILE), br#"{"size":[10,99999],"maximized":false}"#).unwrap();
+        assert_eq!(WindowState::load(&dir), Some(WindowState { size: [1000.0, 16_384.0], maximized: false }));
+        fs::write(dir.join(WINDOW_FILE), br#"{"size":[1200],"maximized":false}"#).unwrap();
+        assert_eq!(WindowState::load(&dir), None);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(WindowState::first_launch([1366.0, 768.0]));
+        assert!(!WindowState::first_launch([1920.0, 1080.0]));
+    }
 
     #[test]
     fn round_trip_keeps_every_choice() {

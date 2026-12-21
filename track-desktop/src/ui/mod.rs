@@ -123,6 +123,10 @@ pub struct App {
     opened_files: Option<std::sync::mpsc::Receiver<PathBuf>>,
     /// Préférences d'affichage telles qu'enregistrées dans le profil.
     saved_prefs: crate::prefs::Preferences,
+    /// Taille et état de la fenêtre vus à la dernière image : enregistrés à la fermeture.
+    window: Option<crate::prefs::WindowState>,
+    /// Aucune taille enregistrée : la fenêtre est agrandie si l'écran est trop petit pour elle.
+    fit_window: bool,
 }
 
 impl App {
@@ -157,6 +161,8 @@ impl App {
             pending_open: None,
             opened_files: None,
             saved_prefs: crate::prefs::Preferences::default(),
+            window: None,
+            fit_window: false,
         };
         // Page, période et filtres du dernier lancement (sauf pour le test de fumée, qui part des
         // réglages par défaut).
@@ -1497,10 +1503,47 @@ impl eframe::App for App {
         }
         self.toast_ui(&ctx, sidebar);
         self.save_prefs();
+        self.watch_window(&ctx);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.smoke.is_none()
+            && let Some(window) = self.window
+        {
+            let _ = window.save(self.backend.storage().dir());
+        }
     }
 }
 
 impl App {
+    /// Premier lancement sans taille enregistrée (voir `main`) : la fenêtre s'adapte à l'écran.
+    pub fn fit_window_to_screen(&mut self) {
+        self.fit_window = true;
+    }
+
+    /// Note la taille de la fenêtre (enregistrée à la fermeture). Une fenêtre agrandie garde la
+    /// taille qu'elle avait avant, pour la retrouver en sortant de l'agrandissement.
+    fn watch_window(&mut self, ctx: &egui::Context) {
+        let (inner, maximized, monitor) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.inner_rect, v.maximized.unwrap_or(false), v.monitor_size)
+        });
+        if self.fit_window
+            && let Some(monitor) = monitor
+        {
+            self.fit_window = false;
+            if crate::prefs::WindowState::first_launch([monitor.x, monitor.y]) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            }
+        }
+        let size = match (maximized, self.window, inner) {
+            (true, Some(previous), _) => previous.size,
+            (_, _, Some(rect)) => [rect.width(), rect.height()],
+            _ => return,
+        };
+        self.window = Some(crate::prefs::WindowState { size, maximized });
+    }
+
     /// Enregistre les préférences d'affichage quand elles ont changé (pas à chaque image).
     fn save_prefs(&mut self) {
         if self.smoke.is_some() {
