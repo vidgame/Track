@@ -104,6 +104,15 @@ pub fn n(x: f64) -> String {
     num(Some(x))
 }
 
+/// Unité accordée à la valeur : au singulier en dessous de 2, comme en français (« 1 jour »,
+/// « 1,5 série », « 0 séance »).
+pub fn unit_for(value: f64, unit: &str) -> &str {
+    match unit {
+        "jours" | "séries" | "séances" | "reps" | "exercices" if value.abs() < 2.0 => &unit[..unit.len() - 1],
+        _ => unit,
+    }
+}
+
 pub fn num_with(loc: &Locale, x: f64) -> String {
     let (int, dec, negative) = round_digits(x, 1);
     let mut out = String::with_capacity(int.len() + 6);
@@ -228,6 +237,16 @@ pub fn system_zone() -> &'static Zone {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn units_agree_with_the_value() {
+        assert_eq!(unit_for(1.0, "jours"), "jour");
+        assert_eq!(unit_for(0.0, "séries"), "série");
+        assert_eq!(unit_for(1.5, "séances"), "séance");
+        assert_eq!(unit_for(2.0, "jours"), "jours");
+        assert_eq!(unit_for(1.0, "kg"), "kg");
+        assert_eq!(unit_for(1.0, "pas"), "pas");
+    }
     use super::*;
 
     #[test]

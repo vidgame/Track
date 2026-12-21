@@ -10,7 +10,7 @@ use crate::analysis::{
     session_retention,
 };
 use crate::data::{Dataset, Record, e1rm};
-use crate::format::{self, n, num};
+use crate::format::{self, n, num, unit_for};
 use crate::time::{self, DAY_MS};
 use std::sync::Arc;
 
@@ -444,7 +444,7 @@ impl LineChart {
             PointLabel::Short => format::day(p.day, true),
         };
         let partial = if self.partial_last && self.points.last().is_some_and(|l| l.day == p.day) { " (semaine incomplète)" } else { "" };
-        format!("{label}{partial} : {} {}", n(p.y), self.unit)
+        format!("{label}{partial} : {} {}", n(p.y), unit_for(p.y, self.unit))
     }
 
     /// Ce que dit le graphique, pour un lecteur d'écran : étendue, bornes et dernier point.
@@ -491,7 +491,7 @@ pub struct Scatter {
 
 impl Scatter {
     pub fn tooltip(&self, p: &Point) -> String {
-        format!("{} : {} {} ; {} {}", format::day(p.day, true), n(p.x), self.x_unit, n(p.y), self.y_unit)
+        format!("{} : {} {} ; {} {}", format::day(p.day, true), n(p.x), unit_for(p.x, self.x_unit), n(p.y), unit_for(p.y, self.y_unit))
     }
 
     /// Ce que dit le nuage, pour un lecteur d'écran : nombre de points et étendue des deux axes.
@@ -825,7 +825,12 @@ fn bars(rows: impl IntoIterator<Item = (String, f64)>, unit: &str) -> Item {
     Item::Bars(
         rows.into_iter()
             .enumerate()
-            .map(|(i, (name, v))| Bar { name, value: format!("{} {unit}", n(v)), frac: (v / max) as f32, color: COLORS[i % COLORS.len()] })
+            .map(|(i, (name, v))| Bar {
+                name,
+                value: format!("{} {}", n(v), unit_for(v, unit)),
+                frac: (v / max) as f32,
+                color: COLORS[i % COLORS.len()],
+            })
             .collect(),
     )
 }
