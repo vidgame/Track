@@ -447,6 +447,30 @@ impl LineChart {
         format!("{label}{partial} : {} {}", n(p.y), self.unit)
     }
 
+    /// Ce que dit le graphique, pour un lecteur d'écran : étendue, bornes et dernier point.
+    pub fn summary(&self) -> String {
+        let (Some(first), Some(last)) = (self.points.first(), self.points.last()) else {
+            return "Courbe sans données".into();
+        };
+        let (min, max) = self.points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
+        let count = self.points.len();
+        let what = match self.label {
+            PointLabel::Week if count > 1 => "semaines",
+            PointLabel::Week => "semaine",
+            _ if count > 1 => "points",
+            _ => "point",
+        };
+        format!(
+            "Courbe, {count} {what} du {} au {} : de {} à {} {}. Dernier point, {}",
+            format::day(first.day, true),
+            format::day(last.day, true),
+            n(min),
+            n(max),
+            self.unit,
+            self.tooltip(last).replacen("Semaine du", "semaine du", 1)
+        )
+    }
+
     pub fn marker_radius(&self) -> f32 {
         if self.points.len() > 100 { 1.8 } else { 3.0 }
     }
@@ -468,6 +492,27 @@ pub struct Scatter {
 impl Scatter {
     pub fn tooltip(&self, p: &Point) -> String {
         format!("{} : {} {} ; {} {}", format::day(p.day, true), n(p.x), self.x_unit, n(p.y), self.y_unit)
+    }
+
+    /// Ce que dit le nuage, pour un lecteur d'écran : nombre de points et étendue des deux axes.
+    pub fn summary(&self) -> String {
+        if self.points.is_empty() {
+            return "Nuage de points sans données".into();
+        }
+        let range =
+            |get: fn(&Point) -> f64| self.points.iter().map(get).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        let ((x0, x1), (y0, y1)) = (range(|p| p.x), range(|p| p.y));
+        format!(
+            "Nuage de {} point{} : {} de {} à {}, {} de {} à {}",
+            self.points.len(),
+            if self.points.len() > 1 { "s" } else { "" },
+            self.x_unit,
+            n(x0),
+            n(x1),
+            self.y_unit,
+            n(y0),
+            n(y1)
+        )
     }
 }
 
@@ -508,6 +553,35 @@ impl Calendar {
 
     pub fn tooltip(&self, i: usize) -> String {
         format!("{} · {} séries", time::day_key(self.start + i as i32), self.counts[i])
+    }
+
+    /// Ce que dit le calendrier, pour un lecteur d'écran : jours entraînés et séries de la période.
+    pub fn summary(&self) -> String {
+        let days = self.counts.iter().filter(|&&c| c > 0).count();
+        let sets: u32 = self.counts.iter().sum();
+        format!(
+            "Calendrier du {} au {} : {days} jour{} d’entraînement, {sets} série{}",
+            self.from_label,
+            self.to_label,
+            if days > 1 { "s" } else { "" },
+            if sets > 1 { "s" } else { "" }
+        )
+    }
+}
+
+/// Ce que dit la grille jour × heure, pour un lecteur d'écran : le créneau le plus fréquent.
+pub fn heat_summary(slots: &[[u32; 24]; 7]) -> String {
+    let best = slots
+        .iter()
+        .enumerate()
+        .flat_map(|(d, hours)| hours.iter().enumerate().map(move |(h, &n)| (n, d, h)))
+        .max_by_key(|&(n, d, h)| (n, std::cmp::Reverse((d, h))));
+    match best {
+        Some((n, d, h)) if n > 0 => format!(
+            "Grille des séances par jour et par heure : le créneau le plus fréquent est le {} à {h} h ({n} séances estimées)",
+            WEEKDAYS_LONG[d].to_lowercase()
+        ),
+        _ => "Grille des séances par jour et par heure : aucune séance".into(),
     }
 }
 
@@ -1168,7 +1242,6 @@ impl Builder<'_> {
     }
 
     fn volume(&mut self, state: &ViewState, a: &Analysis) -> Vec<Block> {
-        let zone = self.zone();
         let weeks = self.weekly_points(a, |w| w.sets as f64);
         let average = mean(&weeks.iter().map(|p| p.y).collect::<Vec<_>>());
         let weeks_per = (a.span / 7.0).max(1.0);
@@ -1196,7 +1269,7 @@ impl Builder<'_> {
                     card(
                         "Combien de séries ?",
                         "Volume de pratique hebdomadaire, sans qualification de « séries efficaces ».",
-                        vec![line_chart(weeks, zone, COLORS[1], "séries", 205.0, true, PointLabel::Week)],
+                        vec![self.weekly_chart(state, a, |w| w.sets as f64, COLORS[1], "séries", 205.0)],
                     ),
                 ],
             ),

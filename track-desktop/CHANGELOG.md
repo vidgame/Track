@@ -11,3 +11,4 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - La taille de la fenêtre est retenue ; au premier lancement sur un petit écran, la fenêtre s’ouvre agrandie.
 - La semaine en cours est tracée en pointillés dans les courbes hebdomadaires (et le rapport PDF) : elle ne ressemble plus à une chute du volume.
 - La version s’affiche dans la fenêtre des raccourcis clavier (F1).
+- Lecteurs d’écran (Narrateur, NVDA, Orca, VoiceOver) : chaque graphique est décrit (« Courbe, 13 semaines du 28 sept. au 21 déc. : de 6 320 à 25 184,7 kg… », jours d’entraînement du calendrier, créneau le plus fréquent de la grille des séances).

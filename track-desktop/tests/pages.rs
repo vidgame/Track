@@ -102,13 +102,22 @@ fn unfinished_last_week_is_marked() {
         state.period = Period::Custom;
         state.from = to - 83;
         state.to = to;
-        for page in [PageId::Overview, PageId::Volume] {
+        for page in [PageId::Overview, PageId::Volume, PageId::Sessions] {
             state.page = page;
-            let chart = first_line(&build(&data, &mut cache, &mut state));
-            assert_eq!(chart.partial_last, partial, "{} jusqu'au jour {to}", page.key());
-            let last = chart.points.last().unwrap();
-            assert_eq!(chart.tooltip(last).contains("semaine incomplète"), partial);
-            assert!(!chart.tooltip(&chart.points[0]).contains("semaine incomplète"));
+            // Toutes les courbes hebdomadaires de la page (Volume : tonnage et séries).
+            let built = build(&data, &mut cache, &mut state);
+            let weekly: Vec<&LineChart> = items(&built)
+                .into_iter()
+                .filter_map(|i| if let Item::Line(l) = i { Some(&**l) } else { None })
+                .filter(|l| l.label == PointLabel::Week)
+                .collect();
+            assert_eq!(weekly.len(), if page == PageId::Volume { 2 } else { 1 }, "{}", page.key());
+            for chart in weekly {
+                assert_eq!(chart.partial_last, partial, "{} ({}) jusqu'au jour {to}", page.key(), chart.unit);
+                let last = chart.points.last().unwrap();
+                assert_eq!(chart.tooltip(last).contains("semaine incomplète"), partial);
+                assert!(!chart.tooltip(&chart.points[0]).contains("semaine incomplète"));
+            }
         }
     }
 }
@@ -142,4 +151,59 @@ fn every_page_renders_to_pdf() {
             std::fs::write(dir.join(format!("{}.pdf", page.key())), bytes).unwrap();
         }
     }
+}
+
+/// Graphiques d'une page : tous les éléments des cartes.
+fn items(p: &Page) -> Vec<&Item> {
+    p.blocks
+        .iter()
+        .flat_map(|b| match b {
+            Block::Grid(_, cards) => cards.iter().flat_map(|c| &c.body).collect::<Vec<_>>(),
+            Block::Card(c) => c.body.iter().collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+#[test]
+fn every_chart_has_a_spoken_summary() {
+    let data = demo_data();
+    let mut cache = AnalysisCache::default();
+    let mut state = ViewState::default();
+    state.set_dates(Some(&data), time::now_ms());
+    let mut seen = [0usize; 4];
+    for page in PageId::NAV {
+        state.page = page;
+        let p = build(&data, &mut cache, &mut state);
+        for item in items(&p) {
+            let (kind, summary) = match item {
+                Item::Line(l) => (0, l.summary()),
+                Item::Scatter(s) => (1, s.summary()),
+                Item::Calendar(c) => (2, c.summary()),
+                Item::Heat(h) => (3, heat_summary(h)),
+                _ => continue,
+            };
+            seen[kind] += 1;
+            assert!(summary.len() > 30, "{}: résumé trop court « {summary} »", page.key());
+            for bad in ["NaN", "inf", "null"] {
+                assert!(!summary.contains(bad), "{}: « {summary} »", page.key());
+            }
+        }
+    }
+    assert!(seen.iter().all(|&n| n > 0), "chaque sorte de graphique est vérifiée : {seen:?}");
+
+    // Le résumé d'une courbe dit ses bornes et son dernier point, comme l'infobulle.
+    state.page = PageId::Overview;
+    let chart = first_line(&build(&data, &mut cache, &mut state));
+    let summary = chart.summary();
+    assert!(summary.starts_with(&format!("Courbe, {} semaines du ", chart.points.len())), "{summary}");
+    assert!(summary.to_lowercase().ends_with(&chart.tooltip(chart.points.last().unwrap()).to_lowercase()), "{summary}");
+    let empty = LineChart { points: Vec::new(), ..chart };
+    assert_eq!(empty.summary(), "Courbe sans données");
+    let mut slots = [[0u32; 24]; 7];
+    assert!(heat_summary(&slots).ends_with("aucune séance"));
+    slots[2][18] = 5;
+    slots[0][7] = 5;
+    // À égalité, le premier créneau de la semaine.
+    assert!(heat_summary(&slots).contains("le lundi à 7 h (5 séances estimées)"), "{}", heat_summary(&slots));
 }
