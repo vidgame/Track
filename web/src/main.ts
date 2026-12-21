@@ -16,6 +16,7 @@ import * as cloud from "./cloud/session.ts";
 import { showSyncConflict } from "./ui/dialogs.ts";
 import { offerMonthlyRewind } from "./ui/rewind.ts";
 import { watchForUpdates } from "./update.ts";
+import { acceptFiles } from "./ui/fileOpen.ts";
 
 const nav = $("nav.bottom");
 // GymBottomBar: one colour per tab (Accueil cyan, Records purple, Pause orange).
@@ -63,6 +64,7 @@ store.load().catch(() => {
   document.body.insertAdjacentHTML("afterbegin", `<p class="card notice" style="margin:16px">Ce navigateur refuse le stockage local (navigation privée ?) : tes données ne seront pas conservées.</p>`);
 }).finally(() => {
   render();
+  acceptFiles();
   document.documentElement.dataset.ready = ""; // data loaded and drawn (end-to-end tests wait for it)
   // The rewind of the month just finished waits for the account, whose rewinds are kept apart.
   void cloud.resume().catch(() => {}).finally(offerMonthlyRewind);

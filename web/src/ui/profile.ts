@@ -32,6 +32,14 @@ async function replaceWith(next: Snapshot, source: string, what: string) {
   toast("Données importées ✅");
 }
 
+/** Imports a Track export (the phone's JSON file), after asking: from the settings, a drop on the page or "Open with". */
+export async function importFile(f: File) {
+  try {
+    if (f.size > 100 * 1024 * 1024) throw new Error("Fichier trop volumineux (100 Mo au plus).");
+    await replaceWith(fromExportJson(await f.text()), "import d’un fichier", `Fichier « ${f.name} »`);
+  } catch (e) { toast(errorText(e)); }
+}
+
 const TERMS = "https://track-44dc4.web.app/terms.html";
 const PRIVACY = "https://track-44dc4.web.app/privacy.html";
 
@@ -148,7 +156,7 @@ function drawSettings(main: HTMLElement) {
           <button class="btn wide primary" data-sync${busy ? " disabled" : ""}>${icon("cloud")} Synchroniser maintenant</button>
           ${engine?.conflict ? `<button class="btn wide" data-choice>Choisir la version à conserver</button>` : ""}`
         : `<p class="hint">${cloud.available() ? "Connecte-toi depuis ton profil pour accéder aux paramètres Cloud et de synchronisation." : "La synchronisation cloud n’est pas configurée pour ce site."}</p>`}
-        <p class="hint">${esc(summary(s))}. Le fichier JSON est le même que l’export du téléphone (Profil → Exporter mes données) : l’app PC Track Analytics le lit aussi.</p>
+        <p class="hint">${esc(summary(s))}. Le fichier JSON est le même que l’export du téléphone (Profil → Exporter mes données) : l’app PC Track Analytics le lit aussi. Sur ordinateur, tu peux aussi le glisser sur la page.</p>
         <button class="btn wide" data-export>${icon("download")} Exporter mes données</button>
         <button class="btn wide" data-import>${icon("upload")} Importer un export du téléphone</button>
         <input type="file" accept="application/json,.json" hidden>
@@ -198,11 +206,7 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
     file.addEventListener("change", async () => {
       const f = file.files?.[0];
       file.value = "";
-      if (!f) return;
-      try {
-        if (f.size > 100 * 1024 * 1024) throw new Error("Fichier trop volumineux (100 Mo au plus).");
-        await replaceWith(fromExportJson(await f.text()), "import d’un fichier", `Fichier « ${f.name} »`);
-      } catch (e) { toast(errorText(e)); }
+      if (f) await importFile(f);
     });
   };
   draw();

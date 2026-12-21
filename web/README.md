@@ -17,7 +17,7 @@ C’est la **version candidate 1.0** (`1.0.0-rc.1`, étiquette « Bêta » sur l
 | Records : carte « Ta progression » et niveaux, objectifs (auto / manuel, précis / équivalent), records par groupe musculaire avec recherche | Sonnerie du minuteur onglet fermé : il faudrait un serveur Web Push |
 | Minuteur « Pause » : ±10 s (double appui ±30 s), préréglages, son, vibration, notification si autorisée | Suppression du compte : depuis l’app Android |
 | **Sauvegarde cloud** : connexion Google, synchronisation automatique, fusion des modifications des deux côtés, choix en cas de conflit (comme un deuxième téléphone) | |
-| Profil (`#p`) : photo et nom du compte, état du cloud, poids du corps ; Paramètres (`#p/s`) : sauvegarde auto, synchronisation, export / import JSON (même fichier que le téléphone et l’app PC), copies avant import, installation | |
+| Profil (`#p`) : photo et nom du compte, état du cloud, poids du corps ; Paramètres (`#p/s`) : sauvegarde auto, synchronisation, export / import JSON (même fichier que le téléphone et l’app PC ; le fichier peut aussi être glissé sur n’importe quelle page, ou ouvert avec l’app installée sur ordinateur), copies avant import, installation | |
 
 ## Synchronisation cloud
 
@@ -71,7 +71,7 @@ Points de sécurité :
 | --- | --- |
 | `npm test` | portage des règles (cas de test repris des tests Android et PC : 1RM, empreintes, décision de synchro, fusion, delta, compatibilité, favoris, graphiques) et moteur de synchronisation contre un faux cloud |
 | `npm run test:emulator` | `CloudBackupStore` contre l’émulateur Firestore **avec les vraies règles** `firestore.rules` : publication en place et préparée, révision périmée refusée, `min_app_version`, lecture d’une sauvegarde au format du téléphone, accès d’un autre compte refusé |
-| `npm run test:e2e` | parcours complets dans Chromium (écran de téléphone, et de 320 px à 1920 px pour la mise en page) : création d’exercice, séries, modification, favoris, graphiques au clavier et au doigt, records, objectifs, minuteur, persistance après rechargement, deux onglets sur les mêmes données, bandeau de nouvelle version, accessibilité (axe-core sur tous les écrans) |
+| `npm run test:e2e` | parcours complets dans Chromium (écran de téléphone, et de 320 px à 1920 px pour la mise en page) : création d’exercice, séries, modification, favoris, graphiques au clavier et au doigt, records, objectifs, minuteur, persistance après rechargement, deux onglets sur les mêmes données, bandeau de nouvelle version, export du téléphone glissé sur la page, accessibilité (axe-core sur tous les écrans) |
 | `npm run test:e2e:cloud` | deux navigateurs du même compte contre les émulateurs Firestore et Authentication : une série passe de l’un à l’autre dans les deux sens, et des modifications faites des deux côtés sont fusionnées |
 
 Les deux dernières commandes ont besoin de `firebase-tools` (Java 25 pour la version 16, ou `npm i -g firebase-tools@15` avec Java 21). Les données de démonstration s’exportent avec `node --experimental-strip-types scripts/demo-export.ts > demo.json` (à importer depuis le profil, dans un navigateur de test).
