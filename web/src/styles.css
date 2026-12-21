@@ -297,6 +297,11 @@ dialog .actions .btn { flex: 1; }
 .pr-top .thumb { width: 42px; height: 42px; border-radius: 13px; }
 .pr-top .thumb img { width: 29px; height: 29px; }
 .pr-top b { flex: 1; font-size: 16px; font-weight: 600; }
+/* Names typed by the user: a long word wraps instead of widening the page (a grid column grows to its longest word),
+   and a name stops at two lines. */
+.exercise-card b, .pr-top b, .goal-top b, .goal-top small { overflow-wrap: anywhere; }
+.exercise-card b, .pr-top b, .goal-top b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.pr-top b { min-width: 0; }
 .pr-fav { color: color-mix(in srgb, var(--red) 80%, transparent); display: flex; }
 .pr-fav svg.i { width: 16px; height: 16px; }
 .pr-trophy { color: color-mix(in srgb, var(--gold) 60%, transparent); display: flex; }
