@@ -9,23 +9,66 @@ const SNAPSHOT = "snapshot";
 export const KEPT_RESTORE_BACKUPS = 3;
 
 function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const d = request.result;
+      // A connection closed by the browser (iOS when an installed app comes back from the background, storage cleared)
+      // or asked to close by a newer version of the site in another tab: the next access opens a new one.
+      d.onclose = () => forget(opening);
+      d.onversionchange = () => { d.close(); forget(opening); };
+      resolve(d);
+    };
     request.onerror = () => reject(request.error);
   });
+  return opening;
 }
 
 let db: Promise<IDBDatabase> | undefined;
 const db0 = () => (db ??= open());
+const forget = (connection: Promise<IDBDatabase>) => { if (db === connection) db = undefined; };
+
+/** Errors of a connection that is no longer usable: worth one more try on a new connection. */
+const lostConnection = (error: unknown) => error instanceof DOMException && ["InvalidStateError", "UnknownError"].includes(error.name);
+
+/** Messages the user can act on, instead of the browser's own (in English, technical). */
+function readable(error: unknown): unknown {
+  if (error instanceof DOMException && error.name === "QuotaExceededError") {
+    return new Error("Le stockage du navigateur est plein : libère de la place sur l’appareil, puis réessaie.");
+  }
+  return error ?? new Error("Écriture impossible dans le navigateur.");
+}
+
+/** Runs one transaction on the open connection, once more on a new one if the browser dropped it. */
+async function transaction<T>(mode: IDBTransactionMode, body: (tx: IDBTransaction) => () => T): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const connection = db0();
+    try {
+      const d = await connection;
+      return await new Promise<T>((resolve, reject) => {
+        const tx = d.transaction(STORE, mode);
+        const result = body(tx);
+        tx.oncomplete = () => resolve(result());
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    } catch (error) {
+      // The connection (or its opening) failed: the next access starts from a new one.
+      forget(connection);
+      if (attempt === 1 && lostConnection(error)) {
+        void connection.then(d => d.close(), () => {});
+        continue;
+      }
+      throw readable(error);
+    }
+  }
+}
+
 function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-  return db0().then(d => new Promise((resolve, reject) => {
-    const tx = d.transaction(STORE, mode);
+  return transaction(mode, tx => {
     const request = work(tx.objectStore(STORE));
-    tx.oncomplete = () => resolve(request ? request.result : undefined);
-    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Écriture impossible dans le navigateur."));
-  }));
+    return () => (request ? request.result : undefined);
+  });
 }
 
 export const readSnapshot = () => run<Snapshot>("readonly", s => s.get(SNAPSHOT));
@@ -36,12 +79,10 @@ export const readSnapshot = () => run<Snapshot>("readonly", s => s.get(SNAPSHOT)
  */
 const REV = "snapshot_rev";
 export const readRevision = () => run<number>("readonly", s => s.get(REV)).then(r => r ?? 0);
-export const readSnapshotAndRevision = () => db0().then(d => new Promise<{ snapshot: Snapshot | undefined; rev: number }>((resolve, reject) => {
-  const tx = d.transaction(STORE, "readonly");
-  const snapshot = tx.objectStore(STORE).get(SNAPSHOT), rev = tx.objectStore(STORE).get(REV);
-  tx.oncomplete = () => resolve({ snapshot: snapshot.result, rev: rev.result ?? 0 });
-  tx.onerror = tx.onabort = () => reject(tx.error);
-}));
+export const readSnapshotAndRevision = () => transaction("readonly", tx => {
+  const snapshot = tx.objectStore(STORE).get(SNAPSHOT) as IDBRequest<Snapshot | undefined>, rev = tx.objectStore(STORE).get(REV);
+  return () => ({ snapshot: snapshot.result, rev: (rev.result as number | undefined) ?? 0 });
+});
 /** Puts the snapshot and the next revision in the store (inside a readwrite transaction); the request gives the old one. */
 function putWithRevision(s: IDBObjectStore, snapshot: Snapshot) {
   s.put(snapshot, SNAPSHOT);

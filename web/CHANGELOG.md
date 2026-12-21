@@ -16,4 +16,6 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 - Plusieurs onglets ouverts (ou l’app installée à côté d’un onglet) : une série notée dans l’un n’est plus effacée par une modification faite dans l’autre.
 - Hors ligne dès la première visite : sans réseau, Track s’ouvrait seulement si le site avait déjà été visité deux fois.
 - Synchronisation : quand un autre appareil sauvegarde au même moment, Track fusionne au lieu d’afficher « La sauvegarde cloud a changé. Relance la synchronisation. ».
+- Sur iPhone, l’app installée qui revient de l’arrière-plan pouvait perdre l’accès à ses données jusqu’au rechargement : Track rouvre la connexion et enregistre quand même.
+- Stockage du navigateur plein : un message clair remplace l’erreur technique du navigateur.
 - Accessibilité : contrastes renforcés, liens soulignés, minuteur correctement annoncé par les lecteurs d’écran.
