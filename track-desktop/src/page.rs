@@ -293,6 +293,77 @@ impl ViewState {
     }
 }
 
+/// Un endroit de l'app : la page, et l'exercice affiché sur la page Exercices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub page: PageId,
+    pub exercise: Option<i64>,
+}
+
+impl Place {
+    pub fn of(state: &ViewState) -> Place {
+        Place { page: state.page, exercise: if state.page == PageId::Exercises { state.exercise } else { None } }
+    }
+}
+
+/// Pages visitées : Retour et Avancer comme dans un navigateur (Alt+←, Alt+→, boutons latéraux
+/// de la souris). Un lien vers un exercice depuis un tableau ne fait plus perdre la page d'où
+/// l'on venait.
+#[derive(Default)]
+pub struct History {
+    back: Vec<Place>,
+    forward: Vec<Place>,
+    here: Option<Place>,
+}
+
+impl History {
+    const MAX: usize = 50;
+
+    /// L'endroit affiché à cette image ; un changement est une visite (l'avance est oubliée).
+    pub fn visit(&mut self, place: Place) {
+        match self.here {
+            // Exercice choisi d'office en arrivant sur la page : ce n'est pas un nouvel endroit.
+            Some(here) if here.page == place.page && here.exercise.is_none() => {}
+            Some(here) if here != place => {
+                self.back.push(here);
+                if self.back.len() > Self::MAX {
+                    self.back.remove(0);
+                }
+                self.forward.clear();
+            }
+            _ => {}
+        }
+        self.here = Some(place);
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        !self.back.is_empty()
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        !self.forward.is_empty()
+    }
+
+    pub fn back(&mut self) -> Option<Place> {
+        let place = self.back.pop()?;
+        self.forward.extend(self.here);
+        self.here = Some(place);
+        Some(place)
+    }
+
+    pub fn forward(&mut self) -> Option<Place> {
+        let place = self.forward.pop()?;
+        self.back.extend(self.here);
+        self.here = Some(place);
+        Some(place)
+    }
+
+    /// Nouvelle source : ses exercices ne sont plus ceux de l'historique.
+    pub fn clear(&mut self) {
+        *self = History::default();
+    }
+}
+
 /// Analyses récentes, réutilisées tant que la source et les filtres ne changent pas.
 #[derive(Default)]
 pub struct AnalysisCache {

@@ -10,7 +10,7 @@ mod widgets;
 use crate::backend::{Backend, Restored};
 use crate::data::Dataset;
 use crate::export::{self, Kind as ExportKind};
-use crate::page::{AnalysisCache, Builder, Page, PageId, Period, SourceInfo, ViewState};
+use crate::page::{AnalysisCache, Builder, History, Page, PageId, Period, Place, SourceInfo, ViewState};
 use crate::storage::{Payload, Source};
 use crate::time;
 use eframe::egui::{self, Align, Align2, Color32, CornerRadius, Id, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2};
@@ -69,9 +69,10 @@ enum Dialog {
 }
 
 /// Raccourcis clavier (affichés dans l'aide F1 et les infobulles).
-const SHORTCUTS: [(&str, &str); 10] = [
+const SHORTCUTS: [(&str, &str); 11] = [
     ("Ctrl+1 … Ctrl+9", "Aller à une page (dans l’ordre du menu)"),
     ("Ctrl+Pg. suiv. / Pg. préc.", "Page suivante / précédente"),
+    ("Alt+← / Alt+→", "Revenir à la page précédente / Avancer (aussi les boutons latéraux de la souris)"),
     ("Ctrl+O", "Importer un export Track"),
     ("Glisser-déposer", "Importer un export Track lâché sur la fenêtre"),
     ("Ctrl+E", "Exporter (puis 1 à 4 pour choisir le format)"),
@@ -98,6 +99,8 @@ pub struct App {
     account: Option<String>,
     can_remember: bool,
     state: ViewState,
+    /// Pages visitées (Retour, Avancer).
+    history: History,
     cache: AnalysisCache,
     page: Option<Page>,
     notices: Vec<String>,
@@ -152,6 +155,7 @@ impl App {
             account: None,
             can_remember: true,
             state: ViewState::default(),
+            history: History::default(),
             cache: AnalysisCache::default(),
             page: None,
             notices: Vec::new(),
@@ -225,6 +229,7 @@ impl App {
     pub fn accept(&mut self, payload: Arc<Payload>) {
         self.payload = Some(payload);
         self.alternative = false;
+        self.history.clear();
         self.state.exercise = None;
         self.state.record_page = 0;
         self.switch_data();
@@ -517,6 +522,19 @@ impl App {
 
     // ── Affichage ───────────────────────────────────────────────────────────────────────────
 
+    /// Retour (`back`) ou Avancer dans les pages visitées.
+    fn walk(&mut self, back: bool) {
+        let place = if back { self.history.back() } else { self.history.forward() };
+        let Some(place) = place else { return };
+        self.state.page = place.page;
+        if place.page == PageId::Exercises {
+            self.state.exercise = place.exercise;
+            self.state.query.clear();
+        }
+        self.dirty = true;
+        self.scroll_top = true;
+    }
+
     fn go(&mut self, page: PageId) {
         if self.state.page != page {
             self.state.page = page;
@@ -545,6 +563,18 @@ impl App {
         }
         if self.dialog.is_some() {
             return;
+        }
+        // Retour et Avancer : Alt+flèches (sauf dans un champ de saisie, où elles déplacent le
+        // curseur) et boutons latéraux de la souris.
+        if self.payload.is_some() {
+            let typing = ctx.egui_wants_keyboard_input();
+            let mouse = |b| ctx.input(|i| i.pointer.button_pressed(b));
+            if (!typing && pressed(Ks::new(M::ALT, Key::ArrowLeft))) || mouse(egui::PointerButton::Extra1) {
+                self.walk(true);
+            }
+            if (!typing && pressed(Ks::new(M::ALT, Key::ArrowRight))) || mouse(egui::PointerButton::Extra2) {
+                self.walk(false);
+            }
         }
         // Ctrl+0 reste à egui (taille d'affichage normale).
         const DIGITS: [egui::Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
@@ -713,6 +743,11 @@ impl App {
             let text_w = (inner.width() - actions_w).max(160.0);
             ui.allocate_ui_with_layout(Vec2::new(text_w, inner.height()), Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
+                if self.payload.is_some() && self.history.can_go_back() {
+                    if widgets::icon_button(ui, icons::Glyph::ArrowLeft, true, "Retour (Alt+←)").clicked() {
+                        self.walk(true);
+                    }
+                }
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 match page_icon {
                     Some(page) => icons::paint(ui.painter(), r, page, LIME),
@@ -1517,6 +1552,7 @@ impl eframe::App for App {
             egui::Panel::left("sidebar").exact_size(sidebar).resizable(false).frame(egui::Frame::NONE).show(ui, |ui| self.sidebar(ui, narrow));
             egui::Panel::top("topbar").exact_size(64.0).resizable(false).frame(egui::Frame::NONE).show(ui, |ui| self.topbar(ui, frame, narrow));
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(BG)).show(ui, |ui| self.content(ui, narrow));
+            self.history.visit(Place::of(&self.state));
         }
         match self.dialog {
             Some(Dialog::Source) => self.source_dialog(&ctx, frame),

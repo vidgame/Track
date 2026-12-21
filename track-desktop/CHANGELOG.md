@@ -16,6 +16,7 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 
 - Une période sans série (historique arrêté avant les 12 dernières semaines, par exemple) l’explique en tête de page (« Aucune série du … au …. Ta dernière série date du … ») avec un bouton « Afficher tout l’historique ». Le message figure aussi dans le rapport PDF.
 - Un export sans aucune série le signale (« Cette sauvegarde ne contient aucune série… ») au lieu d’afficher des pages de zéros.
+- Retour et Avancer comme dans un navigateur : Alt+← / Alt+→, les boutons latéraux de la souris, ou la flèche à gauche du titre. Un exercice ouvert depuis un tableau ne fait plus perdre la page d’où l’on venait.
 
 **Corrections**
 

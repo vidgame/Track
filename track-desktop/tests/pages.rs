@@ -260,3 +260,31 @@ fn an_empty_period_explains_itself_and_offers_the_whole_history() {
     state.set_dates(Some(&demo), now);
     assert!(!matches!(build(&demo, &mut cache, &mut state).blocks.first(), Some(Block::Control(Control::EmptyPeriod { .. }))));
 }
+
+#[test]
+fn back_and_forward_walk_the_pages_visited() {
+    let at = |page, exercise| Place { page, exercise };
+    let mut h = History::default();
+    h.visit(at(PageId::Overview, None));
+    assert!(!h.can_go_back());
+    h.visit(at(PageId::Records, None));
+    // A set's exercise opened from the journal; the page first shows no exercise, then the one asked for.
+    h.visit(at(PageId::Exercises, None));
+    h.visit(at(PageId::Exercises, Some(3)));
+    h.visit(at(PageId::Exercises, Some(5)));
+    assert_eq!(h.back(), Some(at(PageId::Exercises, Some(3))));
+    assert_eq!(h.back(), Some(at(PageId::Records, None)));
+    assert!(h.can_go_forward());
+    // The app shows what back() returned: no new visit, the way forward is kept.
+    h.visit(at(PageId::Records, None));
+    assert_eq!(h.forward(), Some(at(PageId::Exercises, Some(3))));
+    assert_eq!(h.back(), Some(at(PageId::Records, None)));
+    assert_eq!(h.back(), Some(at(PageId::Overview, None)));
+    assert_eq!(h.back(), None);
+    // A new page from there forgets the way forward, as in a browser.
+    h.visit(at(PageId::Goals, None));
+    assert!(!h.can_go_forward());
+    assert_eq!(h.back(), Some(at(PageId::Overview, None)));
+    h.clear();
+    assert!(!h.can_go_back() && !h.can_go_forward());
+}
