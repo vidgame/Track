@@ -81,7 +81,13 @@ function refocus(screen: HTMLElement, was: { selector: string; rank: number }, s
   target.focus({ preventScroll: true });
 }
 
-addEventListener("hashchange", render);
+// Back while a dialog is open (browser button, Firefox for Android, swipe in Safari) shows another screen: the dialog
+// goes with the screen it belongs to, unsaved, as with the phone's back gesture (Chrome for Android closes it itself).
+// Left open, a set form stayed over the home screen. The sync conflict is about the data, not the screen: it stays.
+addEventListener("hashchange", () => {
+  document.querySelectorAll<HTMLDialogElement>("dialog[open]:not([data-conflict])").forEach(dialog => dialog.close());
+  render();
+});
 store.onChange(() => { if (!document.querySelector("dialog[open]")) render(); else queueRedraw(); });
 onTimer(timerTab);
 

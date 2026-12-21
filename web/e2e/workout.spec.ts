@@ -1,7 +1,7 @@
 // The everyday path on an empty browser: create an exercise from the catalogue, log sets, see them in the history,
 // the chart and the records, then edit and delete them.
 import { expect, test } from "@playwright/test";
-import { demoExport } from "./helpers.ts";
+import { demoExport, importDemo } from "./helpers.ts";
 
 test("create an exercise, log sets, edit and delete one", async ({ page }) => {
   await page.goto("./");
@@ -205,4 +205,22 @@ test("an assisted bodyweight set made on the phone can be edited; an absurd load
   await form.getByRole("button", { name: "Enregistrer" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.locator(".setrow", { hasText: "− 10 kg x 5" })).toBeVisible();
+});
+
+test("back with a set form open closes the form with the screen it belongs to", async ({ page }) => {
+  await page.goto("./");
+  await importDemo(page);
+  await page.goto("./#");
+  await page.goto("./#e/1");
+  const before = await page.locator(".daycard").first().locator(".pill").textContent();
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  await page.locator("dialog[open] input[name=weight]").fill("80");
+  // Browser back, Firefox for Android or a swipe in Safari: a history step, not a close request.
+  await page.goBack();
+  await expect(page).toHaveURL(/#$/);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator("dialog")).toHaveCount(0);
+  // Nothing was saved, and forward brings the exercise back as it was.
+  await page.goForward();
+  await expect(page.locator(".daycard").first().locator(".pill")).toHaveText(before!);
 });
