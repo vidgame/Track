@@ -116,6 +116,10 @@ fn main() {
                 });
             }
             let mut app = App::new(cc, backend, dialogs, smoke_state);
+            // Taille d'affichage choisie au dernier lancement (Ctrl + / Ctrl −, Ctrl 0).
+            if let Some(w) = window {
+                app.restore_zoom(w.zoom);
+            }
             app.receive_files(files_rx);
             if let Some(path) = open_file {
                 app.open_on_start(path);

@@ -9,6 +9,7 @@ L’app PC sort de la phase alpha : toutes les fonctions sont là, il reste la d
 - Glisse ton export Track sur la fenêtre pour l’importer, ou ouvre-le avec Track Analytics (« Ouvrir avec », ou en le déposant sur l’icône de l’app). Si l’app est déjà ouverte, c’est elle qui l’importe.
 - L’app retrouve au lancement la page, la période, les filtres et les réglages des graphiques que tu avais laissés.
 - La taille de la fenêtre est retenue ; au premier lancement sur un petit écran, la fenêtre s’ouvre agrandie.
+- La taille d’affichage (Ctrl + / Ctrl −, Ctrl 0 pour revenir à 100 %) est retenue d’un lancement à l’autre. Elle s’arrête à ce que la fenêtre peut afficher (150 % sur un écran Full HD) : au-delà, le menu, l’en-tête et les fenêtres de dialogue se chevauchaient. Agrandir la fenêtre rend le zoom choisi.
 - La semaine en cours est tracée en pointillés dans les courbes hebdomadaires (et le rapport PDF) : elle ne ressemble plus à une chute du volume.
 - La version s’affiche dans la fenêtre des raccourcis clavier (F1).
 - Lecteurs d’écran (Narrateur, NVDA, Orca, VoiceOver) : chaque graphique est décrit (« Courbe, 13 semaines du 28 sept. au 21 déc. : de 6 320 à 25 184,7 kg… », jours d’entraînement du calendrier, créneau le plus fréquent de la grille des séances).

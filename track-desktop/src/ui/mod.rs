@@ -78,7 +78,7 @@ const SHORTCUTS: [(&str, &str); 10] = [
     ("F5", "Relire la sauvegarde cloud"),
     ("Ctrl+F", "Rechercher (exercices, journal)"),
     ("Tab / Maj+Tab, Entrée, Espace", "Parcourir et activer les contrôles"),
-    ("Ctrl+plus / Ctrl+moins / Ctrl+0", "Agrandir, réduire ou rétablir la taille de l’affichage"),
+    ("Ctrl+plus / Ctrl+moins / Ctrl+0", "Agrandir, réduire ou rétablir la taille de l’affichage (gardée au lancement suivant)"),
     ("Échap · F1", "Fermer une fenêtre · Afficher cette aide"),
 ];
 
@@ -127,6 +127,14 @@ pub struct App {
     window: Option<crate::prefs::WindowState>,
     /// Aucune taille enregistrée : la fenêtre est agrandie si l'écran est trop petit pour elle.
     fit_window: bool,
+    /// Taille d'affichage voulue (Ctrl + / Ctrl −), enregistrée à la fermeture ; celle appliquée
+    /// peut être plus petite tant que la fenêtre ne peut pas l'afficher.
+    zoom: f32,
+    /// Zoom appliqué à la dernière image : un autre zoom vient des touches d'egui.
+    zoom_applied: f32,
+    /// Zoom lu à l'image précédente : celui avec lequel egui a converti la taille de la fenêtre
+    /// de cette image (un nouveau zoom ne prend effet qu'après cette conversion).
+    zoom_seen: f32,
 }
 
 impl App {
@@ -163,6 +171,9 @@ impl App {
             saved_prefs: crate::prefs::Preferences::default(),
             window: None,
             fit_window: false,
+            zoom: 1.0,
+            zoom_applied: 1.0,
+            zoom_seen: 1.0,
         };
         // Page, période et filtres du dernier lancement (sauf pour le test de fumée, qui part des
         // réglages par défaut).
@@ -1484,6 +1495,7 @@ impl eframe::App for App {
         }
         self.shortcuts(&ctx, frame);
         self.file_drop(&ctx);
+        self.fit_zoom(&ctx);
         let width = ctx.content_rect().width();
         let narrow = width < 1200.0;
         let sidebar = if narrow { 200.0 } else { 236.0 };
@@ -1521,6 +1533,38 @@ impl App {
         self.fit_window = true;
     }
 
+    /// Taille d'affichage du dernier lancement, appliquée dès que la fenêtre peut la recevoir.
+    pub fn restore_zoom(&mut self, zoom: f32) {
+        self.zoom = zoom;
+    }
+
+    /// Tient le zoom dans ce que la fenêtre peut afficher : au-delà, le menu, l'en-tête et les
+    /// fenêtres de dialogue se chevauchent. Le zoom voulu revient quand la fenêtre s'agrandit.
+    fn fit_zoom(&mut self, ctx: &egui::Context) {
+        let current = ctx.zoom_factor();
+        let seen = std::mem::replace(&mut self.zoom_seen, current);
+        let Some(inner) = ctx.input(|i| i.viewport().inner_rect) else { return };
+        let limit = crate::prefs::WindowState::zoom_limit([inner.width() * seen, inner.height() * seen]);
+        if (current - self.zoom_applied).abs() > 1e-3 {
+            // Ctrl + / Ctrl − / Ctrl 0 depuis l'image précédente.
+            if current > limit + 1e-3 {
+                self.show_toast(
+                    format!(
+                        "Affichage déjà au plus grand pour cette fenêtre ({} %) : agrandis la fenêtre pour zoomer davantage.",
+                        (limit * 100.0).round()
+                    ),
+                    false,
+                );
+            }
+            self.zoom = current.min(limit);
+        }
+        let target = self.zoom.min(limit);
+        if (target - current).abs() > 1e-3 {
+            ctx.set_zoom_factor(target);
+        }
+        self.zoom_applied = target;
+    }
+
     /// Note la taille de la fenêtre (enregistrée à la fermeture). Une fenêtre agrandie garde la
     /// taille qu'elle avait avant, pour la retrouver en sortant de l'agrandissement.
     fn watch_window(&mut self, ctx: &egui::Context) {
@@ -1541,7 +1585,7 @@ impl App {
             (_, _, Some(rect)) => [rect.width(), rect.height()],
             _ => return,
         };
-        self.window = Some(crate::prefs::WindowState { size, maximized });
+        self.window = Some(crate::prefs::WindowState { size, maximized, zoom: self.zoom });
     }
 
     /// Enregistre les préférences d'affichage quand elles ont changé (pas à chaque image).

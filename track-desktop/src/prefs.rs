@@ -106,27 +106,45 @@ impl Preferences {
 
 pub const WINDOW_FILE: &str = "window.json";
 
-/// Taille de la fenêtre (points logiques) et état agrandi au dernier arrêt, rétablis au lancement
-/// suivant. La position n'est pas gardée : un écran débranché entre-temps laisserait la fenêtre
-/// hors de vue.
+/// Taille de la fenêtre (points logiques), état agrandi et taille d'affichage (Ctrl + / Ctrl −) au
+/// dernier arrêt, rétablis au lancement suivant. La position n'est pas gardée : un écran débranché
+/// entre-temps laisserait la fenêtre hors de vue.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct WindowState {
     pub size: [f32; 2],
     pub maximized: bool,
+    /// Facteur de zoom d'egui ; absent des fichiers écrits avant lui (taille normale).
+    #[serde(default = "WindowState::normal_zoom")]
+    pub zoom: f32,
 }
 
 impl WindowState {
     pub const MIN: [f32; 2] = [1000.0, 700.0];
     pub const DEFAULT: [f32; 2] = [1480.0, 960.0];
     const MAX: f32 = 16_384.0;
+    /// Bornes du zoom : au-delà, le texte ne tient plus dans la fenêtre minimale, ou devient illisible.
+    pub const ZOOM: [f32; 2] = [0.5, 3.0];
 
-    /// Taille ramenée entre le minimum de la fenêtre et une borne large (valeur abîmée).
+    fn normal_zoom() -> f32 {
+        1.0
+    }
+
+    /// Zoom le plus fort que la fenêtre peut afficher : les pages sont prévues pour la taille
+    /// minimale de la fenêtre ([`Self::MIN`]), au-delà les blocs se chevaucheraient. `unzoomed` :
+    /// taille de la fenêtre en points, zoom compris (taille vue à 100 %).
+    pub fn zoom_limit(unzoomed: [f32; 2]) -> f32 {
+        (unzoomed[0] / Self::MIN[0]).min(unzoomed[1] / Self::MIN[1]).clamp(1.0, Self::ZOOM[1])
+    }
+
+    /// Taille ramenée entre le minimum de la fenêtre et une borne large, zoom entre ses bornes
+    /// (valeur abîmée).
     fn clamped(self) -> Option<WindowState> {
         let [w, h] = self.size;
         if !w.is_finite() || !h.is_finite() {
             return None;
         }
-        Some(WindowState { size: [w.clamp(Self::MIN[0], Self::MAX), h.clamp(Self::MIN[1], Self::MAX)], ..self })
+        let zoom = if self.zoom.is_finite() { self.zoom.clamp(Self::ZOOM[0], Self::ZOOM[1]) } else { 1.0 };
+        Some(WindowState { size: [w.clamp(Self::MIN[0], Self::MAX), h.clamp(Self::MIN[1], Self::MAX)], zoom, ..self })
     }
 
     pub fn load(dir: &Path) -> Option<WindowState> {
@@ -156,14 +174,23 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(WindowState::load(&dir), None);
         fs::create_dir_all(&dir).unwrap();
-        let saved = WindowState { size: [1600.0, 1000.0], maximized: true };
+        let saved = WindowState { size: [1600.0, 1000.0], maximized: true, zoom: 1.5 };
         saved.save(&dir).unwrap();
         assert_eq!(WindowState::load(&dir), Some(saved));
+        // Fichier d'une version sans zoom : taille normale.
         fs::write(dir.join(WINDOW_FILE), br#"{"size":[10,99999],"maximized":false}"#).unwrap();
-        assert_eq!(WindowState::load(&dir), Some(WindowState { size: [1000.0, 16_384.0], maximized: false }));
+        assert_eq!(WindowState::load(&dir), Some(WindowState { size: [1000.0, 16_384.0], maximized: false, zoom: 1.0 }));
+        fs::write(dir.join(WINDOW_FILE), br#"{"size":[1200,800],"maximized":false,"zoom":40}"#).unwrap();
+        assert_eq!(WindowState::load(&dir).map(|w| w.zoom), Some(3.0));
         fs::write(dir.join(WINDOW_FILE), br#"{"size":[1200],"maximized":false}"#).unwrap();
         assert_eq!(WindowState::load(&dir), None);
         let _ = fs::remove_dir_all(&dir);
+        // Le zoom s'arrête où la page n'a plus sa taille minimale ; jamais en dessous de 100 %.
+        assert_eq!(WindowState::zoom_limit([1920.0, 1050.0]), 1.5);
+        assert_eq!(WindowState::zoom_limit([2560.0, 1400.0]), 2.0);
+        assert_eq!(WindowState::zoom_limit([1000.0, 700.0]), 1.0);
+        assert_eq!(WindowState::zoom_limit([800.0, 600.0]), 1.0);
+        assert_eq!(WindowState::zoom_limit([7680.0, 4320.0]), 3.0);
         assert!(WindowState::first_launch([1366.0, 768.0]));
         assert!(!WindowState::first_launch([1920.0, 1080.0]));
     }
