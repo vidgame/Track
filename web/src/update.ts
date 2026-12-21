@@ -32,3 +32,12 @@ export function watchForUpdates() {
   document.addEventListener("visibilitychange", check);
   setInterval(check, 5 * 60_000);
 }
+
+/** Hands the worker the build files this page already loaded, so the first visit is enough to work offline. */
+export function keepLoadedFiles() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.ready.then(registration => {
+    const keep = performance.getEntriesByType("resource").map(entry => entry.name).filter(url => new URL(url).origin === location.origin && url.includes("/assets/"));
+    registration.active?.postMessage({ keep });
+  }).catch(() => {});
+}

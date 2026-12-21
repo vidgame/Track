@@ -15,7 +15,7 @@ import { profileView } from "./ui/profile.ts";
 import * as cloud from "./cloud/session.ts";
 import { showSyncConflict } from "./ui/dialogs.ts";
 import { offerMonthlyRewind } from "./ui/rewind.ts";
-import { watchForUpdates } from "./update.ts";
+import { keepLoadedFiles, watchForUpdates } from "./update.ts";
 import { acceptFiles } from "./ui/fileOpen.ts";
 
 const nav = $("nav.bottom");
@@ -79,6 +79,6 @@ cloud.onChange(() => {
 
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(keepLoadedFiles, () => {}));
   watchForUpdates();
 }
