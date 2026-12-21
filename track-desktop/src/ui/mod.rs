@@ -743,10 +743,11 @@ impl App {
             let text_w = (inner.width() - actions_w).max(160.0);
             ui.allocate_ui_with_layout(Vec2::new(text_w, inner.height()), Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                if self.payload.is_some() && self.history.can_go_back() {
-                    if widgets::icon_button(ui, icons::Glyph::ArrowLeft, true, "Retour (Alt+←)").clicked() {
-                        self.walk(true);
-                    }
+                if self.payload.is_some()
+                    && self.history.can_go_back()
+                    && widgets::icon_button(ui, icons::Glyph::ArrowLeft, true, "Retour (Alt+←)").clicked()
+                {
+                    self.walk(true);
                 }
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 match page_icon {
