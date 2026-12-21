@@ -685,6 +685,12 @@ dialog.rewind-library-dialog { background: #0B0E14; color: #F6F4ED; }
 .rewind-month svg.i:last-child { color: #A3A8B5; }
 .rewind-empty { padding: 20px 0; }
 @media (prefers-reduced-motion: reduce) { .rewind-orbit .spin, .rewind-orbit .spin-back { animation: none; } }
+/* "Reduce motion" in the system: every animation and transition jumps to its end (the rewind pages, the trophies, the
+   bars, the switches), as the phone does with the system animations turned off. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
 
 /* ---------- responsive layout ----------
    Phones: one column and the bottom bar (as the app). Every list becomes a grid of cards as soon as two fit side by

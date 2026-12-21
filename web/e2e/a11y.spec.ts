@@ -80,3 +80,20 @@ async function dialogProblems(page: import("@playwright/test").Page, label: stri
   await page.keyboard.press("Escape");
   return found;
 }
+
+test("with the system's reduce motion, nothing moves on any screen", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await importDemo(page);
+  const moving = () => page.evaluate(() => [...document.querySelectorAll("*")].map(e => getComputedStyle(e))
+    .filter(c => parseFloat(c.transitionDuration) > 0.01 || (c.animationName !== "none" && parseFloat(c.animationDuration) > 0.01)).length);
+  for (const screen of SCREENS) {
+    await page.goto(`./${screen}`);
+    await page.locator("main h1").first().waitFor({ state: "attached" });
+    expect(await moving(), screen).toBe(0);
+  }
+  // The same screens move without it: the test sees animations.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("./#r");
+  await page.locator("main h1").waitFor();
+  expect(await moving()).toBeGreaterThan(0);
+});

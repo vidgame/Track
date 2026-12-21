@@ -202,7 +202,7 @@ function addExerciseDialog(onCreated?: (e: Exercise) => void) {
         expanded = expanded === head.dataset.muscle ? null : head.dataset.muscle!;
         drawCatalog();
         // The opened muscle moves to the top of the list so its exercises are visible.
-        muscles.querySelector<HTMLElement>(`[data-muscle="${CSS.escape(expanded ?? "")}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+        muscles.querySelector<HTMLElement>(`[data-muscle="${CSS.escape(expanded ?? "")}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         return;
       }
       const entry = target.closest<HTMLElement>("[data-entry]");
