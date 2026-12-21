@@ -6,7 +6,7 @@ import { MAX_REPS, MAX_WEIGHT_KG, parseBodyweightLoad, parseWeight } from "../do
 import * as store from "../store.ts";
 import * as cloud from "../cloud/session.ts";
 import { pref, setPref } from "../storage.ts";
-import { $, esc, errorText, icon, inputNum, num, toast } from "./dom.ts";
+import { $, esc, errorText, icon, inputNum, num, onSubmit, toast } from "./dom.ts";
 import { liftShareDialog } from "./share.ts";
 
 /** Opens a modal dialog; it is removed from the page once closed. */
@@ -81,8 +81,7 @@ export function exerciseDialog(existing?: Exercise, onCreated?: (e: Exercise) =>
     const bw = form.elements.namedItem("bw") as HTMLInputElement;
     let category = existing.category;
     bindCategoryGrid(d, value => { category = value; });
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       const error = $(".error", d);
       if (!name.value.trim()) { error.hidden = false; error.textContent = "Donne un nom à l’exercice."; return; }
       try { await store.editExercise(existing.id, name.value, category, bw.checked); close(); }
@@ -217,8 +216,7 @@ function addExerciseDialog(onCreated?: (e: Exercise) => void) {
     bindCategoryGrid(d, value => { category = value; });
     drawMode();
     drawCatalog();
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       if (!canCreate()) return;
       const error = $(".error", d);
       const values = mode === "catalog" ? { name: selected!.name, category: selected!.category, bw: selected!.isBodyweight } : { name: name.value, category, bw: bw.checked };
@@ -373,8 +371,7 @@ export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
       "Ta marge est ajoutée aux répétitions faites pour le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7. Au-delà de 4 répétitions en réserve (RPE inférieur à 6), seules 4 sont comptées.",
       "⚠️ Évaluer sa marge est difficile : une mauvaise estimation fausse ton 1RM estimé. Ce mode est fait pour les pratiquants expérimentés.",
     ]));
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       const error = $(".error", d);
       const show = (text: string) => { error.hidden = false; error.textContent = text; };
       const weightText = field("weight")!.value;
@@ -515,8 +512,7 @@ export function goalDialog(existing?: Goal) {
     d.querySelectorAll<HTMLElement>("[data-exact]").forEach(b => b.addEventListener("click", () => { exactMatch = b.dataset.exact === "true"; draw(); }));
     form.addEventListener("input", draw);
     draw();
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit(form, async () => {
       if (!complete()) { attempted = true; draw(); return; }
       const input = {
         name: get("name").value.trim(), targetWeight: parseWeight(get("weight").value)!, targetReps: Number(get("reps").value),

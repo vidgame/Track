@@ -224,3 +224,32 @@ test("back with a set form open closes the form with the screen it belongs to", 
   await page.goForward();
   await expect(page.locator(".daycard").first().locator(".pill")).toHaveText(before!);
 });
+
+test("a double tap on Enregistrer, or Enter pressed twice, saves the set once", async ({ page }) => {
+  await page.goto("./");
+  await importDemo(page);
+  await page.goto("./#e/1");
+  const today = page.locator(".daycard").first().locator(".pill");
+  await expect(today).toHaveText("3 séries");
+  const log = page.locator("dialog[open]");
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  await log.locator("input[name=weight]").fill("80");
+  await log.locator("input[name=reps]").fill("5");
+  await log.getByRole("button", { name: "Enregistrer" }).dblclick();
+  await expect(log).toHaveCount(0);
+  await expect(today).toHaveText("4 séries");
+  await page.getByRole("button", { name: "Nouvelle série" }).click();
+  await log.locator("input[name=weight]").fill("81");
+  const reps = log.locator("input[name=reps]");
+  await reps.fill("5");
+  await reps.evaluate(input => {
+    const form = (input as HTMLInputElement).form!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect(log).toHaveCount(0);
+  await expect(today).toHaveText("5 séries");
+  // Still 5 once everything has settled (a late second save would show up here).
+  await page.waitForTimeout(500);
+  await expect(today).toHaveText("5 séries");
+});

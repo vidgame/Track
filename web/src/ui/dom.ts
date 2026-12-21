@@ -69,4 +69,18 @@ export function toast(message: string) {
 }
 
 /** Message for an error shown to the user. */
+/**
+ * A form's submit handled once at a time: a double tap on "Enregistrer", or Enter pressed twice, while the first save
+ * is still running would save twice (the phone's dialog closes at the first tap).
+ */
+export function onSubmit(form: HTMLFormElement, handler: () => Promise<unknown> | unknown) {
+  let busy = false;
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    try { await handler(); } finally { busy = false; }
+  });
+}
+
 export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);

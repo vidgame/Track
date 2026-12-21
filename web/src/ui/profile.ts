@@ -10,7 +10,7 @@ import { eraseAll, restoreCopies } from "../storage.ts";
 import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { analysisDialog } from "./analysis.ts";
 import { rewindLibrary } from "./rewind.ts";
-import { $, errorText, esc, icon, inputNum, toast, versionLabel } from "./dom.ts";
+import { $, errorText, esc, icon, inputNum, onSubmit, toast, versionLabel } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
 const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
@@ -53,8 +53,7 @@ function bodyweightDialog() {
       <p class="error" hidden></p>
       <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">Enregistrer</button></div>
     </form>`, (d, close) => {
-    $<HTMLFormElement>("form", d).addEventListener("submit", async event => {
-      event.preventDefault();
+    onSubmit($<HTMLFormElement>("form", d), async () => {
       const text = $<HTMLInputElement>("input", d).value;
       const kg = text.trim() ? parseWeight(text) : null;
       if (text.trim() && (kg == null || kg <= 0)) { const e = $(".error", d); e.hidden = false; e.textContent = "Poids invalide."; return; }
