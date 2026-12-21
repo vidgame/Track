@@ -365,6 +365,10 @@ nav.bottom a.live span { color: var(--orange); font-variant-numeric: tabular-num
 nav.bottom a.on svg.i { background: color-mix(in srgb, var(--tab) 20%, transparent); border-radius: 12px; width: 52px; padding: 4px 14px; height: 30px; }
 
 .toast { width: max-content; position: fixed; left: calc(50% + var(--rail) / 2); transform: translateX(-50%); bottom: calc(var(--bar) + 16px); background: var(--elevated); border: 1px solid var(--line); padding: 12px 18px; border-radius: 16px; z-index: 20; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px #0008; }
+/* New version of the site while the page stays open (update.ts). */
+#update { position: fixed; z-index: 21; top: calc(12px + env(safe-area-inset-top)); left: calc(50% + var(--rail) / 2); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px);
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 28px; background: var(--elevated); border: 1px solid var(--line); box-shadow: 0 8px 24px #0008; }
+#update [data-act="reload"] { border: 0; border-radius: 20px; padding: 9px 16px; background: var(--blue); color: #000; font: inherit; font-weight: 600; cursor: pointer; }
 .notice { border: 1px solid color-mix(in srgb, var(--orange) 60%, transparent); background: color-mix(in srgb, var(--orange) 10%, var(--card)); }
 
 /* ---------- terms of use (LegalAcceptanceUi.kt) ---------- */
