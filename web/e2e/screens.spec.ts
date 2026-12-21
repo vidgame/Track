@@ -1,6 +1,7 @@
 // The screens with the demo data (24 weeks of training): home, exercise charts, records, goals.
 import { expect, test } from "@playwright/test";
 import { importDemo } from "./helpers.ts";
+import { demoSnapshot } from "../src/domain/demo.ts";
 
 test.beforeEach(async ({ page }) => { await importDemo(page); });
 
@@ -84,7 +85,9 @@ test("profile: bodyweight and settings", async ({ page }) => {
   await importDemo(page);
   await page.goto("#p");
   await expect(page.locator(".profile-name")).toHaveText("Mode Invité");
-  await expect(page.locator(".bodyweight-panel b")).toHaveText("78,2 kg");
+  // The demo body mass depends on the weekday the data is generated (the random draws follow the training days).
+  const kg = demoSnapshot().currentBodyweightKg.toFixed(1).replace(".", ",");
+  await expect(page.locator(".bodyweight-panel b")).toHaveText(`${kg} kg`);
   await page.getByRole("button", { name: "Modifier" }).click();
   await page.locator("dialog[open] input[name=kg]").fill("80,5");
   await page.locator("dialog[open]").getByRole("button", { name: "Enregistrer" }).click();
