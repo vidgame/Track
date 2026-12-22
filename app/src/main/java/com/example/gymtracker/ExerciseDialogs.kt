@@ -48,6 +48,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -233,6 +234,37 @@ fun DeleteConfirmationDialog(title: String, message: String, onConfirm: () -> Un
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title, fontWeight = FontWeight.Bold, color = TextWhite) }, text = { Text(message, color = TextGray) }, containerColor = CardBgElevated, confirmButton = { Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = NeonRed)) { Text(tr("Supprimer"), color = TextWhite) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Annuler"), color = TextGray) } })
 }
 
+/**
+ * Fenêtre qui se réduit au-dessus du clavier. Une [Dialog] ordinaire est seulement décalée jusqu'au
+ * champ en cours de saisie : ce qui se trouve plus bas, comme le bouton de validation, reste caché.
+ *
+ * [content] reçoit `true` sur un écran trop bas (téléphone en paysage) pour garder le bouton fixe
+ * au-dessus du clavier : tout le contenu doit alors défiler. Ce choix ne dépend pas du clavier :
+ * changer de zone de défilement à son ouverture ferait perdre de vue le champ en cours de saisie.
+ */
+@Composable
+private fun KeyboardAwareDialog(onDismissRequest: () -> Unit, content: @Composable (compact: Boolean) -> Unit) {
+    val dismiss by rememberUpdatedState(onDismissRequest)
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    // Largeurs d'une fenêtre Android ordinaire, sur téléphone et sur tablette.
+    val maxWidth = if (configuration.smallestScreenWidthDp >= 600) 440.dp else 320.dp
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                // La fenêtre couvre l'écran : toucher à côté de la carte la ferme, comme une fenêtre ordinaire.
+                .pointerInput(Unit) { detectTapGestures { dismiss() } }
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(modifier = Modifier.widthIn(max = maxWidth).pointerInput(Unit) { detectTapGestures { } }) { content(configuration.screenHeightDp < 480) }
+        }
+    }
+}
+
 @Composable
 fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodyweightKg: Float, onDismiss: () -> Unit, onSave: (Record) -> Unit) {
     val isBodyweight = exercise.isBodyweight
@@ -276,9 +308,12 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
             datePicker.maxDate = maxOf(System.currentTimeMillis(), date)
         }.show()
     }
-    Dialog(onDismissRequest = onDismiss) {
+    val effortRequester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    KeyboardAwareDialog(onDismissRequest = onDismiss) { compact ->
         Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(listOf(CardBgElevated, CardBg))).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(modifier = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
+            Column(modifier = (if (compact) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())).padding(start = 24.dp, top = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(NeonBlue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Icon(if (existingRecord != null) Icons.Default.Edit else Icons.Default.Add, null, tint = NeonBlue, modifier = Modifier.size(32.dp)) }; Spacer(modifier = Modifier.height(16.dp)); Text(if(existingRecord!=null) tr("Modifier la série") else tr("Nouvelle Série"), color = TextWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.height(24.dp))
                 Card(modifier = Modifier.fillMaxWidth().clickable { showDatePicker() }, colors = CardDefaults.cardColors(containerColor = DarkBg), shape = RoundedCornerShape(16.dp)) { Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CalendarToday, null, tint = NeonBlue); Spacer(modifier = Modifier.width(12.dp)); Text(SimpleDateFormat("dd MMMM yyyy", uiLocale()).format(Date(date)), color = TextWhite, fontWeight = FontWeight.Medium) } }; Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -320,7 +355,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                SetEffortSection(
+                Box(modifier = Modifier.bringIntoViewRequester(effortRequester)) { SetEffortSection(
                     proMode = proMode,
                     onProModeChange = { enabled ->
                         proMode = enabled
@@ -338,7 +373,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     onInputChange = { effortInput = it; effortError = false },
                     isError = effortError,
                     onShowInfo = { showEffortInfo = true }
-                )
+                ) }
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = note,
@@ -358,10 +393,13 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         unfocusedLabelColor = TextGray
                     )
                 )
+            }
+            // Hors de la zone qui défile : l'erreur et le bouton restent visibles au-dessus du clavier.
+            Column(modifier = Modifier.padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 24.dp)) {
                 if (validationError) {
                     Text(tr("Saisis un poids valide (%s kg au plus) et de 1 à %s répétitions. En poids de corps, renseigne aussi ton poids (supérieur à 0).", formatKgNumber(MAX_WEIGHT_KG), formatKgNumber(MAX_REPS.toFloat())), color = NeonRed, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
-                Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = {
                     // Au poids du corps, le lest peut être négatif (assistance) : sinon une série assistée
                     // venue d'un autre appareil ne pourrait plus être modifiée ici.
@@ -375,6 +413,8 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                     // donc le couper ici retire la valeur, comme le montre l'écran.
                     val effort = if (proMode) parseSetEffort(effortScale, effortInput) else SetEffort()
                     effortError = effort == null
+                    // Une image plus tard : le message d'erreur ci-dessous réduit d'abord la zone qui défile.
+                    if (effortError) scope.launch { withFrameNanos { }; effortRequester.bringIntoView() }
                     validationError = !(finalWeight != null && r != null && r in 1..MAX_REPS && recordBodyweight != null &&
                         (!isBodyweight || (recordBodyweight > 0f && recordBodyweight + finalWeight >= 0f)))
                     if (!validationError && effort != null && finalWeight != null && r != null && recordBodyweight != null) {
@@ -382,6 +422,7 @@ fun PremiumLogDialog(exercise: Exercise, existingRecord: Record?, defaultBodywei
                         onSave(existingRecord?.copy(weight = finalWeight, reps = r, date = date, note = cleanNote, bodyweightKg = recordBodyweight, rir = effort.rir, rpe = effort.rpe) ?: Record(exerciseId = exercise.id, weight = finalWeight, reps = r, date = date, bodyweightKg = recordBodyweight, note = cleanNote, rir = effort.rir, rpe = effort.rpe))
                     }
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), shape = RoundedCornerShape(20.dp)) { Text(if (existingRecord != null) tr("Valider") else tr("Enregistrer"), color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
+            }
             }
         }
     }
@@ -443,9 +484,9 @@ fun PremiumAddExerciseDialog(
         AddExerciseMode.Catalog -> catalogSelection != null
         AddExerciseMode.Custom -> name.isNotBlank()
     }
-    Dialog(onDismissRequest = { if (!isSaving) onDismiss() }) {
+    KeyboardAwareDialog(onDismissRequest = { if (!isSaving) onDismiss() }) { compact ->
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
-            Column(modifier = Modifier.padding(24.dp)) {
+            Column(modifier = (if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(24.dp)) {
                 Text(tr("Nouvel Exercice"), color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(16.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -534,7 +575,7 @@ fun PremiumAddExerciseDialog(
                         }
                     }
                 } else {
-                    Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    Column(modifier = if (compact) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("Nom")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = fieldColors)
                         Spacer(modifier = Modifier.height(16.dp)); Text(tr("Catégorie"), color = TextGray); Spacer(modifier = Modifier.height(8.dp))
                         LazyVerticalGrid(columns = GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(150.dp)) { items(CATEGORIES) { cat -> Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (cat == selectedCat) cat.color else CardBgElevated).clickable { selectedCat = cat }.padding(8.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Image(painter = painterResource(id = cat.iconRes), contentDescription = null, modifier = Modifier.size(24.dp)); Text(cat.label, fontSize = 10.sp, color = if (cat == selectedCat) Color.White else TextGray) } } } }

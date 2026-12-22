@@ -103,3 +103,11 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Pluriels corrigés : « 1 nouveau PR », « 1 exercice pratiqué », « il y a 1 an »…
 - Saisie d'une série : le message d'erreur indique les limites (9 999 kg, 1 000 répétitions).
 - Accessibilité : le bouton « + » de la fiche exercice et le bouton son du minuteur sont lus correctement par TalkBack.
+
+## Version 1.3.4
+
+**Nouveautés de la version 1.3.4**
+
+- Ajout ou modification d'une série : le clavier ne cache plus le bouton « Enregistrer », en mode pro comme en mode normal.
+- Nouvel exercice : le bouton « Créer » reste visible au-dessus du clavier.
+- Un RIR ou un RPE invalide est ramené à l'écran avec son message d'erreur.
