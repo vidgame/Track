@@ -531,6 +531,8 @@ h2.overline { display: block; margin: 26px 4px 10px; }
 .sign-in { margin-top: 16px; }
 .profile-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: var(--dark-gray); font-size: 10px; }
 .profile-foot .text-btn { margin: 0; font-size: 12px; }
+.site-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin-top: 20px; font-size: 12px; }
+.site-links a { display: flex; align-items: center; min-height: 44px; color: var(--gray); text-decoration: underline; text-underline-offset: 3px; }
 .settings-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
 .settings-head h1 { margin: 0; font-size: 24px; }
 .settings-head small { color: var(--gray); font-size: 12px; }

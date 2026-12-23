@@ -1,5 +1,6 @@
 // Small helpers shared by every screen (same approach as LETEC+ web): views are HTML strings, every value goes
 // through esc(), and events are handled by delegation on data-action attributes (no inline handlers: CSP).
+import { PRIVACY_URL, SITE_URL, TERMS_URL } from "../domain/legal.ts";
 
 export const $ = <T extends HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T>(selector)!;
 /** "1.0.0-rc.1" → "1.0 RC 1", "1.0.0" → "1.0". */
@@ -44,6 +45,10 @@ const ICONS = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
 } as const;
 export type IconName = keyof typeof ICONS;
+/** Links to the public site, within one tap of the home screen and the profile (side bar on computers). */
+export const siteLinks = (className: string) => `<nav class="${className}" aria-label="Informations légales">
+  <a href="${TERMS_URL}" target="_blank" rel="noopener">Conditions</a><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Confidentialité</a><a href="${SITE_URL}" target="_blank" rel="noopener">Site de Track</a></nav>`;
+
 export const icon = (name: IconName) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
 /** French numbers: "72,5", at most 2 decimals; binary32 noise of cloud values ("72.3499984") is rounded away. */

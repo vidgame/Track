@@ -3,10 +3,14 @@
 // users/{uid}.legal_acceptance (the Firestore rules check its fields and impose a server timestamp).
 
 /** Versions accepted when the published file cannot be read (they follow track-site's legal-version.json). */
-export const BUNDLED_TERMS_VERSION = "2.1";
-export const BUNDLED_PRIVACY_VERSION = "2.1";
+export const BUNDLED_TERMS_VERSION = "2.2";
+export const BUNDLED_PRIVACY_VERSION = "2.2";
 export const LEGAL_ACCEPTANCE_FIELD = "legal_acceptance";
-export const LEGAL_VERSION_URL = "https://track-44dc4.web.app/legal-version.json";
+/** Public site: presentation, terms, privacy policy, account deletion. */
+export const SITE_URL = "https://track-44dc4.web.app/";
+export const TERMS_URL = `${SITE_URL}terms.html`;
+export const PRIVACY_URL = `${SITE_URL}privacy.html`;
+export const LEGAL_VERSION_URL = `${SITE_URL}legal-version.json`;
 
 const VERSION = /^[0-9]{1,4}([.][0-9]{1,4}){0,2}$/;
 const MAX_SUMMARY_ITEMS = 12, MAX_SUMMARY_LENGTH = 400;

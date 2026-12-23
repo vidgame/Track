@@ -6,6 +6,7 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 
 **Nouveautés**
 
+- Conditions d’utilisation, politique de confidentialité et site de Track accessibles en un appui depuis l’accueil et le profil (barre latérale sur ordinateur).
 - Glisse l’export JSON du téléphone sur n’importe quelle page pour l’importer (Track te demande toujours avant de remplacer tes données). Installé sur ordinateur, Track peut aussi ouvrir directement les fichiers .json.
 - Quand une nouvelle version du site sort pendant que Track reste ouvert, un bandeau propose de recharger. Rien n’est forcé : tu peux finir ta série.
 - Appui long sur l’icône de l’app installée : raccourcis vers le minuteur et les records.
