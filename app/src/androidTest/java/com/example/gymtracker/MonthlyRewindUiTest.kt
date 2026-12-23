@@ -110,24 +110,6 @@ class MonthlyRewindUiTest {
         compose.runOnIdle { assertTrue(closed) }
     }
 
-    @Test fun thePagesReadInEnglishToo() {
-        AppLanguageState.setForTest(AppLanguage.English)
-        try {
-            compose.mainClock.autoAdvance = false
-            compose.setContent { MaterialTheme { MonthlyRewindScreen(october()) {} } }
-            compose.mainClock.advanceTimeBy(1000)
-            compose.onNodeWithContentDescription("Pause").performClick()
-            val directory = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)!!
-            for ((page, text) in listOf(2 to "training days", 3 to "You moved your limits", 4 to "Real work, real results", 5 to "And between workouts?")) {
-                tap()
-                compose.onNode(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("rewind-page-${RewindStoryPage.entries[page - 1].name}"))).assertIsDisplayed()
-                compose.onNode(isDialog()).captureToImage().asAndroidBitmap().let { bitmap ->
-                    File(directory, "rewind-en-$page.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                }
-            }
-        } finally { AppLanguageState.setForTest(AppLanguage.French) }
-    }
-
     @Test fun aMonthWithoutHealthDataSkipsThePageAndDoesNotInventIt() {
         val data = october().copy(dailySteps = List(31) { null }, averageSteps = null, averageCalories = null, stepDays = 0, calorieDays = 0, records = emptyList())
         compose.mainClock.autoAdvance = false

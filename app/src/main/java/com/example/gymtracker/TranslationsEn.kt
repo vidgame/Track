@@ -735,6 +735,8 @@ private fun enMonthlyRewindScreen(): Map<String, String> = mapOf(
     "%s de plus qu’en %s" to "%s more than in %s",
     "%s de moins qu’en %s" to "%s fewer than in %s",
     "Autant qu’en %s" to "Same as in %s",
+    "%s %%" to "%s%%",
+    "+ %s %%" to "+%s%%",
     "%s %% de plus qu’en %s" to "%s%% more than in %s",
     "%s %% de moins qu’en %s" to "%s%% less than in %s",
     "jours d’affilée, au mieux" to "days in a row, at best",

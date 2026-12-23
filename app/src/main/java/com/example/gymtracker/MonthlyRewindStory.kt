@@ -88,7 +88,7 @@ internal fun rewindMonthName(month: YearMonth): String =
     month.format(DateTimeFormatter.ofPattern("LLLL", uiLocale())).replaceFirstChar { it.titlecase(uiLocale()) }
 private fun daysLabel(d: MonthlyRewindData): String =
     if (d.trainingDays.isNotEmpty()) trPlural(d.trainingDays.size, "%s jour d’entraînement", "%s jours d’entraînement") else trPlural(d.stepDays, "%s jour de marche", "%s jours de marche")
-internal fun percent(value: Float): String = "+ ${rewindDecimal(value)} %"
+internal fun percent(value: Float): String = tr("+ %s %%", rewindDecimal(value))
 private fun comparison(d: MonthlyRewindData): String? {
     val gap = d.trainingDays.size - d.previousTrainingDays
     return when {

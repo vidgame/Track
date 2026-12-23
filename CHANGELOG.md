@@ -111,3 +111,13 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Ajout ou modification d'une série : le clavier ne cache plus le bouton « Enregistrer », en mode pro comme en mode normal.
 - Nouvel exercice : le bouton « Créer » reste visible au-dessus du clavier.
 - Un RIR ou un RPE invalide est ramené à l'écran avec son message d'erreur.
+
+## Version 1.4
+
+**Nouveautés de la version 1.4**
+
+- Rewind des fêtes : au premier lancement entre le 25 décembre et le 30 janvier, ouvre le calendrier de ton année, une fenêtre à la fois. Moitié vraies statistiques, moitié calculs que personne n'avait demandés (rennes soulevés, sapins décorés, trajet jusqu'au pôle Nord). Il reste ensuite en tête de « Mes rewinds ».
+- Rewinds mensuels entièrement redessinés : disques, kettlebell et chronomètre en 3D gravés avec tes chiffres, calendrier de tes jours d'entraînement, records du mois. Toujours aussi rapides à regarder.
+- « Mes rewinds » : une grille par année, avec une image pour chaque mois.
+- Tes anciens rewinds reviennent. Ils sont recréés à partir de tes séries après une réinstallation ou le passage de GymTracker à Track, sans aucune notification.
+- Rewinds en anglais : pourcentages et dates au format anglais.

@@ -259,7 +259,7 @@ internal fun VolumePage(d: MonthlyRewindData, width: Dp, height: Dp, travel: () 
             val size = unit * (14f + share * .85f).coerceAtMost(56f)
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.graphicsLayer { translationX = -(1f - turn(reveal(), index, shares.size)) * 40.dp.toPx() }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FittedText(name, size, TextWhite, FontWeight.Black, Modifier.weight(1f), font = RewindDisplay)
-                FittedText("${rewindNumber(share)} %", size, LampViolet, FontWeight.Black, font = RewindDisplay)
+                FittedText(percentLabel(rewindNumber(share)), size, LampViolet, FontWeight.Black, font = RewindDisplay)
             }
         }
         if (d.previousVolumeKg > 0) {
@@ -299,7 +299,7 @@ internal fun StepsPage(d: MonthlyRewindData, width: Dp, height: Dp, activityComp
         FittedText(tr("Et entre les séances ?"), unit * 34, TextWhite, FontWeight.Black, heading = true, font = RewindDisplay)
         if (best >= 0) Column(Modifier.semantics(mergeDescendants = true) {}) {
             FittedText(rewindNumber(most), unit * 90, LampOrange, FontWeight.Black, font = RewindDisplay)
-            Text(tr("pas le %s, ton plus grand jour", d.month.atDay(best + 1).format(DateTimeFormatter.ofPattern("d MMMM", uiLocale()))), color = TextWhite, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+            Text(tr("pas le %s, ton plus grand jour", d.month.atDay(best + 1).format(DateTimeFormatter.ofPattern(dayMonthPattern("MMMM"), uiLocale()))), color = TextWhite, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
         }
         d.averageCalories?.let { Text(tr("%s kcal actives par jour en moyenne", rewindNumber(it)), color = Quiet, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp)) }
         if (!activityComplete) Text(tr("Activité de cet appareil · données partielles"), color = Quiet, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))

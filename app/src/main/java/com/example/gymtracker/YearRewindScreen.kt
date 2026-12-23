@@ -303,7 +303,7 @@ private fun windowFigure(window: YearWindow, d: YearRewindData): Pair<String, St
     YearWindow.Volume -> winterNumber(d.volumeKg / 1000, 1) to tr("tonnes de volume")
     YearWindow.Trees -> winterNumber(d.trees) to trPlural(d.trees, "sapin décoré", "sapins décorés")
     YearWindow.Records -> winterNumber(d.recordCount) to trPlural(d.recordCount, "exercice avec un nouveau PR", "exercices avec un nouveau PR")
-    YearWindow.NorthPole -> "${winterNumber(d.walkedKm / NORTH_POLE_KM * 100, 1)} %" to tr("du trajet Paris – pôle Nord")
+    YearWindow.NorthPole -> percentLabel(winterNumber(d.walkedKm / NORTH_POLE_KM * 100, 1)) to tr("du trajet Paris – pôle Nord")
     YearWindow.Favorites -> winterNumber(d.exerciseCount) to trPlural(d.exerciseCount, "exercice pratiqué", "exercices pratiqués")
     YearWindow.PartyDays -> winterNumber(d.partyDays.size) to trPlural(d.partyDays.size, "séance un jour spécial", "séances un jour spécial")
     YearWindow.Weeks -> winterNumber(d.longestWeekStreak) to trPlural(d.longestWeekStreak, "semaine d’affilée", "semaines d’affilée")
@@ -403,7 +403,7 @@ private fun YearWindowBody(d: YearRewindData, window: YearWindow, paint: WinterP
             d.records.forEachIndexed { index, pr ->
                 WinterRow(index, pr.exercise.name,
                     if (pr.exercise.isBodyweight) "${formatWeightDisplay(pr.exercise, pr.record)} × ${pr.record.reps}" else tr("%s kg × %s reps", winterNumber(pr.record.weight, 2), pr.record.reps),
-                    pr.gainPercent?.let { "+${winterNumber(it, 1)} %" } ?: "PR")
+                    pr.gainPercent?.let { "+" + percentLabel(winterNumber(it, 1)) } ?: "PR")
             }
             note(tr("Meilleure performance de l’année (Epley) comparée à tout ce que tu avais fait avant."))
         }
@@ -413,7 +413,7 @@ private fun YearWindowBody(d: YearRewindData, window: YearWindow, paint: WinterP
             note(tr("%s pas de 75 cm, soit %s km. Paris – pôle Nord : %s km à vol d’oiseau.", winterNumber(d.totalSteps), winterNumber(d.walkedKm), winterNumber(NORTH_POLE_KM)))
         }
         YearWindow.Favorites -> {
-            d.topExercises.forEachIndexed { index, (name, sets) -> WinterRow(index, name, trPlural(sets, "%s série", "%s séries"), "${winterNumber(sets * 100.0 / d.setCount)} %") }
+            d.topExercises.forEachIndexed { index, (name, sets) -> WinterRow(index, name, trPlural(sets, "%s série", "%s séries"), percentLabel(winterNumber(sets * 100.0 / d.setCount))) }
             Text(tr("Ta répartition"), color = paint.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             SplitBars(d, reveal)
         }
@@ -422,7 +422,7 @@ private fun YearWindowBody(d: YearRewindData, window: YearWindow, paint: WinterP
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Star, null, tint = paint.ink, modifier = Modifier.size(18.dp))
                     Text(tr(partyDayLabel(day) ?: ""), color = paint.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(day.format(DateTimeFormatter.ofPattern("d MMM", uiLocale())), color = paint.ink, fontSize = 15.sp)
+                    Text(day.format(DateTimeFormatter.ofPattern(dayMonthPattern("MMM"), uiLocale())), color = paint.ink, fontSize = 15.sp)
                 }
             }
             lead(tr("La salle devait être très calme."))
@@ -545,7 +545,7 @@ private fun SplitBars(d: YearRewindData, reveal: Float) {
     val max = d.categories.maxOf { it.second }
     d.categories.forEachIndexed { index, (name, sets) ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row { Text(categoryLabel(name), color = WinterInk, fontSize = 14.sp, modifier = Modifier.weight(1f)); Text("${winterNumber(sets * 100.0 / d.setCount)} %", color = WinterInkSoft, fontSize = 14.sp) }
+            Row { Text(categoryLabel(name), color = WinterInk, fontSize = 14.sp, modifier = Modifier.weight(1f)); Text(percentLabel(winterNumber(sets * 100.0 / d.setCount)), color = WinterInkSoft, fontSize = 14.sp) }
             Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(WinterShade)) {
                 Box(Modifier.fillMaxWidth(sets.toFloat() / max * reveal).fillMaxHeight().clip(CircleShape).background(if (index == 0) Cranberry else Pine))
             }
