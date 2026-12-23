@@ -12,6 +12,7 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 - Icône adaptée aux formes d’icônes d’Android : le mot TRACK n’est plus rogné.
 - Minuteur de repos partagé entre onglets (et avec l’app installée ouverte à côté) : lancé, mis en pause ou modifié dans l’un, il l’est partout, et sa fin ne sonne qu’une fois.
 - Séries assistées au poids du corps (élastique, machine) : un lest négatif comme « −15 » est accepté, comme sur le téléphone, et s’affiche « PDC 80 kg − 15 kg ». Elles comptent dans le Rewind.
+- Supprimer un exercice : Track indique combien de séries seront perdues et, au-delà de 30, demande de taper le nom de l’exercice.
 
 **Corrections**
 

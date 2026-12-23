@@ -8,7 +8,7 @@ import { calculatePerformance, estimatedWeightForReps, formatWeightDisplay } fro
 import * as store from "../store.ts";
 import { mountPlot } from "./chart.ts";
 import { analysisDialog } from "./analysis.ts";
-import { confirmDialog, exerciseDialog, infoDialog, recordActionDialog, recordDialog } from "./dialogs.ts";
+import { confirmDialog, deleteExerciseDialog, exerciseDialog, infoDialog, recordActionDialog, recordDialog } from "./dialogs.ts";
 import { clockTime, esc, icon, num } from "./dom.ts";
 
 type Mode = "progression" | "repmax";
@@ -198,7 +198,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
       redraw("data-day");
     } else if (pick("data-record")) openRecord(records.find(r => r.id === Number(pick("data-record"))));
     else if (t.closest("[data-delete]")) {
-      if (await confirmDialog("Supprimer l'exercice ?", "Cette action effacera tout l'historique associé.")) {
+      if (await deleteExerciseDialog(exercise)) {
         await store.deleteExercise(id);
         location.hash = "#";
       }

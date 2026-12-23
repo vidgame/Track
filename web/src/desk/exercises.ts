@@ -10,7 +10,7 @@ import { calculatePerformance, estimatedWeightForReps } from "../domain/workout.
 import * as store from "../store.ts";
 import { analysisDialog } from "../ui/analysis.ts";
 import { mountPlot } from "../ui/chart.ts";
-import { confirmDialog, exerciseDialog, recordActionDialog, recordDialog } from "../ui/dialogs.ts";
+import { confirmDialog, deleteExerciseDialog, exerciseDialog, recordActionDialog, recordDialog } from "../ui/dialogs.ts";
 import { $, esc, icon, num } from "../ui/dom.ts";
 import { medals, weightLabel } from "../ui/exercise.ts";
 import { methodsDialog } from "../ui/records.ts";
@@ -172,7 +172,7 @@ function drawDetail(root: HTMLElement, exercise: Exercise, own: WorkoutRecord[])
     else if (button.hasAttribute("data-edit")) exerciseDialog(exercise);
     else if (button.hasAttribute("data-analysis")) analysisDialog(exercise);
     else if (button.hasAttribute("data-methods")) methodsDialog();
-    else if (button.hasAttribute("data-delete") && await confirmDialog("Supprimer l'exercice ?", "Cette action effacera tout l'historique associé.")) {
+    else if (button.hasAttribute("data-delete") && await deleteExerciseDialog(exercise)) {
       await store.deleteExercise(exercise.id);
       location.hash = "#e";
     }

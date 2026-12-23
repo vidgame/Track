@@ -254,3 +254,52 @@ test("a double tap on Enregistrer, or Enter pressed twice, saves the set once", 
   await page.waitForTimeout(500);
   await expect(today).toHaveText("5 séries");
 });
+
+for (const [screen, size] of [["phone", { width: 412, height: 839 }], ["computer", { width: 1280, height: 800 }]] as const) {
+  test(`deleting an exercise says how many sets go, and asks for its name above 30 (${screen})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    // The demo export with exercise 2 cut to 30 sets, just under the limit; exercise 1 keeps its long history.
+    const data = JSON.parse(demoExport().toString());
+    const squats = data.records.filter((r: { exerciseId: number }) => r.exerciseId === 2).slice(0, 30);
+    const bench = data.records.filter((r: { exerciseId: number }) => r.exerciseId === 1);
+    data.records = [...bench, ...squats];
+    await page.goto("#p/s");
+    await page.locator("html[data-ready]").waitFor({ state: "attached" });
+    await page.locator("input[type=file]").setInputFiles({ name: "track-export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+    const dialog = page.locator("dialog[open]");
+    await dialog.getByRole("button", { name: "Remplacer" }).click();
+    await expect(page.locator(".toast")).toContainText("importées");
+
+    await page.goto("./#e/1");
+    await page.locator("main [data-delete]").click();
+    await expect(dialog).toContainText(`Développé couché : ${bench.length} séries`);
+    const name = dialog.getByLabel("tape le nom de l’exercice"), confirm = dialog.getByRole("button", { name: "Supprimer" });
+    await expect(confirm).toBeDisabled();
+    // Red, not the blue of the other main buttons: it deletes.
+    await expect(confirm).toHaveCSS("background-color", "rgb(224, 107, 107)");
+    await name.fill("Développé");
+    await expect(confirm).toBeDisabled();
+    // Enter does not get around it, and cancelling keeps everything.
+    await name.press("Enter");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Annuler" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Développé couché" }).first()).toBeVisible();
+
+    await page.locator("main [data-delete]").click();
+    await name.fill("developpe couche");
+    await confirm.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).not.toHaveURL(/#e\/1$/);
+    await page.goto("./#e/1");
+    await expect(page.locator("main [data-delete]")).toHaveCount(0);
+
+    await page.goto("./#e/2");
+    await page.locator("main [data-delete]").click();
+    await expect(dialog).toContainText("Squat : 30 séries");
+    await expect(dialog.locator("input")).toHaveCount(0);
+    await expect(confirm).toHaveCSS("background-color", "rgb(224, 107, 107)");
+    await confirm.click();
+    await expect(page).not.toHaveURL(/#e\/2$/);
+  });
+}
