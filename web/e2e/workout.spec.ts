@@ -1,7 +1,7 @@
 // The everyday path on an empty browser: create an exercise from the catalogue, log sets, see them in the history,
 // the chart and the records, then edit and delete them.
 import { expect, test } from "@playwright/test";
-import { demoExport, importDemo } from "./helpers.ts";
+import { demoExport, importDemo, setToday, TODAY } from "./helpers.ts";
 
 test("create an exercise, log sets, edit and delete one", async ({ page }) => {
   await page.goto("./");
@@ -163,10 +163,11 @@ test("a goal linked to an exercise is validated automatically", async ({ page })
 });
 
 test("an assisted bodyweight set made on the phone can be edited; an absurd load is refused", async ({ page }) => {
+  await setToday(page);
   // The phone's export, with a pull-up assisted by a band (−15 kg), its most recent set.
   const data = JSON.parse(demoExport().toString());
   const id = Math.max(...data.records.map((r: { id: number }) => r.id)) + 1;
-  data.records.push({ id, exerciseId: 3, date: Date.now() - 60_000, weight: -15, reps: 6, bodyweightKg: 80, note: null, rir: null, rpe: null });
+  data.records.push({ id, exerciseId: 3, date: Date.parse(TODAY) - 60_000, weight: -15, reps: 6, bodyweightKg: 80, note: null, rir: null, rpe: null });
   await page.goto("#p/s");
   await page.locator("html[data-ready]").waitFor({ state: "attached" });
   await page.locator("input[type=file]").setInputFiles({ name: "track-export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
