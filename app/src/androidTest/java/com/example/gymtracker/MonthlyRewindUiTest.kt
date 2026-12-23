@@ -56,10 +56,10 @@ class MonthlyRewindUiTest {
         } }
         compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithContentDescription("Mettre en pause").performClick()
-        tap()
+        tap(); tap()
         compose.runOnIdle { updatePending = true; drivePending = true }
         compose.mainClock.advanceTimeBy(1000)
-        page(RewindStoryPage.Consistency).assertIsDisplayed()
+        page(RewindStoryPage.Records).assertIsDisplayed()
         compose.onNodeWithContentDescription("Reprendre le défilement").assertIsDisplayed()
         compose.onAllNodes(isDialog()).assertCountEquals(1)
         compose.onNodeWithText("Mise à jour en attente").assertDoesNotExist()
@@ -79,6 +79,8 @@ class MonthlyRewindUiTest {
         compose.mainClock.advanceTimeBy(1200)
     }
     private fun page(page: RewindStoryPage) = compose.onNodeWithTag("rewind-page-${page.name}")
+    /** Le disque a fini de rouler : la couverture a laissé place au calendrier. */
+    private fun calendarOpen(open: Boolean) = compose.onNodeWithText("16 jours d’entraînement").let { if (open) it.assertDoesNotExist() else it.assertExists() }
     private fun october(): MonthlyRewindData {
         val zone = ZoneId.systemDefault()
         val exercises = listOf(Exercise(1, "Développé couché", "Pecs"), Exercise(2, "Squat", "Jambes"), Exercise(3, "Tractions", "Dos", true), Exercise(4, "Curl", "Bras"))
@@ -91,7 +93,7 @@ class MonthlyRewindUiTest {
         return buildMonthlyRewind(exercises, rows, steps, YearMonth.of(2026, 10), LocalDate.of(2026, 11, 1), zone)
     }
 
-    @Test fun sixPagesNavigatePauseAndCloseWithRealisticData() {
+    @Test fun fivePagesNavigatePauseAndCloseWithRealisticData() {
         val data = october()
         var closed = false
         compose.mainClock.autoAdvance = false
@@ -99,8 +101,10 @@ class MonthlyRewindUiTest {
         compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithContentDescription("Mettre en pause").performClick()
         val directory = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)!!
+        // La première page en deux temps, le disque puis le calendrier, et les quatre autres.
         repeat(6) { page ->
             compose.mainClock.advanceTimeBy(1200)
+            if (page < 2) { page(RewindStoryPage.Cover).assertIsDisplayed(); calendarOpen(page == 1) }
             compose.onNode(isDialog()).captureToImage().asAndroidBitmap().let { bitmap ->
                 File(directory, "rewind-${page + 1}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
@@ -116,7 +120,7 @@ class MonthlyRewindUiTest {
         compose.setContent { MaterialTheme { MonthlyRewindScreen(data) {} } }
         compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithContentDescription("Mettre en pause").performClick()
-        for (expected in listOf(RewindStoryPage.Consistency, RewindStoryPage.Volume, RewindStoryPage.Recap)) {
+        for (expected in listOf(RewindStoryPage.Cover, RewindStoryPage.Volume, RewindStoryPage.Recap)) {
             tap()
             page(expected).assertIsDisplayed()
         }
@@ -128,21 +132,23 @@ class MonthlyRewindUiTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { MaterialTheme { MonthlyRewindScreen(october()) {} } }
         compose.mainClock.advanceTimeBy(1000)
-        tap(.8f); page(RewindStoryPage.Consistency).assertIsDisplayed()
+        // Le premier appui fait rouler le disque sans attendre, le suivant tourne la page.
+        calendarOpen(false)
+        tap(.8f); compose.mainClock.advanceTimeBy(1000); page(RewindStoryPage.Cover).assertIsDisplayed(); calendarOpen(true)
         tap(.8f); page(RewindStoryPage.Records).assertIsDisplayed()
-        tap(.1f); page(RewindStoryPage.Consistency).assertIsDisplayed()
+        tap(.1f); page(RewindStoryPage.Cover).assertIsDisplayed(); calendarOpen(false)
     }
 
     @Test fun storiesAdvanceAutomaticallyAndPauseStopsTheClock() {
         compose.mainClock.autoAdvance = false
         compose.setContent { MaterialTheme { MonthlyRewindScreen(october()) {} } }
-        compose.mainClock.advanceTimeBy(9000)
-        page(RewindStoryPage.Consistency).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(5000)
+        page(RewindStoryPage.Cover).assertIsDisplayed(); calendarOpen(true)
         compose.onNodeWithContentDescription("Mettre en pause").performClick()
         compose.mainClock.advanceTimeBy(25000)
-        page(RewindStoryPage.Consistency).assertIsDisplayed()
+        page(RewindStoryPage.Cover).assertIsDisplayed()
         compose.onNodeWithContentDescription("Reprendre le défilement").performClick()
-        compose.mainClock.advanceTimeBy(9000)
+        compose.mainClock.advanceTimeBy(7500)
         page(RewindStoryPage.Records).assertIsDisplayed()
     }
 
@@ -152,9 +158,9 @@ class MonthlyRewindUiTest {
         compose.mainClock.advanceTimeBy(1000)
         compose.onNode(isDialog()).performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(15000)
-        page(RewindStoryPage.Cover).assertIsDisplayed()
+        page(RewindStoryPage.Cover).assertIsDisplayed(); calendarOpen(false)
         compose.onNode(isDialog()).performTouchInput { up() }
-        compose.mainClock.advanceTimeBy(9000)
-        page(RewindStoryPage.Consistency).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(11500)
+        page(RewindStoryPage.Records).assertIsDisplayed()
     }
 }

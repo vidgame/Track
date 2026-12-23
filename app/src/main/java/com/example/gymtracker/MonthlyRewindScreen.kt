@@ -211,5 +211,7 @@ private suspend fun restoreMissingRewinds(
     val activity = PedometerManager.history.toList()
     val firstObserved = withContext(Dispatchers.IO) { archive.firstObserved() }
     val restored = withContext(Dispatchers.Default) { restorableRewinds(exercises, records, activity, months, years.associateBy { it.year }, firstObserved) }
-    check(withContext(Dispatchers.IO) { archive.restore(restored, PedometerManager::activityCovers) })
+    // Bilans recréés avant que Santé Connect ait rendu l'historique des pas : ils les reçoivent maintenant.
+    val completed = withContext(Dispatchers.IO) { archive.months().filter(PedometerManager::activityCovers).mapNotNull { archive.read(it)?.withFoundActivity(activity) } }
+    check(withContext(Dispatchers.IO) { archive.restore(restored.copy(months = restored.months + completed), PedometerManager::activityCovers) })
 }

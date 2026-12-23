@@ -59,11 +59,13 @@ class RewindEnglishTest {
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithContentDescription("Pause").performClick()
         val pages = rewindPages(d)
+        fun tap() = compose.onNode(isDialog()).performTouchInput { down(percentOffset(.8f, .5f)); advanceEventTime(60); up() }
+        if (d.trainingDays.isNotEmpty()) { check("$name-0"); tap() }
         pages.forEachIndexed { index, page ->
             compose.mainClock.advanceTimeBy(1_200)
             compose.onNodeWithTag("rewind-page-${page.name}").assertIsDisplayed()
             check("$name-${index + 1}")
-            if (index < pages.lastIndex) compose.onNode(isDialog()).performTouchInput { down(percentOffset(.8f, .5f)); advanceEventTime(60); up() }
+            if (index < pages.lastIndex) tap()
         }
     }
 

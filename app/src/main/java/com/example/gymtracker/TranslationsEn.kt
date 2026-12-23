@@ -767,6 +767,10 @@ private fun enPedometerManager(): Map<String, String> = mapOf(
     "Historique système synchronisé" to "System history synced",
     "Pas synchronisés, options kcal/historique partielles" to "Steps synced, kcal/history options partial",
     "30 derniers jours synchronisés" to "Last 30 days synced",
+    "Historique limité aux 30 derniers jours" to "History limited to the last 30 days",
+    "Récupération de l’historique…" to "Retrieving your history…",
+    "Autorisations des applications › Track › Accès supplémentaires : active « Accéder aux anciennes données »." to "App permissions › Track › Additional access: turn on “Access past data”.",
+    "Autorisations des applications › Track : autorise les pas." to "App permissions › Track: allow steps.",
     "Synchronisation podomètre impossible" to "Pedometer sync failed",
 )
 
@@ -778,6 +782,7 @@ private fun enPedometerUi(): Map<String, String> = mapOf(
     "%s kcal" to "%s kcal",
     "Aucune donnée de calories dans Santé Connect" to "No calorie data in Health Connect",
     "Connecter" to "Connect",
+    "Récupérer l’historique" to "Get my history",
     "Détails" to "Details",
     "Podomètre" to "Pedometer",
     "Fermer" to "Close",
