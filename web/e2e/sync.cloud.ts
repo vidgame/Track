@@ -149,3 +149,16 @@ test("a set logged without network is backed up when the network comes back", as
   await home.locator(".exercise-card", { hasText: "Soulevé de terre" }).click();
   await expect(home.locator(".daycard-head")).toContainText("2 séries");
 });
+
+test("a signed-in browser is not asked for the guest's agreement to the terms; once signed out, it is", async ({ browser }) => {
+  const page = await device(browser, `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  await signIn(page);
+  // Signed in before this agreement existed.
+  await page.evaluate(() => localStorage.removeItem("track.legalGuest"));
+  await page.reload();
+  await expect(page.locator(".sync-pill")).toHaveText(/Cloud : /, { timeout: 20_000 });
+  await expect(page.locator("dialog[data-terms]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Se déconnecter" }).click();
+  await expect(page.locator("dialog[data-terms]")).toBeVisible();
+});

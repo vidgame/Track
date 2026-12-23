@@ -45,6 +45,18 @@ test("offered once from December 25, before the rewind of the month, and kept in
   await expect(page.locator("dialog[open] .rewind-library")).toBeVisible();
 });
 
+test("never opens over the terms to accept: it follows the agreement", async ({ page }) => {
+  await importDemo(page);
+  await page.evaluate(() => localStorage.removeItem("track.legalGuest"));
+  await openOn(page, "2026-12-26T15:00:00+01:00");
+  const terms = page.locator("dialog[data-terms]");
+  await expect(terms).toBeVisible();
+  await expect(calendar(page)).toHaveCount(0);
+  await terms.getByRole("checkbox").check();
+  await terms.getByRole("button", { name: "Continuer" }).click();
+  await expect(calendar(page)).toBeVisible();
+});
+
 test("not offered after January 30, but the finished year stays in Mes rewinds", async ({ page }) => {
   await importDemo(page);
   await openOn(page, "2027-01-31T15:00:00+01:00");

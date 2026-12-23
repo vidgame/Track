@@ -7,6 +7,7 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 **Nouveautés**
 
 - Rewind des fêtes : du 25 décembre au 30 janvier, ton année en calendrier de l’avent, avec un vrai bilan et quelques calculs dont personne n’avait besoin. Il s’ouvre une fois tout seul, puis reste en tête de « Mes rewinds » dans le profil.
+- Conditions à accepter au premier lancement, même sans compte, comme sur le téléphone. Ton accord reste dans ce navigateur, et tu peux exporter tes données sans accepter.
 - Conditions d’utilisation, politique de confidentialité et site de Track accessibles en un appui depuis l’accueil et le profil (barre latérale sur ordinateur).
 - Glisse l’export JSON du téléphone sur n’importe quelle page pour l’importer (Track te demande toujours avant de remplacer tes données). Installé sur ordinateur, Track peut aussi ouvrir directement les fichiers .json.
 - Quand une nouvelle version du site sort pendant que Track reste ouvert, un bandeau propose de recharger. Rien n’est forcé : tu peux finir ta série.
