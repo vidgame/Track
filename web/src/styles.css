@@ -749,6 +749,8 @@ dialog.winter-dialog { width: 100vw; max-width: none; height: 100dvh; max-height
 .open .winter-inside { visibility: visible; }
 .winter-inside b { font: 900 30px/1.1 var(--serif); }
 .winter-inside.medium b { font-size: 23px; } .winter-inside.long b { font-size: 18px; } .wide .winter-inside b { font-size: 24px; }
+/* A word too long for a small window is cut rather than running over its edge. */
+.winter-inside > * { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
 .winter-inside small { margin-top: 3px; color: var(--soft); font-size: 12px; line-height: 15px; }
 .winter-flap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 12px; overflow: hidden; background: linear-gradient(transparent 4px, var(--paper) 4px); color: var(--ink); transform-origin: left;
   transition: transform .62s cubic-bezier(.4, 0, .2, 1), opacity .1s .5s, visibility 0s .62s; }
@@ -832,6 +834,13 @@ dialog.winter-dialog { width: 100vw; max-width: none; height: 100dvh; max-height
 @keyframes winter-star { from { transform: rotate(-160deg) scale(.4); } }
 .winter-medal b { display: block; margin: 8px 0; font: 900 30px/34px var(--serif); }
 .winter-medal p { margin: 0; font-size: 15px; line-height: 21px; }
+
+@media (max-width: 359px) {
+  .winter-panel > div { padding-inline: 14px; }
+  .winter-doors { gap: 6px; }
+  .winter-inside { padding: 4px; }
+  .winter-inside small { font-size: 11px; line-height: 14px; }
+}
 
 /* Computers, tablets and phones held sideways: the picture on one side, the windows on the other. */
 @media (min-width: 900px), (orientation: landscape) and (min-width: 560px) {

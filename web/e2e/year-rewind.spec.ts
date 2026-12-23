@@ -129,13 +129,13 @@ test("no accessibility problem in the calendar and its windows", async ({ page }
 
 test("nothing overflows, on phones and computers", async ({ page }) => {
   // Sideways: a scrollable part wider than its box, or a text cut by its window.
-  const overflowing = () => page.evaluate(() => [...document.querySelectorAll(".winter-calendar, .winter-panel, .winter-page, .winter-page-scroll, .winter-page-body, .open .winter-inside, .winter-page-nav, .winter-stats p, .winter-podium li")]
-    .filter(e => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1).map(e => `${e.className} ${e.textContent} ${e.scrollWidth} > ${e.clientWidth}`));
+  const overflowing = (width: number) => page.evaluate(width => document.querySelector("dialog.winter-dialog")!.clientWidth !== width ? [`not ${width} px wide yet`] : [...document.querySelectorAll(".winter-calendar, .winter-panel, .winter-page, .winter-page-scroll, .winter-page-body, .open .winter-inside, .winter-page-nav, .winter-stats p, .winter-podium li")]
+    .filter(e => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1).map(e => `${e.className} ${e.textContent} ${e.scrollWidth} > ${e.clientWidth}`), width);
   await eachWindow(page, async label => {
     for (const [width, height] of [[320, 568], [844, 390], [1440, 900], [412, 839]]) {
       await page.setViewportSize({ width, height });
-      // Polled: the emulated phone applies a new size in several steps.
-      await expect.poll(overflowing, `${width}×${height}, ${label}`).toEqual([]);
+      // Polled: the emulated phone applies a new size in several steps, and shows the old one at first.
+      await expect.poll(() => overflowing(width), `${width}×${height}, ${label}`).toEqual([]);
     }
   });
 });
