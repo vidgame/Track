@@ -268,7 +268,7 @@ internal fun VolumePage(d: MonthlyRewindData, width: Dp, height: Dp, travel: () 
             Text(when { change > 0 -> tr("%s %% de plus qu’en %s", rewindNumber(change), before); change < 0 -> tr("%s %% de moins qu’en %s", rewindNumber(abs(change)), before); else -> tr("Autant qu’en %s", before) },
                 color = TextWhite, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         }
-        Text(tr("Part des séries. %s répétitions, %s exercices.", rewindNumber(d.reps), d.exerciseCount), color = Quiet, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(tr("Part des séries. %s, %s.", tr("%s répétitions", rewindNumber(d.reps)), trPlural(d.exerciseCount, "%s exercice", "%s exercices")), color = Quiet, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

@@ -742,7 +742,7 @@ private fun enMonthlyRewindScreen(): Map<String, String> = mapOf(
     "jours d’affilée, au mieux" to "days in a row, at best",
     "série en tout" to "set in total",
     "séries en tout" to "sets in total",
-    "Part des séries. %s répétitions, %s exercices." to "Share of sets. %s reps, %s exercises.",
+    "Part des séries. %s, %s." to "Share of sets. %s, %s.",
     "pas le %s, ton plus grand jour" to "steps on %s, your biggest day",
     "%s kcal actives par jour en moyenne" to "%s active kcal per day on average",
     "%s jour" to "%s day",
