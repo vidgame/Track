@@ -3,7 +3,7 @@
 // users/{uid}.legal_acceptance (the Firestore rules check its fields and impose a server timestamp).
 
 /** Versions accepted when the published file cannot be read (they follow track-site's legal-version.json). */
-export const BUNDLED_TERMS_VERSION = "2.2";
+export const BUNDLED_TERMS_VERSION = "2.3";
 export const BUNDLED_PRIVACY_VERSION = "2.2";
 export const LEGAL_ACCEPTANCE_FIELD = "legal_acceptance";
 /** Public site: presentation, terms, privacy policy, account deletion. */

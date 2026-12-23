@@ -23,6 +23,7 @@ import { goalsView, personalBestView } from "./desk/records.ts";
 import { drawAccount } from "./desk/account.ts";
 import { keepLoadedFiles, watchForUpdates } from "./update.ts";
 import { acceptFiles } from "./ui/fileOpen.ts";
+import { askForTerms } from "./ui/terms.ts";
 
 const nav = $("nav.bottom");
 // GymBottomBar: one colour per tab (Accueil cyan, Records purple, Pause orange).
@@ -106,9 +107,9 @@ function refocus(screen: HTMLElement, was: { selector: string; rank: number }, s
 
 // Back while a dialog is open (browser button, Firefox for Android, swipe in Safari) shows another screen: the dialog
 // goes with the screen it belongs to, unsaved, as with the phone's back gesture (Chrome for Android closes it itself).
-// Left open, a set form stayed over the home screen. The sync conflict is about the data, not the screen: it stays.
+// Left open, a set form stayed over the home screen. The sync conflict and the terms are not about the screen: they stay.
 addEventListener("hashchange", () => {
-  document.querySelectorAll<HTMLDialogElement>("dialog[open]:not([data-conflict])").forEach(dialog => dialog.close());
+  document.querySelectorAll<HTMLDialogElement>("dialog[open]:not([data-conflict], [data-terms])").forEach(dialog => dialog.close());
   render();
 });
 store.onChange(() => { if (!document.querySelector("dialog[open]")) render(); else queueRedraw(); });
@@ -126,15 +127,23 @@ store.load().catch(() => {
   document.body.insertAdjacentHTML("afterbegin", `<p class="card notice" style="margin:16px">Ce navigateur refuse le stockage local (navigation privée ?) : tes données ne seront pas conservées.</p>`);
 }).finally(() => {
   render();
-  acceptFiles();
+  const session = cloud.resume().catch(() => {});
+  // Nothing is opened over the terms: a file or the rewind waits for the agreement.
+  const known = !!cloud.guestAcceptance() || cloud.usedHere(), agreed = askForTerms(session);
+  if (known) acceptFiles(); else void agreed.then(acceptFiles);
   document.documentElement.dataset.ready = ""; // data loaded and drawn (end-to-end tests wait for it)
   // The rewind of the month just finished waits for the account, whose rewinds are kept apart.
-  void cloud.resume().catch(() => {}).finally(offerMonthlyRewind);
+  void Promise.all([session, agreed]).then(offerMonthlyRewind);
 });
 persist();
 // The cloud session of a previous visit, and the choice to make when both sides changed the same data.
 let shownConflict: string | null = null;
+let signedIn = false;
 cloud.onChange(() => {
+  // Signed out: from now on a guest, whose agreement this browser may not have.
+  const was = signedIn;
+  signedIn = !!cloud.currentAccount();
+  if (was && !signedIn) setTimeout(() => void askForTerms(Promise.resolve()));
   drawAvatar();
   const conflict = cloud.sync()?.conflict;
   if (conflict && conflict.revision !== shownConflict) { shownConflict = conflict.revision; showSyncConflict(); }

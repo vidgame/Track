@@ -129,6 +129,9 @@ test("data erased in one tab: the other tab shows it at once and never writes it
   await a.locator("dialog[open]").getByRole("button", { name: "Effacer" }).click();
   // The other tab follows at once.
   await expect(b.getByText("Bienvenue dans Track")).toBeVisible();
+  // Everything is erased, the agreement to the terms too: the page that starts again asks for it.
+  await a.locator("dialog[data-terms]").getByRole("checkbox").check();
+  await a.locator("dialog[data-terms]").getByRole("button", { name: "Continuer" }).click();
   await a.goto("./#");
   await expect(a.getByText("Bienvenue dans Track")).toBeVisible();
 

@@ -24,7 +24,7 @@ export function drawAccount(main: HTMLElement) {
         `<button class="d-btn" data-sync${busy ? " disabled" : ""}>${busy ? spinner : ""}Synchroniser</button>`)}
       ${engine?.conflict ? setting("Sauvegardes différentes", "Ce navigateur et le cloud ont tous les deux changé.", `<button class="d-btn primary" data-choice>Choisir</button>`) : ""}
       ${setting("Sauvegarde auto", "Après chaque modification et à chaque retour sur le site.", `<label class="toggle"><input type="checkbox" role="switch" data-auto aria-label="Sauvegarde auto"${cloud.autoSync() ? " checked" : ""}><i></i></label>`)}`
-    : cloud.available() ? `<div class="d-signin"><b>Mode invité</b><p>Connecte-toi avec le compte Google de l’app Android : ce navigateur et le téléphone partageront les mêmes exercices, séries, objectifs et favoris.</p>
+    : cloud.available() ? `${legalNotice()}<div class="d-signin"><b>Mode invité</b><p>Connecte-toi avec le compte Google de l’app Android : ce navigateur et le téléphone partageront les mêmes exercices, séries, objectifs et favoris.</p>
         ${legalCheckbox()}
         <button class="d-btn primary" data-cloud-in${busy || !legalAccepted() ? " disabled" : ""}>${busy ? `${spinner} Connexion…` : "Se connecter avec Google"}</button>${signInProblemHtml()}</div>`
     : setting("Mode invité", "La synchronisation cloud n’est pas configurée pour ce site.", "");
