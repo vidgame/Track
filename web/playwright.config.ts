@@ -22,6 +22,10 @@ export default defineConfig({
     locale: "fr-FR",
     timezoneId: "Europe/Paris",
     trace: "off",
+    // The tests start with the terms accepted in this browser; e2e/terms.spec.ts starts without.
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${port}`, localStorage: [
+      { name: "track.legalGuest", value: JSON.stringify({ terms: "2.3", privacy: "2.2", acceptedAtMillis: 1_766_000_000_000, appVersion: "e2e" }) },
+    ] }] },
   },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: {

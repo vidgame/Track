@@ -33,6 +33,8 @@ Le site se comporte **exactement comme un deuxième téléphone** connecté au m
 | `cloud/session.ts` | connexion Google (Firebase Authentication), mémoire par compte (base de fusion, cache), acceptation des conditions (`LegalAcceptanceController.kt`) |
 | `domain/legal.ts` | `LegalTerms.kt` : versions publiées par le site (`legal-version.json`), version exigée, bandeau puis accord obligatoire à la date d’entrée en vigueur |
 
+Sans compte, l’accord est demandé au premier lancement (`ui/terms.ts`), gardé dans le navigateur (`track.legalGuest`) et redemandé quand une nouvelle version importante entre en vigueur ; les données déjà présentes peuvent être exportées sans accepter.
+
 La connexion demande de cocher l’acceptation des conditions d’utilisation et de la politique de confidentialité, comme l’écran de connexion du téléphone ; elle est enregistrée dans `users/{uid}.legal_acceptance` avec l’heure du serveur (imposée par les règles). Si une nouvelle version importante entre en vigueur, le profil demande un nouvel accord. Le site lit `legal-version.json` sur `track-44dc4.web.app` ; tant que ce fichier n’est pas servi avec l’en-tête CORS `Access-Control-Allow-Origin`, le site utilise les versions intégrées (`BUNDLED_TERMS_VERSION`) et ne bloque jamais.
 
 Points de sécurité :
@@ -102,7 +104,9 @@ Dans ce mode, « Se connecter avec Google » connecte un compte simulé (choisi 
 
 ### Adresse recommandée : Firebase Hosting (`https://track-44dc4.web.app/app/`)
 
-La connexion Google ne marche que sur les domaines autorisés de Firebase Authentication. `track-44dc4.web.app` l’est d’office : la PWA y est servie sous `/app/` par le site public (dépôt `track-site`), sans rien régler dans la console.
+La connexion Google ne marche que sur les domaines autorisés de Firebase Authentication. `track-44dc4.web.app` l’est d’office : la PWA y est servie sous `/app/` par le site public (dépôt `track-site`).
+
+Un réglage reste à faire une fois, sinon Google répond `redirect_uri_mismatch` (seul `track-44dc4.firebaseapp.com` est autorisé au départ) : **Google Cloud → API et services → Identifiants → ID client OAuth de type application Web → URI de redirection autorisés**, ajouter `https://track-44dc4.web.app/__/auth/handler`.
 
 Sur ce domaine, le site se sert lui-même des pages de connexion de Firebase (`/__/auth/…`, `authDomainFor` dans `cloud/config.ts`). La connexion reste donc sur le même site, ce qui la fait marcher aussi là où le stockage tiers est bloqué (Safari, iPhone, app installée, Chrome sans cookies tiers) :
 

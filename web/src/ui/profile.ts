@@ -42,6 +42,16 @@ export async function importFile(f: File) {
   } catch (e) { toast(errorText(e)); }
 }
 
+/** Downloads this browser's data as the phone's export file. */
+export function exportData() {
+  const blob = new Blob([toExportJson(store.data())], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `track-donnees-${new Date().toLocaleDateString("sv-SE")}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 export const TERMS = TERMS_URL;
 export const PRIVACY = PRIVACY_URL;
 
@@ -66,16 +76,19 @@ function bodyweightDialog() {
   });
 }
 
-export const legalCheckbox = () => {
+/** What the user agrees to, with the versions, for the sign-in card and guest mode (ui/terms.ts). */
+export const legalSentence = () => {
   const [terms, privacy] = cloud.legalVersionsForSignIn();
-  return `<label class="switch legal"><input type="checkbox" data-legal${legalChecked ? " checked" : ""}>
-    <span>J’ai lu et j’accepte les <a href="${TERMS}" target="_blank" rel="noopener">conditions d’utilisation</a> (v${esc(terms)})
-    et la <a href="${PRIVACY}" target="_blank" rel="noopener">politique de confidentialité</a> (v${esc(privacy)}) de Track.</span></label>`;
+  return `J’ai lu et j’accepte les <a href="${TERMS}" target="_blank" rel="noopener">conditions d’utilisation</a> (v${esc(terms)})
+    et la <a href="${PRIVACY}" target="_blank" rel="noopener">politique de confidentialité</a> (v${esc(privacy)}) de Track.`;
 };
+
+export const legalCheckbox = () => `<label class="switch legal"><input type="checkbox" data-legal${legalChecked ? " checked" : ""}>
+    <span>${legalSentence()}</span></label>`;
 
 export const legalNotice = () => {
   const legal = cloud.legalState();
-  if (!cloud.currentAccount() || legal.kind === "upToDate") return "";
+  if (legal.kind === "upToDate") return "";
   return `<div class="legal-notice">
     <b>${legal.kind === "required" || legal.inForce ? "Nouvelles conditions d’utilisation en vigueur" : `Nouvelles conditions le ${esc(legal.published.effectiveAt ?? "")}`}</b>
     <p>Version ${esc(legal.published.terms)}. Lis-les et accepte-les.
@@ -235,12 +248,7 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
   main.addEventListener("click", async event => {
     const t = event.target as Element;
     if (t.closest("[data-export]")) {
-      const blob = new Blob([toExportJson(store.data())], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `track-donnees-${new Date().toLocaleDateString("sv-SE")}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      exportData();
     } else if (t.closest("[data-import]")) $<HTMLInputElement>("input[type=file]", main).click();
     else if (t.closest("[data-bodyweight]")) bodyweightDialog();
     else if (t.closest("[data-analysis]")) analysisDialog();

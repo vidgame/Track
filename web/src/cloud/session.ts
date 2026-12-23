@@ -162,8 +162,35 @@ async function refreshLegal(uid: string, fb: Firebase) {
   }
 }
 
-/** "J’accepte" on the new-terms screen: the published versions, sent to the account. */
+// Without an account, the agreement stays in this browser (LegalAcceptanceController.kt, "accepted:guest").
+const GUEST_ACCEPTANCE = "legalGuest";
+/** Also kept in memory: a browser that refuses to store it asks once per visit, not at every screen. */
+let guest: LegalAcceptance | null = null;
+export const guestAcceptance = () => pref<LegalAcceptance | null>(GUEST_ACCEPTANCE, null) ?? guest;
+export function acceptAsGuest() {
+  guest = newAcceptance(legalVersionsForSignIn());
+  setPref(GUEST_ACCEPTANCE, guest);
+  legal = { kind: "upToDate" };
+  emit();
+}
+
+/** True when a new major version is in force and was not accepted; before that date, the profile shows a banner. */
+export async function guestMustAcceptAgain(): Promise<boolean> {
+  if (!cloudConfig) return false;
+  const check = async (force: boolean) => {
+    const published = await fetchPublishedLegal(force);
+    if (!account) legal = legalStatus(published ?? cachedPublished(), guestAcceptance(), new Date().toISOString().slice(0, 10), published != null);
+  };
+  await check(false);
+  // Never block on an old reading: confirm with the site first.
+  if (legal.kind === "notice" && legal.inForce) await check(true);
+  emit();
+  return !account && legal.kind === "required";
+}
+
+/** "J’accepte" on the new-terms screen: the published versions, sent to the account (or kept here for a guest). */
 export async function acceptLegal() {
+  if (!account) return acceptAsGuest();
   const fb = await load();
   if (!account || legal.kind === "upToDate") return;
   const acceptance = newAcceptance([legal.published.terms, legal.published.privacy]);
@@ -171,6 +198,12 @@ export async function acceptLegal() {
   legal = { kind: "upToDate" };
   emit();
 }
+
+/** The cloud was used in this browser: a session may be resumed. */
+export const usedHere = () => !!cloudConfig && pref("cloudUsed", false);
+let resumeFailed = false;
+/** The previous session could not be read (offline at start-up): whether someone is signed in is not known. */
+export const sessionUnknown = () => resumeFailed && !account;
 
 /** Resumes the session of a previous visit (only if the cloud was used here: otherwise nothing is downloaded). */
 export async function resume() {
@@ -194,6 +227,7 @@ export async function resume() {
     else emit();
   } catch {
     // Offline at start-up: the data stays local, the next visit tries again.
+    resumeFailed = true;
     if (redirected) { signingIn = false; emit(); }
   }
 }
