@@ -1,10 +1,8 @@
 package com.example.gymtracker
 
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 internal fun pendingRewindMonth(today: LocalDate, viewed: Set<YearMonth>): YearMonth? =
     YearMonth.from(today).minusMonths(1).takeUnless { it in viewed }
@@ -56,19 +54,10 @@ internal fun buildMonthlyRewind(
 ): MonthlyRewindData {
     val through = minOf(month.atEndOfMonth(), today)
     val byId = exercises.associateBy { it.id }
-    fun date(record: Record) = Instant.ofEpochMilli(record.date).atZone(zone).toLocalDate()
-    val valid = records.filter {
-        // Lest négatif (assistance) : une vraie série au poids du corps, comptée comme les autres.
-        it.exerciseId in byId && it.reps > 0 && it.weight.isFinite() && (it.weight >= 0f || byId.getValue(it.exerciseId).isBodyweight) &&
-            it.bodyweightKg.isFinite() && !date(it).isAfter(through)
-    }
-    val current = valid.filter { YearMonth.from(date(it)) == month }
-    val previous = valid.filter { YearMonth.from(date(it)) == month.minusMonths(1) }
-    fun volume(rows: List<Record>) = rows.sumOf { row ->
-        val bodyweight = if (byId.getValue(row.exerciseId).isBodyweight) row.bodyweightKg.coerceAtLeast(0f) else 0f
-        (row.weight.toDouble() + bodyweight).coerceAtLeast(0.0) * row.reps
-    }
-    val days = current.map { date(it).dayOfMonth }.toSortedSet()
+    val valid = rewindSets(byId, records, through, zone)
+    val current = valid.filter { YearMonth.from(it.day) == month }
+    val previous = valid.filter { YearMonth.from(it.day) == month.minusMonths(1) }
+    val days = current.map { it.day.dayOfMonth }.toSortedSet()
     var streak = 0
     var longest = 0
     var last = -2
@@ -77,19 +66,9 @@ internal fun buildMonthlyRewind(
         longest = maxOf(longest, streak)
         last = day
     }
-    // One all-time estimated 1RM record per exercise. A first observation is a baseline, not a PR.
-    val prs = current.groupBy { it.exerciseId }.mapNotNull { (id, rows) ->
-        val exercise = byId.getValue(id)
-        val baseline = valid.filter { it.exerciseId == id && date(it).isBefore(month.atDay(1)) }
-            .maxOfOrNull { calculatePerformance(exercise, it) }
-            ?: calculatePerformance(exercise, rows.minWith(compareBy<Record> { it.date }.thenBy { it.id }))
-        val best = rows.maxBy { calculatePerformance(exercise, it) }
-        val performance = calculatePerformance(exercise, best)
-        if (performance <= baseline || !performance.isFinite()) null
-        else RewindRecord(exercise, best, if (baseline > 0f) (performance / baseline - 1f) * 100f else null)
-    }.sortedByDescending { it.gainPercent ?: 0f }
+    val prs = rewindRecords(byId, valid, month.atDay(1))
     val activityByDate = activity.mapNotNull { entry ->
-        val day = runCatchingCancellable { LocalDate.parse(entry.dayKey, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() ?: return@mapNotNull null
+        val day = rewindDay(entry) ?: return@mapNotNull null
         if (YearMonth.from(day) != month || day.isAfter(through)) null else day to entry
     }.toMap()
     val steps = activityByDate.values.filter { it.steps > 0 }
@@ -97,9 +76,9 @@ internal fun buildMonthlyRewind(
     // Unknown legacy values cannot safely be classified and are excluded.
     val calories = activityByDate.values.filter { it.calorieKind == CalorieKind.ACTIVE && it.caloriesKcal > 0 }
     return MonthlyRewindData(
-        month, through, days, current.size, current.sumOf { it.reps.toLong() }, volume(current), volume(previous),
-        previous.map { date(it) }.distinct().size, current.map { it.exerciseId }.distinct().size,
-        current.groupingBy { byId.getValue(it.exerciseId).category }.eachCount().toList().sortedByDescending { it.second },
+        month, through, days, current.size, current.sumOf { it.record.reps.toLong() }, current.sumOf { it.volumeKg }, previous.sumOf { it.volumeKg },
+        previous.map { it.day }.distinct().size, current.map { it.record.exerciseId }.distinct().size,
+        current.groupingBy { byId.getValue(it.record.exerciseId).category }.eachCount().toList().sortedByDescending { it.second },
         prs, (1..month.lengthOfMonth()).map { day -> activityByDate[month.atDay(day)]?.steps?.takeIf { it > 0 } },
         steps.takeIf { it.isNotEmpty() }?.map { it.steps }?.average()?.toInt(),
         calories.takeIf { it.isNotEmpty() }?.map { it.caloriesKcal }?.average()?.toInt(),
