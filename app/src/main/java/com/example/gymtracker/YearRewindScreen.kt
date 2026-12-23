@@ -170,7 +170,7 @@ internal fun YearRewindScreen(data: YearRewindData, onRecalculate: (() -> Unit)?
         // La neige commence un peu avant le bas de la couverture.
         val onSnow by remember(coverPx) { derivedStateOf { scroll.value > coverPx * .72f } }
         val darkIcons = current?.let { pagePaint(it, windows.indexOf(it)).ink == WinterInk }
-        WinterSystemBars(darkStatusIcons = darkIcons ?: onSnow, darkNavigationIcons = darkIcons ?: true)
+        RewindSystemBars(darkStatusIcons = darkIcons ?: onSnow, darkNavigationIcons = darkIcons ?: true)
         Box(Modifier.fillMaxSize().background(WinterSnow)) {
             YearCalendar(data, windows, opened, scroll, onOpen = ::show, onRecalculate = onRecalculate, onClose = onClose)
             AnimatedContent(current, transitionSpec = {
@@ -320,9 +320,9 @@ private fun pagePaint(window: YearWindow, index: Int): WinterPaint = when {
     else -> WinterPaint(WinterSnow, WinterInk)
 }
 
-/** Icônes système lisibles : sombres sur la neige, claires sur le ciel et le papier cadeau. */
+/** Icônes système lisibles sur le fond d'un rewind : sombres sur fond clair, claires sinon. */
 @Composable
-private fun WinterSystemBars(darkStatusIcons: Boolean, darkNavigationIcons: Boolean) {
+internal fun RewindSystemBars(darkStatusIcons: Boolean, darkNavigationIcons: Boolean) {
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window ?: return
     SideEffect {

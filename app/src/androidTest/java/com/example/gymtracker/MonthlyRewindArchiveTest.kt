@@ -81,12 +81,12 @@ class MonthlyRewindArchiveTest {
             compose.mainClock.autoAdvance = false
             compose.setContent { MaterialTheme { MonthlyRewindLibrary(owner) {} } }
             compose.onNodeWithText("Mes rewinds").assertIsDisplayed()
-            compose.onNodeWithText("Septembre 2026").performClick()
+            compose.onNodeWithContentDescription("Septembre 2026").performClick()
             compose.mainClock.advanceTimeBy(1200)
-            compose.onNodeWithText("SEPTEMBRE 2026").assertIsDisplayed()
+            compose.onNodeWithTag("rewind-page-Cover").assertIsDisplayed()
             compose.onNodeWithContentDescription("Fermer le rewind").performClick()
             compose.mainClock.advanceTimeBy(100)
-            compose.onNodeWithText("Septembre 2026").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Septembre 2026").assertIsDisplayed()
         } finally { archivePrefs.edit().remove("$owner|$month").commit() }
     }
 
@@ -113,9 +113,9 @@ class MonthlyRewindArchiveTest {
         try {
             assertTrue(archive.save(original, false))
             compose.setContent { MaterialTheme { MonthlyRewindLibrary(owner, onRecalculate = { original.copy(setCount = 5) }) {} } }
-            compose.onNodeWithText("Septembre 2026").performClick()
-            compose.onNodeWithText("Activité de cet appareil · données partielles").assertIsDisplayed()
-            compose.onNodeWithText("Recalculer").performClick()
+            compose.onNodeWithContentDescription("Septembre 2026").performClick()
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+            compose.onNodeWithText("Recalculer").performScrollTo().performClick()
             compose.waitUntil(10_000) { archive.read(month)?.setCount == 5 }
             assertEquals(original, rewindFromJson(org.json.JSONObject(archive.revisions(month).single())))
         } finally {

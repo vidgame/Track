@@ -78,7 +78,14 @@ class YearRewindUiTest {
         assertNull(archive.pendingYear())
         compose.waitUntil(5_000) { compose.mainClock.advanceTimeByFrame(); compose.onAllNodesWithTag("year-rewind-2025").fetchSemanticsNodes().isNotEmpty() }
         compose.mainClock.advanceTimeBy(400)
-        capture("noel-bibliotheque")
+        capture("mois-collection")
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("rewind-collection").performScrollToIndex(9)
+        compose.mainClock.autoAdvance = false
+        capture("mois-collection2")
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("rewind-collection").performScrollToIndex(0)
+        compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("year-rewind-2025").performClick()
         compose.mainClock.advanceTimeBy(800)
         compose.onNodeWithText("Ton année, une fenêtre à la fois.").assertExists()
