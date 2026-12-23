@@ -31,7 +31,7 @@ class MonthlyRewindUiTest {
     }
 
     @Test fun lateStartupPromptsWaitForTheOpenRewindWithoutResettingItsPage() {
-        val data = buildMonthlyRewind(emptyList(), emptyList(), listOf(StepHistoryEntry("20261001", 1000, 0)), YearMonth.of(2026, 10), LocalDate.of(2026, 10, 28))
+        val data = october()
         var rewindPending by mutableStateOf(true)
         var updatePending by mutableStateOf(false)
         var drivePending by mutableStateOf(false)
@@ -56,11 +56,10 @@ class MonthlyRewindUiTest {
         } }
         compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithContentDescription("Mettre en pause").performClick()
-        compose.onNodeWithText("Voir mon mois").performClick()
-        compose.mainClock.advanceTimeBy(1200)
+        tap()
         compose.runOnIdle { updatePending = true; drivePending = true }
         compose.mainClock.advanceTimeBy(1000)
-        compose.onNodeWithText("01 / LA RÉGULARITÉ").assertIsDisplayed()
+        page(RewindStoryPage.Consistency).assertIsDisplayed()
         compose.onNodeWithContentDescription("Reprendre le défilement").assertIsDisplayed()
         compose.onAllNodes(isDialog()).assertCountEquals(1)
         compose.onNodeWithText("Mise à jour en attente").assertDoesNotExist()
@@ -74,14 +73,26 @@ class MonthlyRewindUiTest {
         compose.onAllNodes(isDialog()).assertCountEquals(1)
     }
 
-    @Test fun sixPagesNavigatePauseAndCloseWithRealisticData() {
+    /** Appui bref sur la page, à droite (suivante) ou à gauche (précédente). */
+    private fun tap(x: Float = .8f) {
+        compose.onNode(isDialog()).performTouchInput { down(percentOffset(x, .5f)); advanceEventTime(60); up() }
+        compose.mainClock.advanceTimeBy(1200)
+    }
+    private fun page(page: RewindStoryPage) = compose.onNodeWithTag("rewind-page-${page.name}")
+    private fun october(): MonthlyRewindData {
         val zone = ZoneId.systemDefault()
-        val exercises = listOf(Exercise(1, "Développé couché", "Pectoraux"), Exercise(2, "Squat", "Jambes"), Exercise(3, "Tractions", "Dos", true))
+        val exercises = listOf(Exercise(1, "Développé couché", "Pecs"), Exercise(2, "Squat", "Jambes"), Exercise(3, "Tractions", "Dos", true), Exercise(4, "Curl", "Bras"))
+        fun row(ex: Exercise, day: LocalDate, weight: Float) = Record(exerciseId = ex.id, date = day.atStartOfDay(zone).toInstant().toEpochMilli(), weight = weight, reps = 10, bodyweightKg = if (ex.isBodyweight) 70f else 0f)
         val rows = exercises.flatMap { ex ->
-            listOf(Record(exerciseId = ex.id, date = LocalDate.of(2026, 9, 15).atStartOfDay(zone).toInstant().toEpochMilli(), weight = 40f, reps = 8)) +
-                (1..24).filter { it % 3 != 0 }.map { day -> Record(exerciseId = ex.id, date = LocalDate.of(2026, 10, day).atStartOfDay(zone).toInstant().toEpochMilli(), weight = 40f + day, reps = 10, bodyweightKg = if (ex.isBodyweight) 70f else 0f) }
+            listOf(3, 9, 15, 21).map { row(ex, LocalDate.of(2026, 9, it), 40f) } +
+                (1..24).filter { it % 3 != 0 }.flatMap { day -> List(ex.id) { row(ex, LocalDate.of(2026, 10, day), 40f + day * ex.id / 3f) } }
         }
-        val data = buildMonthlyRewind(exercises, rows, (1..27).map { StepHistoryEntry("202610${it.toString().padStart(2, '0')}", 4000 + it * 233 % 7000, 200 + it * 11) }, YearMonth.of(2026, 10), LocalDate.of(2026, 10, 28), zone)
+        val steps = (1..27).filter { it % 9 != 0 }.map { StepHistoryEntry("202610${it.toString().padStart(2, '0')}", 4000 + it * 1733 % 7000, 200 + it * 11, CalorieKind.ACTIVE) }
+        return buildMonthlyRewind(exercises, rows, steps, YearMonth.of(2026, 10), LocalDate.of(2026, 11, 1), zone)
+    }
+
+    @Test fun sixPagesNavigatePauseAndCloseWithRealisticData() {
+        val data = october()
         var closed = false
         compose.mainClock.autoAdvance = false
         compose.setContent { MaterialTheme { MonthlyRewindScreen(data) { closed = true } } }
@@ -93,47 +104,75 @@ class MonthlyRewindUiTest {
             compose.onNode(isDialog()).captureToImage().asAndroidBitmap().let { bitmap ->
                 File(directory, "rewind-${page + 1}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
-            if (page < 5) compose.onNodeWithText(if (page == 0) "Voir mon mois" else "La suite").performClick()
+            if (page < 5) tap()
         }
         compose.onNodeWithText("C’est parti pour la suite").performClick()
         compose.runOnIdle { assertTrue(closed) }
     }
 
-    @Test fun emptyMonthRemainsNavigableAndDoesNotInventHealthData() {
+    @Test fun thePagesReadInEnglishToo() {
+        AppLanguageState.setForTest(AppLanguage.English)
+        try {
+            compose.mainClock.autoAdvance = false
+            compose.setContent { MaterialTheme { MonthlyRewindScreen(october()) {} } }
+            compose.mainClock.advanceTimeBy(1000)
+            compose.onNodeWithContentDescription("Pause").performClick()
+            val directory = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)!!
+            for ((page, text) in listOf(2 to "training days", 3 to "You moved your limits", 4 to "Real work, real results", 5 to "And between workouts?")) {
+                tap()
+                compose.onNode(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("rewind-page-${RewindStoryPage.entries[page - 1].name}"))).assertIsDisplayed()
+                compose.onNode(isDialog()).captureToImage().asAndroidBitmap().let { bitmap ->
+                    File(directory, "rewind-en-$page.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+        } finally { AppLanguageState.setForTest(AppLanguage.French) }
+    }
+
+    @Test fun aMonthWithoutHealthDataSkipsThePageAndDoesNotInventIt() {
+        val data = october().copy(dailySteps = List(31) { null }, averageSteps = null, averageCalories = null, stepDays = 0, calorieDays = 0, records = emptyList())
         compose.mainClock.autoAdvance = false
-        compose.setContent { MaterialTheme { MonthlyRewindScreen(buildMonthlyRewind(emptyList(), emptyList(), emptyList(), YearMonth.of(2026, 10), LocalDate.of(2026, 10, 28))) {} } }
+        compose.setContent { MaterialTheme { MonthlyRewindScreen(data) {} } }
         compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithContentDescription("Mettre en pause").performClick()
-        repeat(4) { page ->
-            compose.onNodeWithText(if (page == 0) "Voir mon mois" else "La suite").performClick()
-            compose.mainClock.advanceTimeBy(1200)
+        for (expected in listOf(RewindStoryPage.Consistency, RewindStoryPage.Volume, RewindStoryPage.Recap)) {
+            tap()
+            page(expected).assertIsDisplayed()
         }
-        compose.onNodeWithText("Pas de données d’activité pour ce mois.", substring = true).assertExists()
+        compose.onNodeWithText("Connecte Santé Connect", substring = true).assertExists()
         compose.onNodeWithContentDescription("Fermer le rewind").assertExists()
+    }
+
+    @Test fun aTapMovesForwardOrBackWithoutWaiting() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { MaterialTheme { MonthlyRewindScreen(october()) {} } }
+        compose.mainClock.advanceTimeBy(1000)
+        tap(.8f); page(RewindStoryPage.Consistency).assertIsDisplayed()
+        tap(.8f); page(RewindStoryPage.Records).assertIsDisplayed()
+        tap(.1f); page(RewindStoryPage.Consistency).assertIsDisplayed()
     }
 
     @Test fun storiesAdvanceAutomaticallyAndPauseStopsTheClock() {
         compose.mainClock.autoAdvance = false
-        compose.setContent { MaterialTheme { MonthlyRewindScreen(buildMonthlyRewind(emptyList(), emptyList(), emptyList(), YearMonth.of(2026, 10), LocalDate.of(2026, 10, 28))) {} } }
-        compose.mainClock.advanceTimeBy(12000)
-        compose.onNodeWithText("01 / LA RÉGULARITÉ").assertIsDisplayed()
+        compose.setContent { MaterialTheme { MonthlyRewindScreen(october()) {} } }
+        compose.mainClock.advanceTimeBy(9000)
+        page(RewindStoryPage.Consistency).assertIsDisplayed()
         compose.onNodeWithContentDescription("Mettre en pause").performClick()
         compose.mainClock.advanceTimeBy(25000)
-        compose.onNodeWithText("01 / LA RÉGULARITÉ").assertIsDisplayed()
+        page(RewindStoryPage.Consistency).assertIsDisplayed()
         compose.onNodeWithContentDescription("Reprendre le défilement").performClick()
-        compose.mainClock.advanceTimeBy(12000)
-        compose.onNodeWithText("02 / LES RECORDS").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(9000)
+        page(RewindStoryPage.Records).assertIsDisplayed()
     }
 
     @Test fun holdingTheScreenPausesUntilRelease() {
         compose.mainClock.autoAdvance = false
-        compose.setContent { MaterialTheme { MonthlyRewindScreen(buildMonthlyRewind(emptyList(), emptyList(), emptyList(), YearMonth.of(2026, 10), LocalDate.of(2026, 10, 28))) {} } }
+        compose.setContent { MaterialTheme { MonthlyRewindScreen(october()) {} } }
         compose.mainClock.advanceTimeBy(1000)
         compose.onNode(isDialog()).performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(15000)
-        compose.onNodeWithText("Voir mon mois").assertIsDisplayed()
+        page(RewindStoryPage.Cover).assertIsDisplayed()
         compose.onNode(isDialog()).performTouchInput { up() }
-        compose.mainClock.advanceTimeBy(12000)
-        compose.onNodeWithText("01 / LA RÉGULARITÉ").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(9000)
+        page(RewindStoryPage.Consistency).assertIsDisplayed()
     }
 }
