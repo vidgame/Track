@@ -33,7 +33,7 @@ export function drawAccount(main: HTMLElement) {
     ${group("Compte", "Retrouve tes données sur tous tes appareils.", account)}
     ${group("Entraînement", "Ton poids et tes bilans.", `
       ${setting("Poids du corps", "Proposé dans les séries des exercices au poids du corps.", `<span class="d-value">${kg > 0 ? `${esc(inputNum(kg))} kg` : "Non défini"}</span><button class="d-btn" data-bodyweight>Modifier</button>`)}
-      ${setting("Mes rewinds", "Le bilan de chaque mois.", `<button class="d-btn" data-rewinds>Ouvrir</button>`)}
+      ${setting("Mes rewinds", "Le bilan de chaque mois et de chaque année.", `<button class="d-btn" data-rewinds>Ouvrir</button>`)}
       ${setting("Analyser avec une IA", "Prépare un fichier de tes séances pour l’assistant de ton choix.", `<button class="d-btn" data-analysis>Ouvrir</button>`)}`)}
     ${group("Données", `${count(data.exercises.length, "exercice")}, ${count(data.records.length, "série")}, ${count(data.goals.length, "objectif")}.`, `
       ${setting("Exporter", "Un fichier JSON, lu aussi par le téléphone et par Track Analytics.", `<button class="d-btn" data-export>${icon("download")} Exporter mes données</button>`)}

@@ -695,6 +695,178 @@ dialog.rewind-library-dialog { background: #0B0E14; color: #F6F4ED; }
 .rewind-month svg.i:last-child { color: #A3A8B5; }
 .rewind-empty { padding: 20px 0; }
 @media (prefers-reduced-motion: reduce) { .rewind-orbit .spin, .rewind-orbit .spin-back { animation: none; } }
+/* "Rewind des fêtes" (YearRewindScreen): an advent calendar at winter dusk, serif type on snow and wrapping paper. */
+.winter-dialog, .winter-card { --night: #13234F; --dusk: #4C6AA8; --snow: #F3F7FC; --shade: #D3E1F0; --winter-ink: #16264A; --soft: #465680; --cranberry: #B4233C; --pine: #1C5C49; --gold-paper: #F0B94D; --ice: #BFDDF2;
+  --serif: ui-serif, "Noto Serif", Cambria, "Times New Roman", serif; --sky: linear-gradient(#13234F, #4C6AA8 60%, #F5B9A2);
+  forced-color-adjust: none; }
+.winter-dialog .cranberry, .winter-dialog.cranberry { --paper: var(--cranberry); --ink: var(--snow); }
+.winter-dialog .pine { --paper: var(--pine); --ink: var(--snow); --leaf: #8FC9A8; }
+.winter-dialog .gold { --paper: var(--gold-paper); --ink: var(--winter-ink); }
+.winter-dialog .ice { --paper: var(--ice); --ink: var(--winter-ink); }
+.winter-dialog .night { --paper: var(--night); --ink: var(--snow); }
+.winter-dialog .snow { --paper: var(--snow); --ink: var(--winter-ink); }
+dialog.winter-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--snow); color: var(--winter-ink); color-scheme: light; }
+.winter-dialog :focus-visible { outline: 3px solid var(--winter-ink); outline-offset: 3px; }
+.winter-dialog h2:focus, .winter-dialog h2:focus-visible { outline: none; }
+.winter-calendar { height: 100%; overflow-y: auto; }
+.winter-close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.winter-calendar > .winter-close { position: fixed; z-index: 2; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); background: #13234fd9; color: var(--snow); }
+.winter-calendar > .winter-close:focus-visible { outline-color: var(--gold-paper); }
+.winter-cover { position: relative; height: 560px; container-type: size; background: var(--sky); overflow: hidden; }
+.winter-cover h2 { position: relative; display: block; margin: 0; padding-top: max(8cqh, env(safe-area-inset-top) + 20px); color: var(--snow); text-align: center; font-size: 18px; line-height: 1.3; }
+.winter-cover h2 b { display: block; font: 900 min(19cqh, 27cqw, 220px)/1.04 var(--serif); letter-spacing: -.03em; }
+.winter-panel > div { max-width: 680px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.winter-panel h3 { margin: 0 0 10px; font: 700 25px/30px var(--serif); }
+.winter-panel h3 + p { margin: 0 0 20px; color: var(--soft); font-size: 15px; line-height: 21px; }
+.winter-note { margin: 0; font-size: 13px; line-height: 19px; }
+.winter-panel .winter-note { margin-top: 18px; color: var(--soft); }
+
+/* The scene: sizes in % of its own box, so that the cover, the side of a computer and the card share it. */
+.winter-scene { position: absolute; inset: 0; container-type: size; overflow: hidden; pointer-events: none;
+  background-image: radial-gradient(circle, #f3f7fcb3 1px, transparent 1.6px), radial-gradient(circle, #f3f7fc80 1px, transparent 1.5px), radial-gradient(circle, #f3f7fc66 1.4px, transparent 2px);
+  background-size: 97px 113px, 61px 79px, 173px 149px; background-position: 13px 29px, 41px 7px, 80px 60px; background-repeat: repeat-x, repeat-x, repeat; }
+.winter-land, .winter-wire { position: absolute; inset: 0; width: 100%; height: 100%; }
+.winter-pine { position: absolute; bottom: 16.5%; height: calc(var(--h) * 1cqh); transform: translateX(-50%); }
+.winter-figure { position: absolute; bottom: 12%; transform: translateX(-50%); }
+.winter-snowman { display: block; height: min(42cqh, 72cqw, 400px); overflow: visible; }
+.winter-wire { height: 32px; top: 0; }
+.winter-wire path { fill: none; stroke: #f3f7fc80; stroke-width: 1.6px; vector-effect: non-scaling-stroke; }
+.winter-bulb { position: absolute; width: 9px; height: 9px; margin: 0 0 0 -4.5px; border-radius: 50%; background: var(--bulb); box-shadow: 0 0 12px 4px color-mix(in srgb, var(--bulb) 60%, transparent); animation: winter-blink 2s calc(var(--n) * -.74s) ease-in-out infinite; }
+.winter-bulb { --bulb: #F0B94D; } .winter-bulb:nth-of-type(4n+2) { --bulb: #FF6B7D; } .winter-bulb:nth-of-type(4n+3) { --bulb: #BFDDF2; } .winter-bulb:nth-of-type(4n) { --bulb: #8FC9A8; }
+@keyframes winter-blink { 50% { opacity: .5; box-shadow: none; } }
+.winter-flake { position: absolute; top: 0; width: calc(1.6px + var(--s) * 1.2px); aspect-ratio: 1; border-radius: 50%; background: #fff; opacity: .85; transform: translateY(calc(var(--y) * .8cqh));
+  animation: winter-fall calc(21s / var(--s)) calc(var(--y) * -.21s) linear infinite; }
+@keyframes winter-fall { from { transform: translate(0, -2cqh); opacity: .85; } 25% { transform: translate(6px, 23cqh); } 50% { transform: translate(0, 49cqh); } 75% { transform: translate(-6px, 74cqh); opacity: .85; } to { transform: translate(0, 100cqh); opacity: 0; } }
+.winter-calendar[inert] * { animation-play-state: paused; }
+
+/* The windows: a die-cut flap with a rim of snow, which swings on its left side over the number. */
+.winter-doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.winter-doors .wide { grid-column: 1 / -1; }
+.winter-door { position: relative; display: block; width: 100%; height: 124px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--winter-ink); cursor: pointer; perspective: 700px; }
+.winter-door.open { background: var(--shade); }
+.wide .winter-door { height: 112px; }
+.winter-inside { position: absolute; inset: 0; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; visibility: hidden; }
+.open .winter-inside { visibility: visible; }
+.winter-inside b { font: 900 30px/1.1 var(--serif); }
+.winter-inside.medium b { font-size: 23px; } .winter-inside.long b { font-size: 18px; } .wide .winter-inside b { font-size: 24px; }
+.winter-inside small { margin-top: 3px; color: var(--soft); font-size: 12px; line-height: 15px; }
+.winter-flap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 12px; overflow: hidden; background: linear-gradient(transparent 4px, var(--paper) 4px); color: var(--ink); transform-origin: left;
+  transition: transform .62s cubic-bezier(.4, 0, .2, 1), opacity .1s .5s, visibility 0s .62s; }
+.winter-flap::before { content: ""; position: absolute; inset: 7px; border: 1.2px dashed color-mix(in srgb, var(--ink) 45%, transparent); border-radius: 7px; }
+.winter-flap::after { content: ""; position: absolute; inset: 0; background: radial-gradient(13px 11px at 50% 6px, var(--snow) 97%, transparent) 0 0 / 44px 20px repeat-x, radial-gradient(13px 7px at 50% 6px, var(--snow) 97%, transparent) 22px 0 / 44px 20px repeat-x, linear-gradient(var(--snow), var(--snow)) 0 0 / 100% 8px no-repeat,
+    radial-gradient(circle at calc(100% - 15px) 50%, color-mix(in srgb, var(--ink) 80%, transparent) 2.8px, transparent 3.4px); }
+.winter-flap b { font: 900 40px/1 var(--serif); }
+.wide .winter-flap b { font-size: 28px; }
+.winter-flap .winter-star { width: 34px; height: 34px; color: var(--gold-paper); }
+.winter-flap.gold .winter-star { color: var(--winter-ink); }
+.winter-door:hover .winter-flap { transform: rotateY(-14deg); }
+.winter-door.open .winter-flap { transform: rotateY(-100deg); opacity: 0; visibility: hidden; }
+
+/* The page of a window. */
+.winter-page { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); animation: winter-page .42s cubic-bezier(.4, 0, .2, 1);
+  padding: max(8px, env(safe-area-inset-top)) env(safe-area-inset-right) max(4px, env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+@keyframes winter-page { from { opacity: 0; transform: translateY(16%); } }
+.winter-dialog .winter-page :focus-visible { outline-color: currentColor; }
+.winter-page-top, .winter-page-nav { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 12px 0 24px; }
+.winter-page-top { justify-content: space-between; }
+.winter-kind { padding: 6px 12px; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 12px; font-weight: 700; }
+.winter-page.snow .winter-kind { background: var(--shade); color: var(--ink); }
+.winter-page.night .winter-kind, .winter-page.night .winter-next { background: var(--gold-paper); color: var(--winter-ink); }
+.winter-page-scroll { flex: 1; overflow-y: auto; }
+.winter-page-content { max-width: 1080px; margin: 0 auto; padding: 18px 24px; display: grid; gap: 20px; }
+.winter-page-head h2 { margin: 0; font: 900 33px/38px var(--serif); }
+.winter-big { margin: 20px 0 0; }
+.winter-big b { display: block; font: 900 72px/78px var(--serif); letter-spacing: -.03em; }
+.winter-big.long b { font-size: 54px; }
+.winter-page.snow .winter-big b { color: var(--cranberry); }
+.winter-big span { font-size: 18px; font-weight: 700; }
+.winter-page-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.winter-page-body h3 { margin: 0 0 -6px; font-size: 17px; }
+.winter-lead { margin: 0; font-size: 17px; line-height: 25px; }
+.winter-page-nav { padding: 14px 24px; }
+.winter-link { min-height: 54px; padding: 0 12px; border: 0; background: none; color: inherit; font-weight: 700; cursor: pointer; }
+.winter-next { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border: 0; border-radius: 14px; background: var(--ink); color: var(--paper); font-weight: 700; cursor: pointer; }
+.winter-page.snow .winter-next { background: var(--cranberry); color: var(--snow); }
+.winter-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.winter-stats p { margin: 0; padding: 16px; border-radius: 14px; background: var(--shade); }
+.winter-stats b { display: block; font: 900 26px/1.25 var(--serif); }
+.winter-stats span { color: var(--soft); font-size: 13px; line-height: 17px; }
+.winter-page.night .winter-stats p { background: #2D4177; }
+.winter-page.night .winter-stats span { color: var(--shade); }
+.winter-podium, .winter-parties { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.winter-podium li { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; background: var(--shade); }
+.winter-podium i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--paper); color: var(--ink); font-style: normal; font-weight: 900; }
+.winter-podium span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.winter-podium small { display: block; color: var(--soft); }
+.winter-podium em { color: #A31D34; font-size: 18px; font-style: normal; font-weight: 900; white-space: nowrap; }
+.winter-parties li { display: flex; align-items: center; gap: 12px; font-size: 17px; }
+.winter-parties .winter-star { width: 18px; height: 18px; }
+.winter-parties b { flex: 1; }
+.winter-bar p { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 5px; font-size: 14px; }
+.winter-bar b { font-weight: 400; overflow-wrap: anywhere; min-width: 0; }
+.winter-bar span { color: var(--soft); }
+.winter-bar div { height: 10px; border-radius: 99px; background: var(--shade); overflow: hidden; }
+.winter-bar i { display: block; height: 100%; border-radius: 99px; background: var(--cranberry); transform-origin: left; animation: winter-wide 1.1s .15s cubic-bezier(.4, 0, .2, 1) backwards; }
+.winter-bar.other i { background: var(--pine); }
+.winter-bar.thick b { font-weight: 700; }
+.winter-bar.thick div { height: 22px; border-radius: 6px; background: none; }
+.winter-bar.thick i { border-radius: 6px; }
+.winter-bar.before i { background: #8FA3CB; }
+@keyframes winter-wide { from { transform: scaleX(0); } }
+.winter-candles { display: flex; align-items: flex-end; gap: clamp(4px, 1.4vw, 12px); min-height: 190px; }
+.winter-candles div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.winter-candles svg { width: 12px; height: 20px; overflow: visible; filter: drop-shadow(0 0 7px #F0B94D); animation: winter-in .33s .95s backwards; }
+.winter-candles span { color: var(--soft); font-size: 11px; }
+.winter-candles i { width: 100%; height: calc(var(--h) * 110px + 3px); border-radius: 5px 5px 0 0; background: #97A9CE; transform-origin: bottom; animation: winter-tall 1.1s .15s cubic-bezier(.4, 0, .2, 1) backwards; }
+.winter-candles .lit i { background: var(--cranberry); }
+.winter-candles b { margin-top: 6px; font-size: 12px; }
+@keyframes winter-tall { from { transform: scaleY(0); } }
+.winter-herd { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 8px; }
+.winter-forest { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px 6px; }
+.winter-films { display: grid; grid-template-columns: repeat(auto-fill, 38px); gap: 10px; }
+.winter-films i, .winter-films svg { display: block; width: 38px; height: 38px; }
+.winter-herd svg, .winter-forest svg, .winter-films i { animation: winter-in .3s calc(.15s + var(--i) * .08s) backwards; }
+@keyframes winter-in { from { opacity: 0; transform: translateY(-20px); } }
+.winter-medal { padding: 22px; border-radius: 16px; background: var(--gold-paper); color: var(--winter-ink); text-align: center; }
+.winter-medal .winter-star { width: 56px; height: 56px; color: var(--cranberry); animation: winter-star 1.1s .15s cubic-bezier(.4, 0, .2, 1) backwards; }
+@keyframes winter-star { from { transform: rotate(-160deg) scale(.4); } }
+.winter-medal b { display: block; margin: 8px 0; font: 900 30px/34px var(--serif); }
+.winter-medal p { margin: 0; font-size: 15px; line-height: 21px; }
+
+/* Computers, tablets and phones held sideways: the picture on one side, the windows on the other. */
+@media (min-width: 900px), (orientation: landscape) and (min-width: 560px) {
+  .winter-calendar { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); overflow: hidden; }
+  .winter-cover { height: 100%; }
+  .winter-panel { overflow-y: auto; display: grid; align-items: center; }
+  .winter-panel > div { width: 100%; padding-top: 28px; padding-right: 72px; }
+  .winter-page-content { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; min-height: 100%; }
+}
+@media (min-width: 900px) {
+  .winter-panel > div { padding-left: 48px; }
+  .winter-door { height: 136px; }
+  .winter-page-content { gap: 64px; }
+  .winter-page-head h2 { font-size: 46px; line-height: 52px; }
+  .winter-big b { font-size: 104px; line-height: 110px; }
+  .winter-big.long b { font-size: 72px; line-height: 80px; }
+  .winter-page-top { padding-top: 12px; }
+  .winter-page-nav { justify-content: flex-end; padding-bottom: 24px; }
+  .winter-next { flex: 0 1 280px; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .winter-page-head { position: sticky; top: 18px; align-self: start; }
+}
+
+/* Its card in "Mes rewinds", much larger than the months for the latest year. */
+.winter-card { position: relative; flex: none; display: block; width: 100%; min-height: 92px; padding: 0; overflow: hidden; border: 1px solid var(--gold-paper); border-radius: 24px; background: var(--sky); color: var(--snow); text-align: left; cursor: pointer; }
+.winter-card.featured { min-height: 226px; border-width: 2px; }
+.winter-card > span { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 12px 18px 30px; }
+.winter-card.featured > span { padding-top: 24px; }
+.winter-card em { margin-bottom: 10px; padding: 4px 10px; border-radius: 99px; background: var(--gold-paper); color: var(--winter-ink); font-size: 10px; font-style: normal; font-weight: 700; }
+.winter-card strong { font-size: 15px; }
+.winter-card b { font: 900 26px/30px var(--serif); }
+.winter-card.featured b { font-size: 60px; line-height: 62px; }
+
 /* "Reduce motion" in the system: every animation and transition jumps to its end (the rewind pages, the trophies, the
    bars, the switches), as the phone does with the system animations turned off. */
 @media (prefers-reduced-motion: reduce) {

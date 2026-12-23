@@ -15,7 +15,7 @@ import { timerTab, timerView } from "./ui/timerView.ts";
 import { profileView } from "./ui/profile.ts";
 import * as cloud from "./cloud/session.ts";
 import { showSyncConflict } from "./ui/dialogs.ts";
-import { offerMonthlyRewind } from "./ui/rewind.ts";
+import { offerRewinds } from "./ui/rewind.ts";
 import { drawAvatar, drawRest, drawShell, isDesk, onLayoutChange, pageHead } from "./desk/shell.ts";
 import { dashboardView } from "./desk/dashboard.ts";
 import { exercisesView } from "./desk/exercises.ts";
@@ -128,8 +128,8 @@ store.load().catch(() => {
   render();
   acceptFiles();
   document.documentElement.dataset.ready = ""; // data loaded and drawn (end-to-end tests wait for it)
-  // The rewind of the month just finished waits for the account, whose rewinds are kept apart.
-  void cloud.resume().catch(() => {}).finally(offerMonthlyRewind);
+  // The rewinds of the holidays and of the month just finished wait for the account, whose rewinds are kept apart.
+  void cloud.resume().catch(() => {}).finally(offerRewinds);
 });
 persist();
 // The cloud session of a previous visit, and the choice to make when both sides changed the same data.

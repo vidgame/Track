@@ -339,7 +339,7 @@ html[data-layout="desk"] main .d-account { max-width: 1120px; margin-inline: 0; 
 .d-links a:hover { color: var(--text); text-decoration: underline; }
 
 /* ---------- windows and messages opened over a page ---------- */
-html[data-layout="desk"] dialog:not(.rewind-dialog) { border-radius: 14px; background: #17171a; border-color: #34343a; }
+html[data-layout="desk"] dialog:not(.rewind-dialog, .winter-dialog) { border-radius: 14px; background: #17171a; border-color: #34343a; }
 html[data-layout="desk"] dialog:not(.rewind-dialog, .rewind-library-dialog) .btn { border-radius: 10px; }
 html[data-layout="desk"] .drop-zone { left: var(--side); }
 
