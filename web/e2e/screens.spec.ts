@@ -232,3 +232,26 @@ test("rewind: the month just finished opens once, page by page, and stays in Mes
   await story.getByRole("button", { name: "Fermer le rewind" }).click();
   await expect(page.locator("dialog[open] .rewind-library")).toBeVisible();
 });
+
+test("the terms, the privacy policy and the public site are one tap away, on phones and computers", async ({ page }) => {
+  await importDemo(page);
+  const expectLinks = async (label: string) => {
+    const legal = page.getByRole("navigation", { name: "Informations légales" });
+    await expect(legal, label).toHaveCount(1);
+    for (const [name, path] of [["Conditions", "terms.html"], ["Confidentialité", "privacy.html"], ["Site de Track", ""]]) {
+      const link = legal.getByRole("link", { name, exact: true });
+      await link.scrollIntoViewIfNeeded();
+      await expect(link, label).toHaveAttribute("href", `https://track-44dc4.web.app/${path}`);
+      // Really reachable: nothing (floating button, bottom bar) lies over it.
+      await link.click({ trial: true });
+    }
+  };
+  for (const [width, height] of [[320, 568], [412, 839], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const route of ["#", "#p"]) { await page.goto(route); await expectLinks(`${width}×${height} ${route}`); }
+  }
+  for (const [width, height] of [[768, 1024], [1024, 600], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const route of ["#", "#e/1", "#r", "#t"]) { await page.goto(route); await expectLinks(`${width}×${height} ${route}`); }
+  }
+});

@@ -4,7 +4,7 @@
 import "./desk.css";
 import * as cloud from "../cloud/session.ts";
 import * as t from "../timer.ts";
-import { $, esc, icon, type IconName } from "../ui/dom.ts";
+import { $, esc, icon, siteLinks, type IconName } from "../ui/dom.ts";
 
 const query = matchMedia("(min-width: 700px) and (min-height: 541px), (min-width: 1000px)");
 export const isDesk = () => query.matches;
@@ -35,7 +35,8 @@ export function drawShell(route: string, arg: string | undefined) {
         <div class="d-bar"><i></i></div>
         <div class="d-rest-run"><button class="d-btn" data-rest-toggle></button><button class="d-btn square" data-rest-reset aria-label="Réinitialiser le repos" title="Réinitialiser">${icon("reset")}</button></div>
         <div class="d-rest-presets">${[[90, "1:30"], [120, "2:00"], [180, "3:00"]].map(([s, l]) => `<button data-rest="${s}" aria-label="Lancer un repos de ${l}">${l}</button>`).join("")}</div>
-      </section>`;
+      </section>
+      ${siteLinks("d-legal")}`;
     side.addEventListener("click", event => {
       const button = (event.target as Element).closest<HTMLElement>("button");
       if (!button) return;
@@ -48,7 +49,7 @@ export function drawShell(route: string, arg: string | undefined) {
     $("nav.bottom").after(side);
   }
   const page = route === "" ? "#" : route === "e" ? "#e" : route === "r" ? (arg === "best" ? "#r/best" : "#r") : route === "t" ? "#t" : "";
-  side.querySelectorAll<HTMLAnchorElement>("nav a").forEach(a => {
+  side.querySelectorAll<HTMLAnchorElement>("nav:not(.d-legal) a").forEach(a => {
     if (a.getAttribute("href") === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   side.classList.toggle("no-rest", route === "t"); // the timer's own page shows it

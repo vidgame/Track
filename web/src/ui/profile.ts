@@ -1,5 +1,6 @@
 // Profile and data (ProfileDialog.kt, DataExportUi.kt): bodyweight, Google account and cloud sync, JSON export and
 // import, copies kept before an import, install, erase.
+import { PRIVACY_URL, TERMS_URL } from "../domain/legal.ts";
 import { isEmptySnapshot, type Snapshot } from "../domain/model.ts";
 import { fromExportJson, toExportJson } from "../domain/snapshot.ts";
 import { parseWeight } from "../domain/workout.ts";
@@ -10,7 +11,7 @@ import { restoreCopies } from "../storage.ts";
 import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { analysisDialog } from "./analysis.ts";
 import { rewindLibrary } from "./rewind.ts";
-import { $, errorText, esc, icon, inputNum, onSubmit, toast, versionLabel } from "./dom.ts";
+import { $, errorText, esc, icon, inputNum, onSubmit, siteLinks, toast, versionLabel } from "./dom.ts";
 
 const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
 export const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
@@ -41,8 +42,8 @@ export async function importFile(f: File) {
   } catch (e) { toast(errorText(e)); }
 }
 
-export const TERMS = "https://track-44dc4.web.app/terms.html";
-export const PRIVACY = "https://track-44dc4.web.app/privacy.html";
+export const TERMS = TERMS_URL;
+export const PRIVACY = PRIVACY_URL;
 
 /** Bodyweight dialog of the profile (BodyweightDialog): empty clears it. */
 function bodyweightDialog() {
@@ -114,6 +115,7 @@ function drawProfile(main: HTMLElement) {
           <button class="btn wide primary big-login" data-cloud-in${busy || !legalChecked ? " disabled" : ""}>${busy ? '<span class="spinner" aria-hidden="true"></span> Connexion…' : `${icon("cloud")} Se connecter avec Google`}</button>
           ${signInProblemHtml()}</div>` : ""}
       <div class="profile-foot"><span>Version ${esc(versionLabel(__APP_VERSION__))}</span><a class="text-btn" href="#">Fermer</a></div>
+      ${siteLinks("site-links")}
     </div>`;
 }
 

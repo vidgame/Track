@@ -5,7 +5,7 @@ import { buildDashboardExerciseRows, calculateCategoryProgress } from "../domain
 import * as store from "../store.ts";
 import * as cloud from "../cloud/session.ts";
 import { exerciseDialog } from "./dialogs.ts";
-import { $, esc, icon } from "./dom.ts";
+import { $, esc, icon, siteLinks } from "./dom.ts";
 
 let filter: string | null = null;
 let searching = false;
@@ -56,7 +56,7 @@ export function homeView(main: HTMLElement) {
         ${CATEGORIES.map(c => `<button class="chip cat${filter === c.name ? " on" : ""}" style="--accent:${c.color}" data-filter="${esc(c.name)}" aria-pressed="${filter === c.name}">${esc(c.name)}</button>`).join("")}
       </div>`}
     <div class="exercise-list"></div>
-    ${searching ? "" : `<button class="fab" data-add aria-label="Ajouter">${icon("plus")}<span class="fab-label">Ajouter un exercice</span></button>`}`;
+    ${searching ? "" : `${siteLinks("site-links")}<button class="fab" data-add aria-label="Ajouter">${icon("plus")}<span class="fab-label">Ajouter un exercice</span></button>`}`;
 
   const rows = buildDashboardExerciseRows(s.exercises, s.records);
   const drawList = () => {
