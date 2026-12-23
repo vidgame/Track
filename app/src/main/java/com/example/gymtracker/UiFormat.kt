@@ -21,3 +21,11 @@ internal fun uiLocale(): Locale {
 internal fun shortDayMonthPattern(locale: Locale = uiLocale()): String =
     runCatching { android.text.format.DateFormat.getBestDateTimePattern(locale, "ddMM") }
         .getOrNull()?.takeIf { it.isNotBlank() } ?: "dd/MM"
+
+/** Jour et mois en toutes lettres (« d MMMM ») ou abrégé (« d MMM »), dans l'ordre de la région : « October 25 » aux États-Unis. */
+internal fun dayMonthPattern(month: String, locale: Locale = uiLocale()): String =
+    runCatching { android.text.format.DateFormat.getBestDateTimePattern(locale, "d$month") }
+        .getOrNull()?.takeIf { it.isNotBlank() } ?: "d $month"
+
+/** « 40 % » en français, « 40% » en anglais. */
+internal fun percentLabel(number: String): String = tr("%s %%", number)

@@ -64,7 +64,7 @@ fun PedometerCard(compact: Boolean = false, onDetailsClick: () -> Unit = {}) {
                         border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.4f)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(tr("Connecter"), color = NeonBlue, fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold)
+                        Text(connectLabel(), color = NeonBlue, fontSize = if (compact) 10.sp else 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -214,7 +214,7 @@ internal fun PedometerDetailContent(today: LocalDate, onDismiss: () -> Unit) {
                                     border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.4f)),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                 ) {
-                                    Text(tr("Connecter"), color = NeonBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(connectLabel(), color = NeonBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -371,6 +371,9 @@ private fun PedometerStatCard(
         }
     }
 }
+
+/** Les pas récents arrivent déjà : il ne manque que l'accès au passé, à accorder à part dans Santé Connect. */
+private fun connectLabel(): String = if (PedometerManager.historyLocked.value) tr("Récupérer l’historique") else tr("Connecter")
 
 internal fun formatStepCount(steps: Int): String = NumberFormat.getInstance(uiLocale()).format(steps)
 

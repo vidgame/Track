@@ -231,7 +231,7 @@ internal data class RestoredRewinds(val months: List<MonthlyRewindData>, val yea
  * Les bilans ne vivent que sur l'appareil : une réinstallation (ou le passage de gymtracker à
  * Track, qui change l'identifiant de l'app) les efface alors que les séries reviennent du cloud.
  * On recalcule donc les mois et les années terminés qui manquent. Un bilan archivé n'est jamais
- * remplacé, sauf celui d'une année calculé avant le 31 décembre, qui reçoit ses derniers jours.
+ * remplacé (des pas retrouvés plus tard peuvent s'ajouter à un mois qui n'en avait pas), sauf celui d'une année calculé avant le 31 décembre, qui reçoit ses derniers jours.
  */
 internal fun restorableRewinds(
     exercises: List<Exercise>, records: List<Record>, activity: List<StepHistoryEntry>,

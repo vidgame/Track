@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var healthConnectPermissionLauncher: ActivityResultLauncher<Set<String>>
     private var pendingHealthConnectPermissions: Set<String> = emptySet()
     private var healthConnectRequestInFlight = false
+    private var healthConnectRequestedAtMs = 0L
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -74,9 +75,13 @@ class MainActivity : ComponentActivity() {
         }
         healthConnectPermissionLauncher = registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
-        ) {
+        ) { granted ->
             healthConnectRequestInFlight = false
+            val refused = pendingHealthConnectPermissions - granted
             pendingHealthConnectPermissions = emptySet()
+            // Après deux refus, Android répond aussitôt sans rien afficher : le bouton doit alors mener aux réglages.
+            val silent = android.os.SystemClock.elapsedRealtime() - healthConnectRequestedAtMs < 700
+            if (refused.isNotEmpty() && silent) openHealthConnectSettings()
             PedometerManager.stop()
             PedometerManager.start(this, prefs, ::requestHealthConnectPermissions)
         }
@@ -153,18 +158,24 @@ class MainActivity : ComponentActivity() {
         if (pendingHealthConnectPermissions.isEmpty() || healthConnectRequestInFlight) return
         if (!force && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         healthConnectRequestInFlight = true
+        healthConnectRequestedAtMs = android.os.SystemClock.elapsedRealtime()
         val permissionsToRequest = pendingHealthConnectPermissions
         try {
             healthConnectPermissionLauncher.launch(permissionsToRequest)
         } catch (e: Exception) {
             healthConnectRequestInFlight = false
-            openHealthConnectSettingsFallback()
+            openHealthConnectSettings()
         }
     }
 
-    private fun openHealthConnectSettingsFallback() {
-        runCatchingCancellable {
+    /** L'accueil de Santé Connect, avec le chemin à suivre : Android n'ouvre pas directement les autorisations d'une application. */
+    private fun openHealthConnectSettings() {
+        val opened = runCatchingCancellable { startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }.isSuccess
+        if (!opened) runCatchingCancellable {
             startActivity(HealthConnectClient.getHealthConnectManageDataIntent(this, "com.google.android.apps.healthdata"))
         }
+        val path = if (PedometerManager.historyLocked.value) tr("Autorisations des applications › Track › Accès supplémentaires : active « Accéder aux anciennes données ».")
+            else tr("Autorisations des applications › Track : autorise les pas.")
+        android.widget.Toast.makeText(applicationContext, path, android.widget.Toast.LENGTH_LONG).show()
     }
 }

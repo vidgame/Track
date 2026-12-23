@@ -83,6 +83,8 @@ internal fun ironPlate(side: Int, text: PlateText): ImageBitmap {
     paint.shader = null
     paint.color = 0xFF050506.toInt()
     canvas.drawCircle(c, c, r * .12f, paint)
+    // Le disque rétrécit jusqu'à la taille d'un jour du calendrier : sans versions réduites, il scintillerait.
+    bitmap.setHasMipMap(true)
     return bitmap.asImageBitmap()
 }
 

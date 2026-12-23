@@ -1,5 +1,6 @@
 package com.example.gymtracker
 
+import android.animation.ValueAnimator
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -70,11 +71,10 @@ private val Hairline = Color(0xFF232327)
 internal val Quiet = Color(0xFFC9C9CF)
 
 /** Pages du rewind d'un mois. Une page sans donnée est sautée : le bilan se regarde d'une traite. */
-internal enum class RewindStoryPage { Cover, Consistency, Records, Volume, Steps, Recap }
+internal enum class RewindStoryPage { Cover, Records, Volume, Steps, Recap }
 internal fun rewindPages(d: MonthlyRewindData): List<RewindStoryPage> = RewindStoryPage.entries.filter {
     when (it) {
         RewindStoryPage.Cover, RewindStoryPage.Recap -> true
-        RewindStoryPage.Consistency -> d.trainingDays.isNotEmpty()
         RewindStoryPage.Records -> d.records.isNotEmpty()
         RewindStoryPage.Volume -> d.volumeKg > 0
         RewindStoryPage.Steps -> d.stepDays > 0
@@ -88,7 +88,7 @@ internal fun rewindMonthName(month: YearMonth): String =
     month.format(DateTimeFormatter.ofPattern("LLLL", uiLocale())).replaceFirstChar { it.titlecase(uiLocale()) }
 private fun daysLabel(d: MonthlyRewindData): String =
     if (d.trainingDays.isNotEmpty()) trPlural(d.trainingDays.size, "%s jour d’entraînement", "%s jours d’entraînement") else trPlural(d.stepDays, "%s jour de marche", "%s jours de marche")
-internal fun percent(value: Float): String = "+ ${rewindDecimal(value)} %"
+internal fun percent(value: Float): String = tr("+ %s %%", rewindDecimal(value))
 private fun comparison(d: MonthlyRewindData): String? {
     val gap = d.trainingDays.size - d.previousTrainingDays
     return when {
@@ -109,27 +109,41 @@ internal fun MonthlyRewindScreen(data: MonthlyRewindData, activityComplete: Bool
     val pager = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // Avec TalkBack, la page ne doit pas changer pendant sa lecture.
-    var paused by rememberSaveable { mutableStateOf((context.getSystemService(AccessibilityManager::class.java))?.isTouchExplorationEnabled == true) }
+    // Avec TalkBack, la page ne doit pas changer pendant sa lecture ; le calendrier du mois est montré tout de suite.
+    val spoken = remember { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
+    val animated = remember { ValueAnimator.areAnimatorsEnabled() }
+    var paused by rememberSaveable { mutableStateOf(spoken) }
     var holding by remember { mutableStateOf(false) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    var progress by remember { mutableFloatStateOf(0f) }
     val page = pager.settledPage.coerceAtMost(pages.lastIndex)
+    var progress by remember(page) { mutableFloatStateOf(0f) }
+    // La première page enchaîne le disque et le calendrier : elle dure un peu plus que les autres.
+    val opening = page == 0 && data.trainingDays.isNotEmpty()
+    val duration = if (opening) OPENING_SECONDS * 1000f else PAGE_MS
+    val openingTime = {
+        val t = if (opening) progress * OPENING_SECONDS else 0f
+        // Animations coupées dans le téléphone : le disque, puis directement le calendrier.
+        if (spoken || (!animated && t >= OPENING_ROLL)) OPENING_SECONDS else t
+    }
     val last = page == pages.lastIndex
     fun goTo(target: Int): Boolean { if (target !in pages.indices) return false; scope.launch { pager.animateScrollToPage(target) }; return true }
-    LaunchedEffect(page) { progress = 0f }
     LaunchedEffect(page, paused, holding, lifecycle, pager.isScrollInProgress) {
         if (paused || holding || !lifecycle.isAtLeast(Lifecycle.State.RESUMED) || pager.isScrollInProgress || last) return@LaunchedEffect
         // Compté sur l'horloge et non avec une animation : animations système coupées, tout défilerait d'un coup.
         var before = -1L
         while (progress < 1f) withFrameMillis { now ->
-            if (before >= 0) progress = (progress + (now - before) / PAGE_MS).coerceAtMost(1f)
+            if (before >= 0) progress = (progress + (now - before) / duration).coerceAtMost(1f)
             before = now
         }
         // Dans une autre tâche : le défilement relance cet effet et annulerait la transition.
         goTo(page + 1)
     }
-    val turn by rememberUpdatedState { back: Boolean -> goTo(if (back) page - 1 else page + 1); Unit }
+    val turn by rememberUpdatedState { back: Boolean ->
+        // Un appui pendant que le disque attend le fait rouler ; en pause, le calendrier arrive d'un coup.
+        if (!back && opening && openingTime() < OPENING_ROLL) progress = (if (paused) OPENING_DONE else OPENING_ROLL) / OPENING_SECONDS
+        else goTo(if (back) page - 1 else page + 1)
+        Unit
+    }
     val plate by produceState<ImageBitmap?>(null, data) {
         val text = PlateText("${data.plateDays()}", trPlural(data.plateDays(), "jour", "jours").uppercase(uiLocale()), "TRACK",
             "${rewindMonthName(data.month)} ${data.month.year}".uppercase(uiLocale()))
@@ -161,7 +175,7 @@ internal fun MonthlyRewindScreen(data: MonthlyRewindData, activityComplete: Bool
         }) {
             // Les décors vont de bord à bord, sous l'en-tête ; la page suivante est prête avant d'arriver.
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { index ->
-                StoryPage(data, pages[index], index, pager, plate, activityComplete, onRecalculate, onClose)
+                StoryPage(data, pages[index], index, pager, plate, openingTime, activityComplete, onRecalculate, onClose)
             }
             Column(Modifier.fillMaxWidth().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -184,55 +198,60 @@ internal fun MonthlyRewindScreen(data: MonthlyRewindData, activityComplete: Bool
 }
 
 @Composable
-private fun StoryPage(d: MonthlyRewindData, page: RewindStoryPage, index: Int, pager: PagerState, plate: ImageBitmap?, activityComplete: Boolean, onRecalculate: (() -> Unit)?, onClose: () -> Unit) {
+private fun StoryPage(d: MonthlyRewindData, page: RewindStoryPage, index: Int, pager: PagerState, plate: ImageBitmap?, openingTime: () -> Float, activityComplete: Boolean, onRecalculate: (() -> Unit)?, onClose: () -> Unit) {
     val active = pager.settledPage == index
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(active) { if (active) reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) else reveal.snapTo(0f) }
     val travel = { (pager.currentPage - index + pager.currentPageOffsetFraction).coerceIn(-1f, 1f) }
-    val framed = page == RewindStoryPage.Cover || page == RewindStoryPage.Recap
+    val opening = page == RewindStoryPage.Cover && d.trainingDays.isNotEmpty()
+    val framed = (page == RewindStoryPage.Cover && !opening) || page == RewindStoryPage.Recap
     // La couverture et le récapitulatif commencent sous l'en-tête ; les décors passent derrière.
     BoxWithConstraints(Modifier.fillMaxSize().testTag("rewind-page-${page.name}").then(if (framed) Modifier.safeDrawingPadding().padding(top = STORY_HEADER) else Modifier)) {
         when (page) {
-            RewindStoryPage.Consistency -> return@BoxWithConstraints ConsistencyPage(d, maxWidth, maxHeight, travel) { reveal.value }
+            RewindStoryPage.Cover -> return@BoxWithConstraints if (opening) OpeningPage(d, plate, maxWidth, maxHeight, active, openingTime, travel) { reveal.value }
+                else CoverColumn(d, maxWidth, maxHeight) { side, modifier -> IronPlate(plate, side, pager, index, { reveal.value }, modifier) }
             RewindStoryPage.Records -> return@BoxWithConstraints RecordsPage(d, maxWidth, maxHeight, travel) { reveal.value }
             RewindStoryPage.Volume -> return@BoxWithConstraints VolumePage(d, maxWidth, maxHeight, travel) { reveal.value }
             RewindStoryPage.Steps -> return@BoxWithConstraints StepsPage(d, maxWidth, maxHeight, activityComplete, travel) { reveal.value }
-            else -> Unit
+            RewindStoryPage.Recap -> Unit
         }
         val room = maxHeight
         val width = maxWidth
         // Sur un grand écran, les blocs respirent ; sur un petit, ils se resserrent.
         val air = ((room - 580.dp) / 4).coerceIn(0.dp, 30.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
-            when (page) {
-                RewindStoryPage.Cover -> {
-                    FittedText(rewindMonthName(d.month), 62.dp, TextWhite, FontWeight.Bold, heading = true)
-                    Text("${d.month.year}", color = TextGray, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                    val side = minOf(width - 48.dp, (room - 230.dp).coerceAtLeast(240.dp))
-                    Spacer(Modifier.height(((room - side - 210.dp) / 2).coerceIn(12.dp, 72.dp)))
-                    IronPlate(plate, side, pager, index, { reveal.value }, Modifier.align(Alignment.CenterHorizontally))
-                    Spacer(Modifier.height(((room - side - 210.dp) / 2).coerceIn(16.dp, 72.dp)))
-                    Text(daysLabel(d), color = TextWhite, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.02).em)
-                    comparison(d)?.let { Detail(it) }
-                }
-                RewindStoryPage.Recap -> {
-                    Title(tr("%s, c’est plié.", rewindMonthName(d.month)))
-                    Spacer(Modifier.height(24.dp))
-                    IronPlate(plate, minOf(230.dp, (room * .34f).coerceAtLeast(170.dp)), pager, index, { reveal.value }, Modifier.align(Alignment.CenterHorizontally))
-                    Spacer(Modifier.height(20.dp + air))
-                    if (d.volumeKg > 0) Line(tr("Volume soulevé"), null, tr("%s t", rewindDecimal(d.volumeKg / 1000)))
-                    if (d.setCount > 0) Line(tr("Séries"), null, rewindNumber(d.setCount))
-                    if (d.records.isNotEmpty()) Line(trPlural(d.records.size, "Nouveau PR", "Nouveaux PR"), null, "${d.records.size}", NeonBlue)
-                    d.averageSteps?.let { Line(tr("Pas par jour"), null, rewindNumber(it)) }
-                    if (d.stepDays == 0) Note(tr("Connecte Santé Connect depuis le podomètre pour ajouter tes pas au prochain rewind."))
-                    else if (!activityComplete) Note(tr("Activité de cet appareil · données partielles"))
-                    Spacer(Modifier.height(20.dp + air))
-                    Button(onClick = onClose, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = TextWhite, contentColor = DarkBg)) {
-                        Text(tr("C’est parti pour la suite"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
-                    onRecalculate?.let { TextButton(onClick = it, Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Recalculer"), color = TextGray) } }
-                }
+            Title(tr("%s, c’est plié.", rewindMonthName(d.month)))
+            Spacer(Modifier.height(24.dp))
+            IronPlate(plate, minOf(230.dp, (room * .34f).coerceAtLeast(170.dp)), pager, index, { reveal.value }, Modifier.align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(20.dp + air))
+            if (d.volumeKg > 0) Line(tr("Volume soulevé"), null, tr("%s t", rewindDecimal(d.volumeKg / 1000)))
+            if (d.setCount > 0) Line(tr("Séries"), null, rewindNumber(d.setCount))
+            if (d.records.isNotEmpty()) Line(trPlural(d.records.size, "Nouveau PR", "Nouveaux PR"), null, "${d.records.size}", NeonBlue)
+            d.averageSteps?.let { Line(tr("Pas par jour"), null, rewindNumber(it)) }
+            if (d.stepDays == 0) Note(tr("Connecte Santé Connect depuis le podomètre pour ajouter tes pas au prochain rewind."))
+            else if (!activityComplete) Note(tr("Activité de cet appareil · données partielles"))
+            Spacer(Modifier.height(20.dp + air))
+            Button(onClick = onClose, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = TextWhite, contentColor = DarkBg)) {
+                Text(tr("C’est parti pour la suite"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
+            onRecalculate?.let { TextButton(onClick = it, Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Recalculer"), color = TextGray) } }
+        }
+    }
+}
+
+/** La couverture : le mois, son disque ([plate], à la taille donnée) et le nombre de jours. */
+@Composable
+internal fun CoverColumn(d: MonthlyRewindData, width: Dp, room: Dp, titleModifier: Modifier = Modifier, yearModifier: Modifier = Modifier, textModifier: Modifier = Modifier, plate: @Composable (Dp, Modifier) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+        FittedText(rewindMonthName(d.month), 62.dp, TextWhite, FontWeight.Bold, titleModifier, heading = true)
+        Text("${d.month.year}", yearModifier, color = TextGray, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        val side = minOf(width - 48.dp, (room - 230.dp).coerceAtLeast(240.dp))
+        Spacer(Modifier.height(((room - side - 210.dp) / 2).coerceIn(12.dp, 72.dp)))
+        plate(side, Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(((room - side - 210.dp) / 2).coerceIn(16.dp, 72.dp)))
+        Column(textModifier) {
+            Text(daysLabel(d), color = TextWhite, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.02).em)
+            comparison(d)?.let { Detail(it) }
         }
     }
 }

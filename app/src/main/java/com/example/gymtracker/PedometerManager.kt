@@ -13,11 +13,13 @@ import androidx.compose.runtime.*
 import androidx.core.content.edit
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,19 +51,16 @@ object PedometerManager {
     /** Clé du message (texte français) : traduite à l'affichage avec tr(). */
     var statusMessage = mutableStateOf(trKey("Santé Connect non configuré"))
     var missingPermissions = mutableStateOf<Set<String>>(emptySet())
+    /** Santé Connect ne laisse lire que les 30 derniers jours : l'accès à l'historique n'est pas accordé. */
+    var historyLocked = mutableStateOf(false)
     val history = mutableStateListOf<StepHistoryEntry>()
 
     private var prefs: SharedPreferences? = null
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val historyKey = "steps_history"
-    private val historyLimit = 730
-    private val recentHistoryDays = 30
-    private val extendedHistoryDays = 730
-    // A complete history read is costly (Health Connect quotas): at most every few hours.
-    private val fullReadIntervalMs = 6L * 60 * 60 * 1000
-    private val fullReadAtKey = "steps_full_read_at"
-    private val fullReadDaysKey = "steps_full_read_days"
-    private val fullReadStartKey = "steps_full_read_start"
+    private val historyReadAtKey = "steps_history_read_at"
+    private val backfillStartedKey = "steps_backfill_started"
+    private val backfillNextKey = "steps_backfill_next"
     private val historyReadPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
     private val stepReadPermission = HealthPermission.getReadPermission(StepsRecord::class)
     private val activeCaloriesReadPermission = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
@@ -82,14 +81,21 @@ object PedometerManager {
         loadHistory(sharedPrefs.getString(historyKey, null))
         restoreCachedToday(sharedPrefs)
         syncJob = syncScope.launch {
-            var refreshAll = true
+            val session = SyncSession()
             while (true) {
-                syncHealthConnectHistory(context.applicationContext, onPermissionsRequired, refreshAll)
-                if (refreshAll) withContext(Dispatchers.Main) { initialHistoryLoadFinished.value = true }
-                refreshAll = false
+                syncHealthConnectHistory(context.applicationContext, onPermissionsRequired, session)
+                withContext(Dispatchers.Main) { initialHistoryLoadFinished.value = true }
                 delay(60_000L)
             }
         }
+    }
+
+    /** Ce qui reste à lire depuis l'ouverture de l'app. Un échec laisse la suite à faire au prochain passage. */
+    private class SyncSession {
+        var recentRead = false
+        var historyRead = false
+        var failures = 0
+        var retryAtMs = 0L
     }
 
     fun stop() {
@@ -101,7 +107,7 @@ object PedometerManager {
     private suspend fun syncHealthConnectHistory(
         context: Context,
         onPermissionsRequired: (Set<String>) -> Unit,
-        refreshAll: Boolean
+        session: SyncSession
     ) {
         try {
             val providerPackageName = "com.google.android.apps.healthdata"
@@ -134,6 +140,7 @@ object PedometerManager {
                 withContext(Dispatchers.Main) {
                     statusMessage.value = trKey("Autorisation Santé Connect requise")
                     missingPermissions.value = allMissingPermissions
+                    historyLocked.value = false
                     onPermissionsRequired(allMissingPermissions)
                 }
                 return
@@ -144,172 +151,99 @@ object PedometerManager {
                 return
             }
 
-            val permittedHistoryDays = if (historyFeatureAvailable && grantedPermissions.contains(historyReadPermission)) {
-                extendedHistoryDays
-            } else {
-                recentHistoryDays
-            }
-
-            val now = System.currentTimeMillis()
-            val savedPrefs = prefs
-            val previousFullReadStart = savedPrefs?.getString(fullReadStartKey, null)
-                ?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
-            val recentFullRead = refreshAll && savedPrefs != null && previousFullReadStart != null &&
-                savedPrefs.getInt(fullReadDaysKey, 0) == permittedHistoryDays &&
-                now - savedPrefs.getLong(fullReadAtKey, 0L) in 0 until fullReadIntervalMs
-            val fullRead = refreshAll && !recentFullRead
-            val historyDays = if (fullRead) permittedHistoryDays else 2
+            val source = HealthConnectSteps(client,
+                readsActiveCalories = activeCaloriesReadPermission in grantedPermissions,
+                readsTotalCalories = totalCaloriesReadPermission in grantedPermissions)
+            val historyAllowed = historyFeatureAvailable && historyReadPermission in grantedPermissions
             val today = LocalDate.now()
-            val startDate = today.minusDays((historyDays - 1).toLong())
-            val startTime = startDate.atStartOfDay()
-            val endTime = today.plusDays(1).atStartOfDay()
-
-            val stepsByDay = readStepHistory(client, startTime, endTime)
-            val activeCaloriesByDay = if (grantedPermissions.contains(activeCaloriesReadPermission)) {
-                readActiveCaloriesHistory(client, startTime, endTime)
-            } else {
-                emptyMap()
-            }
-            val totalCaloriesByDay = if (grantedPermissions.contains(totalCaloriesReadPermission)) {
-                readTotalCaloriesHistory(client, startTime, endTime)
-            } else {
-                emptyMap()
-            }
-            val todayCaloriesKey = dayKey(today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
-            val hasTodayCalories = activeCaloriesByDay.containsKey(todayCaloriesKey) ||
-                totalCaloriesByDay.containsKey(todayCaloriesKey)
-
+            val recentDays = if (session.recentRead) 2 else RECENT_HISTORY_DAYS
+            val recent = today.minusDays(recentDays - 1L)..today
+            val recentEntries = readStepDays(source, recent, today, cachedDays())
             withContext(Dispatchers.Main) {
-                val todayKey = currentDayKey()
-                val previousTodaySteps = stepsToday.intValue
-                val previousTodayCalories = caloriesToday.intValue
-                val observedDays = history.filter { it.observedInTrack }.mapTo(HashSet()) { it.dayKey }
-                val entries = (0 until historyDays).mapNotNull { offset ->
-                    val date = startDate.plusDays(offset.toLong())
-                    val key = dayKey(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
-                    val entry = StepHistoryEntry(
-                        dayKey = key,
-                        steps = stepsByDay[key] ?: 0,
-                        caloriesKcal = activeCaloriesByDay[key] ?: totalCaloriesByDay[key] ?: 0,
-                        calorieKind = when {
-                            key in activeCaloriesByDay -> CalorieKind.ACTIVE
-                            key in totalCaloriesByDay -> CalorieKind.TOTAL
-                            else -> CalorieKind.UNKNOWN
-                        },
-                        observedInTrack = key == todayKey || key in observedDays
-                    )
-                    if (entry.dayKey == todayKey || entry.steps > 0 || entry.caloriesKcal > 0) entry else null
-                }
-
-                if (entries.isNotEmpty()) {
-                    val startKey = startDate.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
-                    val endKey = today.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
-                    replaceHistory(mergeStepHistory(history.toList(), entries, startKey, endKey, historyLimit))
-                }
-
-                val todayEntry = entries.lastOrNull { it.dayKey == todayKey }
-                    ?: history.lastOrNull { it.dayKey == todayKey }
-                    ?: StepHistoryEntry(todayKey, previousTodaySteps, previousTodayCalories)
-                stepsToday.intValue = todayEntry.steps
-                caloriesToday.intValue = todayEntry.caloriesKcal
-                caloriesAvailable.value = hasTodayCalories
-                persistState(todayKey, todayEntry.steps, todayEntry.caloriesKcal, hasTodayCalories)
-
+                publish(recentEntries, recent)
+                publishToday(recentEntries, today)
                 healthConnectSynced.value = true
-                when {
-                    fullRead -> {
-                        historyReadStart.value = startDate
-                        savedPrefs?.edit {
-                            putLong(fullReadAtKey, now)
-                            putInt(fullReadDaysKey, permittedHistoryDays)
-                            putString(fullReadStartKey, startDate.toString())
-                        }
-                    }
-                    // The stored history still covers the range of the last complete read.
-                    recentFullRead -> historyReadStart.value = previousFullReadStart
-                    historyReadStart.value == null -> historyReadStart.value = startDate
-                }
-                historyReadEnd.value = today
                 isAvailable.value = true
-                missingPermissions.value = if (missingOptionalPermissions.isNotEmpty()) missingOptionalPermissions else emptySet()
-                statusMessage.value = if (entries.isEmpty()) {
-                    trKey("Aucune donnée Health Connect trouvée")
-                } else if (permittedHistoryDays > recentHistoryDays) {
-                    trKey("Historique système synchronisé")
-                } else if (missingOptionalPermissions.isNotEmpty()) {
-                    trKey("Pas synchronisés, options kcal/historique partielles")
-                } else {
-                    trKey("30 derniers jours synchronisés")
+                missingPermissions.value = missingOptionalPermissions
+                historyLocked.value = historyFeatureAvailable && !historyAllowed
+                if (historyReadStart.value == null) historyReadStart.value = recent.start
+                historyReadEnd.value = today
+                statusMessage.value = when {
+                    historyLocked.value -> trKey("Historique limité aux 30 derniers jours")
+                    history.none { it.steps > 0 } -> trKey("Aucune donnée Health Connect trouvée")
+                    historyAllowed && !session.historyRead -> trKey("Récupération de l’historique…")
+                    historyAllowed -> trKey("Historique système synchronisé")
+                    missingOptionalPermissions.isNotEmpty() -> trKey("Pas synchronisés, options kcal/historique partielles")
+                    else -> trKey("30 derniers jours synchronisés")
                 }
             }
+            session.recentRead = true
+            if (historyAllowed && !session.historyRead && System.currentTimeMillis() >= session.retryAtMs) readPastHistory(source, today, session)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("GymTracker", "Santé Connect", e)
-            updateUnavailableState(trKey("Synchronisation podomètre impossible"))
+            // Un raté passager ne masque pas les données déjà synchronisées : nouvel essai dans une minute.
+            if (!healthConnectSynced.value) updateUnavailableState(trKey("Synchronisation podomètre impossible"))
         }
     }
 
-    private suspend fun readStepHistory(
-        client: HealthConnectClient,
-        startTime: java.time.LocalDateTime,
-        endTime: java.time.LocalDateTime
-    ): Map<String, Int> {
-        val request = AggregateGroupByPeriodRequest(
-            metrics = setOf(StepsRecord.COUNT_TOTAL),
-            timeRangeFilter = TimeRangeFilter.between(startTime, endTime),
-            timeRangeSlicer = java.time.Period.ofDays(1)
-        )
-        val countsByDay = mutableMapOf<String, Int>()
-        client.aggregateGroupByPeriod(request).forEach { group ->
-            val millis = group.startTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            countsByDay[dayKey(millis)] = group.result[StepsRecord.COUNT_TOTAL]?.toInt()?.coerceAtLeast(0) ?: 0
+    /** Remonte le passé tranche par tranche, en reprenant là où la dernière fois s'est arrêtée. */
+    private suspend fun readPastHistory(source: StepSource, today: LocalDate, session: SyncSession) {
+        val saved = prefs ?: return
+        fun savedDate(key: String) = saved.getString(key, null)?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() }
+        val interrupted = savedDate(backfillStartedKey)?.let { started -> savedDate(backfillNextKey)?.let { HistoryBackfill(started, it) } }
+        val oldest = today.minusDays(HISTORY_DAYS - 1L)
+        val backfill = nextBackfill(today, System.currentTimeMillis(), saved.getLong(historyReadAtKey, 0L), interrupted)
+        try {
+            if (backfill != null) {
+                var chunk = historyChunk(backfill.next, today)
+                while (chunk != null) {
+                    val read = chunk
+                    val entries = readStepDays(source, read, today, cachedDays(), complete = true)
+                    val next = read.start.minusDays(1)
+                    withContext(Dispatchers.Main) {
+                        publish(entries, read)
+                        historyReadStart.value = read.start
+                        saved.edit { putString(backfillStartedKey, backfill.startedOn.toString()); putString(backfillNextKey, next.toString()) }
+                    }
+                    chunk = historyChunk(next, today)
+                }
+            }
+            withContext(Dispatchers.Main) {
+                historyReadStart.value = oldest
+                val recentKey = today.minusDays(RECENT_HISTORY_DAYS.toLong()).stepKey()
+                if (backfill != null) saved.edit {
+                    // Rien trouvé avant les 30 derniers jours : l'app source écrit peut-être encore, on relira à la prochaine ouverture.
+                    if (history.any { it.steps > 0 && it.dayKey <= recentKey }) putLong(historyReadAtKey, System.currentTimeMillis())
+                    remove(backfillStartedKey); remove(backfillNextKey)
+                }
+                if (history.any { it.steps > 0 }) statusMessage.value = trKey("Historique système synchronisé")
+            }
+            session.historyRead = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Souvent le quota de Santé Connect : attendre 1, 2, 4… puis 15 minutes au plus.
+            android.util.Log.w("GymTracker", "Historique Santé Connect", e)
+            session.failures++
+            session.retryAtMs = System.currentTimeMillis() + (60_000L shl (session.failures - 1).coerceAtMost(4)).coerceAtMost(15 * 60_000L)
         }
-        return countsByDay
     }
 
-    private suspend fun readActiveCaloriesHistory(
-        client: HealthConnectClient,
-        startTime: java.time.LocalDateTime,
-        endTime: java.time.LocalDateTime
-    ): Map<String, Int> {
-        val request = AggregateGroupByPeriodRequest(
-            metrics = setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),
-            timeRangeFilter = TimeRangeFilter.between(startTime, endTime),
-            timeRangeSlicer = java.time.Period.ofDays(1)
-        )
-        val caloriesByDay = mutableMapOf<String, Int>()
-        client.aggregateGroupByPeriod(request).forEach { group ->
-            val millis = group.startTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val calories = group.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]
-                ?.inKilocalories
-                ?.roundToInt()
-            // Keep missing data absent so the other calorie source can be used.
-            if (calories != null) caloriesByDay[dayKey(millis)] = calories.coerceAtLeast(0)
-        }
-        return caloriesByDay
+    private suspend fun cachedDays(): Map<String, StepHistoryEntry> = withContext(Dispatchers.Main) { history.associateBy { it.dayKey } }
+
+    private fun publish(entries: List<StepHistoryEntry>, period: ClosedRange<LocalDate>) {
+        val merged = mergeStepDays(history.toList(), entries, period)
+        if (merged != history.toList()) replaceHistory(merged)
     }
 
-    private suspend fun readTotalCaloriesHistory(
-        client: HealthConnectClient,
-        startTime: java.time.LocalDateTime,
-        endTime: java.time.LocalDateTime
-    ): Map<String, Int> {
-        val request = AggregateGroupByPeriodRequest(
-            metrics = setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL),
-            timeRangeFilter = TimeRangeFilter.between(startTime, endTime),
-            timeRangeSlicer = java.time.Period.ofDays(1)
-        )
-        val caloriesByDay = mutableMapOf<String, Int>()
-        client.aggregateGroupByPeriod(request).forEach { group ->
-            val millis = group.startTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val calories = group.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]
-                ?.inKilocalories
-                ?.roundToInt()
-            // Keep missing data absent so the other calorie source can be used.
-            if (calories != null) caloriesByDay[dayKey(millis)] = calories.coerceAtLeast(0)
-        }
-        return caloriesByDay
+    private fun publishToday(entries: List<StepHistoryEntry>, today: LocalDate) {
+        val entry = entries.last { it.dayKey == today.stepKey() }
+        stepsToday.intValue = entry.steps
+        caloriesToday.intValue = entry.caloriesKcal
+        caloriesAvailable.value = entry.calorieKind != CalorieKind.UNKNOWN
+        persistState(entry.dayKey, entry.steps, entry.caloriesKcal, caloriesAvailable.value)
     }
 
     private fun restoreCachedToday(sharedPrefs: SharedPreferences) {
@@ -356,6 +290,7 @@ object PedometerManager {
             caloriesAvailable.value = false
             healthConnectSynced.value = false
             missingPermissions.value = emptySet()
+            historyLocked.value = false
             statusMessage.value = message
         }
     }
@@ -378,7 +313,7 @@ object PedometerManager {
                     )
                 )
             }
-            history.addAll(list.sortedBy { dayKeyToMillis(it.dayKey) }.takeLast(historyLimit))
+            history.addAll(list.sortedBy { dayKeyToMillis(it.dayKey) }.takeLast(HISTORY_DAYS))
         } catch (e: Exception) {
             android.util.Log.w("GymTracker", "Santé Connect", e)
         }
@@ -398,7 +333,7 @@ object PedometerManager {
         val index = history.indexOfFirst { it.dayKey == entry.dayKey }
         if (index >= 0) history[index] = entry else history.add(entry)
         history.sortBy { dayKeyToMillis(it.dayKey) }
-        while (history.size > historyLimit) {
+        while (history.size > HISTORY_DAYS) {
             history.removeAt(0)
         }
         persistHistory()
@@ -406,7 +341,7 @@ object PedometerManager {
 
     private fun replaceHistory(entries: List<StepHistoryEntry>) {
         history.clear()
-        history.addAll(entries.sortedBy { dayKeyToMillis(it.dayKey) }.takeLast(historyLimit))
+        history.addAll(entries.sortedBy { dayKeyToMillis(it.dayKey) }.takeLast(HISTORY_DAYS))
         persistHistory()
     }
 
@@ -423,6 +358,35 @@ object PedometerManager {
         }
         prefs?.edit { putString(historyKey, jsonArray.toString()) }
     }
+}
+
+/** Les totaux quotidiens de Santé Connect, sans double compte entre ses applications. */
+private class HealthConnectSteps(private val client: HealthConnectClient, private val readsActiveCalories: Boolean, private val readsTotalCalories: Boolean) : StepSource {
+    override suspend fun steps(from: LocalDate, to: LocalDate) = daily(StepsRecord.COUNT_TOTAL, from, to) { it.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt() }
+    override suspend fun activeCalories(from: LocalDate, to: LocalDate) =
+        if (readsActiveCalories) daily(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL, from, to) { it.inKilocalories.roundToInt().coerceAtLeast(0) } else null
+    override suspend fun totalCalories(from: LocalDate, to: LocalDate) =
+        if (readsTotalCalories) daily(TotalCaloriesBurnedRecord.ENERGY_TOTAL, from, to) { it.inKilocalories.roundToInt().coerceAtLeast(0) } else null
+
+    @SuppressLint("NewApi")
+    override suspend fun recordedSteps(from: LocalDate, to: LocalDate): List<RecordedSteps> {
+        val found = mutableListOf<RecordedSteps>()
+        var page: String? = null
+        do {
+            val response = client.readRecords(ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.between(from.atStartOfDay(), to.plusDays(1).atStartOfDay()), pageSize = 5_000, pageToken = page))
+            response.records.mapTo(found) { RecordedSteps(it.startTime.atZone(it.startZoneOffset ?: ZoneId.systemDefault()).toLocalDate().stepKey(), it.metadata.dataOrigin.packageName, it.count) }
+            page = response.pageToken
+        } while (!page.isNullOrEmpty())
+        return found
+    }
+
+    @SuppressLint("NewApi")
+    private suspend fun <T : Any> daily(metric: AggregateMetric<T>, from: LocalDate, to: LocalDate, value: (T) -> Int): Map<String, Int> =
+        client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+            metrics = setOf(metric),
+            timeRangeFilter = TimeRangeFilter.between(from.atStartOfDay(), to.plusDays(1).atStartOfDay()),
+            timeRangeSlicer = java.time.Period.ofDays(1)
+        )).mapNotNull { day -> day.result[metric]?.let { day.startTime.toLocalDate().stepKey() to value(it) } }.toMap()
 }
 
 private fun currentDayKey(): String = dayKey(System.currentTimeMillis())

@@ -1,6 +1,7 @@
 package com.example.gymtracker
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,13 +19,17 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.Font
@@ -73,7 +78,7 @@ private fun turn(reveal: Float, index: Int, count: Int): Float = (reveal * 1.6f 
 @Composable
 private fun ScenePage(
     scene: RewindScene, engraving: Engraving?, description: String?, width: Dp, height: Dp, travel: () -> Float, reveal: () -> Float,
-    title: String?, textAt: Float, shade: Float, onScene: @Composable BoxScope.(unit: Dp) -> Unit = {}, content: @Composable ColumnScope.(unit: Dp) -> Unit
+    title: String?, textAt: Float, shade: Float, scroll: ScrollState = rememberScrollState(), onScene: @Composable BoxScope.(unit: Dp) -> Unit = {}, content: @Composable ColumnScope.(unit: Dp) -> Unit
 ) {
     val context = LocalContext.current
     val image by produceState<ImageBitmap?>(null, scene, engraving) { value = withContext(Dispatchers.Default) { rewindScene(context, scene, engraving) } }
@@ -86,7 +91,7 @@ private fun ScenePage(
     val crowded = title != null && titleEnd > natural * OBJECT_TOP
     val unit = if (crowded) ((natural * textAt - titleEnd) / (textAt - OBJECT_TOP)).coerceAtLeast(minOf(width, 600.dp) / SCENE_WIDTH) else natural
     val drop = if (crowded) titleEnd - unit * OBJECT_TOP else 0.dp
-    Box(Modifier.fillMaxSize().clipToBounds().verticalScroll(rememberScrollState())) {
+    Box(Modifier.fillMaxSize().clipToBounds().verticalScroll(scroll)) {
         Box(Modifier.fillMaxWidth().heightIn(min = height)) {
             Box(Modifier.align(Alignment.TopCenter).offset(y = drop).requiredSize(unit * SCENE_WIDTH, unit * SCENE_HEIGHT).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
                 Box(Modifier.fillMaxSize().graphicsLayer {
@@ -113,29 +118,31 @@ private fun ScenePage(
     }
 }
 
-/** Le mois accroché au mur de la salle : un disque par jour d'entraînement, une broche vide sinon. */
+/** Le mois accroché au mur de la salle : un disque par jour d'entraînement, une broche vide sinon. [time] est celui de l'[OpeningPage]. */
 @Composable
-internal fun ConsistencyPage(d: MonthlyRewindData, width: Dp, height: Dp, travel: () -> Float, reveal: () -> Float) {
-    val context = LocalContext.current
-    val sprites by produceState<Pair<ImageBitmap, ImageBitmap>?>(null) { value = withContext(Dispatchers.IO) { rewindSprite(context, "disc") to rewindSprite(context, "peg") } }
+internal fun MonthCalendar(d: MonthlyRewindData, width: Dp, height: Dp, sprites: Pair<ImageBitmap, ImageBitmap>?, scroll: ScrollState, travel: () -> Float, time: () -> Float, onFirstPeg: (PegSpot) -> Unit) {
     val header = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + STORY_HEADER
     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 14.dp
     val largeText = LocalDensity.current.fontScale > 1.15f
-    ScenePage(RewindScene.Pegboard, null, null, width, height, travel, reveal, title = null, textAt = 0f, shade = .3f) { unit ->
+    fun Modifier.appearing(from: Float) = graphicsLayer { alpha = span(time(), OPENING_ROLL + from, OPENING_ROLL + from + .6f) }
+    ScenePage(RewindScene.Pegboard, null, null, width, height, travel, { span(time(), OPENING_ROLL, OPENING_HUNG) }, title = null, textAt = 0f, shade = .3f, scroll = scroll) { unit ->
         Column(Modifier.fillMaxWidth().heightIn(min = height - bottom), verticalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Row(Modifier.padding(top = (header - 26.dp).coerceAtLeast(0.dp)).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FittedText("${d.trainingDays.size}", unit * 180, TextWhite, FontWeight.Black, Modifier.alignByBaseline(), font = RewindDisplay)
-                    Column(Modifier.weight(1f).alignBy(androidx.compose.ui.layout.LastBaseline)) {
+                    FittedText("${d.trainingDays.size}", unit * 180, TextWhite, FontWeight.Black, Modifier.alignByBaseline().appearing(.55f), font = RewindDisplay)
+                    Column(Modifier.weight(1f).alignBy(androidx.compose.ui.layout.LastBaseline).appearing(.75f).padding(top = 18.dp)) { // Sous le nom du mois, même en grande police.
                         WholeWords(trPlural(d.trainingDays.size, "jour d’entraînement", "jours d’entraînement"), 24.sp)
                         monthGap(d)?.let { Text(it, color = LampGreen, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp)) }
                     }
                 }
                 Spacer(Modifier.height(unit * 18))
-                PegCalendar(d, unit, sprites, reveal)
+                PegCalendar(d, unit, sprites, time, onFirstPeg)
             }
             val streak: (@Composable (Modifier) -> Unit)? = if (d.longestStreak > 1) { modifier -> WallStat("${d.longestStreak}", tr("jours d’affilée, au mieux"), unit, largeText, modifier) } else null
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp).graphicsLayer {
+                alpha = statsShown(time(), d.trainingDays.size)
+                translationY = 7.dp.toPx() * (1f - alpha)
+            }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 streak?.invoke(Modifier.weight(1f))
                 WallStat(rewindNumber(d.setCount), trPlural(d.setCount, "série en tout", "séries en tout"), unit, largeText, Modifier.weight(1f))
             }
@@ -159,7 +166,8 @@ private fun WholeWords(text: String, size: TextUnit) = BoxWithConstraints {
     val style = TextStyle(color = TextWhite, fontWeight = FontWeight.Bold)
     val fitted = remember(text, size, available, density) {
         val widest = text.split(' ').maxOf { measurer.measure(it, style.copy(fontSize = size), softWrap = false).size.width }
-        if (widest > available) size * (available * .97f / widest) else size
+        // En pixels : avec une grande police, Android n'agrandit pas les petits et les grands textes autant.
+        if (widest > available) with(density) { (size.toPx() * available * .97f / widest).toSp() } else size
     }
     Text(text, style = style.copy(fontSize = fitted, lineHeight = fitted * 1.12f, letterSpacing = 0.sp))
 }
@@ -172,8 +180,23 @@ private fun WallStat(value: String, label: String, unit: Dp, stacked: Boolean, m
     else Row(modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { number(); text(Modifier.weight(1f)) }
 }
 
+/** Où le grand disque doit se poser : le premier jour d'entraînement dans la grille, et le bord ([turn]) d'où il y revient en roulant. */
+internal class PegSpot(val grid: LayoutCoordinates, val center: Offset, val turn: Offset, val side: Float, val number: TextLayoutResult)
+
+/** Un jour d'entraînement : son disque et sa date. */
+internal fun DrawScope.hungDisc(disc: ImageBitmap, number: TextLayoutResult, center: Offset, side: Float, alpha: Float) {
+    sprite(disc, center, side, alpha)
+    drawText(number, topLeft = center - Offset(number.size.width / 2f, number.size.height / 2f), alpha = alpha)
+}
+
+private fun DrawScope.sprite(image: ImageBitmap, center: Offset, side: Float, alpha: Float) {
+    // L'image déborde de l'objet pour contenir son ombre.
+    val box = side * 1.5f
+    drawImage(image, dstOffset = IntOffset((center.x - box / 2).roundToInt(), (center.y - box / 2).roundToInt()), dstSize = IntSize(box.roundToInt(), box.roundToInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
+}
+
 @Composable
-private fun PegCalendar(d: MonthlyRewindData, unit: Dp, sprites: Pair<ImageBitmap, ImageBitmap>?, reveal: () -> Float) {
+private fun PegCalendar(d: MonthlyRewindData, unit: Dp, sprites: Pair<ImageBitmap, ImageBitmap>?, time: () -> Float, onFirstPeg: (PegSpot) -> Unit) {
     val measurer = rememberTextMeasurer(cacheSize = 1)
     val density = LocalDensity.current
     val days = d.month.lengthOfMonth()
@@ -189,30 +212,33 @@ private fun PegCalendar(d: MonthlyRewindData, unit: Dp, sprites: Pair<ImageBitma
             val style = TextStyle(color = Color(0xFFF3F6F5), fontFamily = RewindDisplay, fontWeight = FontWeight.Black, fontSize = with(density) { (side * .48f).toSp() }, shadow = with(density) { Shadow(Color.Black, Offset(0f, 1.5.dp.toPx()), 2.dp.toPx()) })
             d.trainingDays.associateWith { measurer.measure("$it", style) }
         }
+        fun slot(day: Int) = day - 1 + offset
+        fun center(slot: Int, width: Float, row: Float) = Offset((slot % 7 + .5f) * width / 7, (slot / 7 + .5f) * row)
+        val place = Modifier.onGloballyPositioned { grid ->
+            val first = d.trainingDays.minOrNull() ?: return@onGloballyPositioned
+            val number = numbers[first] ?: return@onGloballyPositioned
+            with(density) {
+                val slot = slot(first)
+                // Le bord le plus loin, pour avoir de quoi rouler.
+                val far = slot - slot % 7 + if (slot % 7 >= 3) 0 else 6
+                onFirstPeg(PegSpot(grid, center(slot, grid.size.width.toFloat(), row.toPx()), center(far, grid.size.width.toFloat(), row.toPx()), side.toPx(), number))
+            }
+        }
         Column {
             Row(Modifier.fillMaxWidth()) {
                 DayOfWeek.entries.forEach { Text(it.getDisplayName(java.time.format.TextStyle.NARROW, uiLocale()), Modifier.weight(1f), color = Color(0xFFB9C4BF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
             }
-            Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(row * rows)) {
+            Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(row * rows).then(place)) {
                 val (disc, peg) = sprites ?: return@Canvas
-                val shown = reveal()
-                fun sprite(image: ImageBitmap, center: Offset, side: Float, alpha: Float) {
-                    // L'image déborde de l'objet pour contenir son ombre.
-                    val box = side * 1.5f
-                    drawImage(image, dstOffset = IntOffset((center.x - box / 2).roundToInt(), (center.y - box / 2).roundToInt()), dstSize = IntSize(box.roundToInt(), box.roundToInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
-                }
+                val t = time()
                 var hung = 0
                 for (day in 1..days) {
-                    val slot = day - 1 + offset
-                    val center = Offset((slot % 7 + .5f) * size.width / 7, (slot / 7 + .5f) * row.toPx())
-                    val trained = day in d.trainingDays
-                    val arrived = if (trained) turn(shown, hung++, d.trainingDays.size) else 0f
+                    val center = center(slot(day), size.width, row.toPx())
+                    val arrived = if (day in d.trainingDays) dayHung(t, hung++, d.trainingDays.size) else 0f
                     if (arrived < 1f) sprite(peg, center, side.toPx() * 1.16f, 1f)
                     // Le disque vient de devant et se pose sur sa broche.
-                    if (arrived > 0f) scale(1.5f - .5f * arrived, center) {
-                        sprite(disc, center, side.toPx(), arrived)
-                        numbers[day]?.let { drawText(it, topLeft = center - Offset(it.size.width / 2f, it.size.height / 2f), alpha = arrived) }
-                    }
+                    val number = numbers[day]
+                    if (arrived > 0f && number != null) scale(1.5f - .5f * arrived, center) { hungDisc(disc, number, center, side.toPx(), arrived) }
                 }
             }
         }
@@ -259,7 +285,7 @@ internal fun VolumePage(d: MonthlyRewindData, width: Dp, height: Dp, travel: () 
             val size = unit * (14f + share * .85f).coerceAtMost(56f)
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.graphicsLayer { translationX = -(1f - turn(reveal(), index, shares.size)) * 40.dp.toPx() }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FittedText(name, size, TextWhite, FontWeight.Black, Modifier.weight(1f), font = RewindDisplay)
-                FittedText("${rewindNumber(share)} %", size, LampViolet, FontWeight.Black, font = RewindDisplay)
+                FittedText(percentLabel(rewindNumber(share)), size, LampViolet, FontWeight.Black, font = RewindDisplay)
             }
         }
         if (d.previousVolumeKg > 0) {
@@ -268,7 +294,7 @@ internal fun VolumePage(d: MonthlyRewindData, width: Dp, height: Dp, travel: () 
             Text(when { change > 0 -> tr("%s %% de plus qu’en %s", rewindNumber(change), before); change < 0 -> tr("%s %% de moins qu’en %s", rewindNumber(abs(change)), before); else -> tr("Autant qu’en %s", before) },
                 color = TextWhite, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         }
-        Text(tr("Part des séries. %s répétitions, %s exercices.", rewindNumber(d.reps), d.exerciseCount), color = Quiet, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(tr("Part des séries. %s, %s.", tr("%s répétitions", rewindNumber(d.reps)), trPlural(d.exerciseCount, "%s exercice", "%s exercices")), color = Quiet, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -299,7 +325,7 @@ internal fun StepsPage(d: MonthlyRewindData, width: Dp, height: Dp, activityComp
         FittedText(tr("Et entre les séances ?"), unit * 34, TextWhite, FontWeight.Black, heading = true, font = RewindDisplay)
         if (best >= 0) Column(Modifier.semantics(mergeDescendants = true) {}) {
             FittedText(rewindNumber(most), unit * 90, LampOrange, FontWeight.Black, font = RewindDisplay)
-            Text(tr("pas le %s, ton plus grand jour", d.month.atDay(best + 1).format(DateTimeFormatter.ofPattern("d MMMM", uiLocale()))), color = TextWhite, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+            Text(tr("pas le %s, ton plus grand jour", d.month.atDay(best + 1).format(DateTimeFormatter.ofPattern(dayMonthPattern("MMMM"), uiLocale()))), color = TextWhite, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
         }
         d.averageCalories?.let { Text(tr("%s kcal actives par jour en moyenne", rewindNumber(it)), color = Quiet, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp)) }
         if (!activityComplete) Text(tr("Activité de cet appareil · données partielles"), color = Quiet, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))

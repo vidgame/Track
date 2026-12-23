@@ -86,3 +86,13 @@ internal fun buildMonthlyRewind(
         activityByDate.filter { (_, entry) -> entry.observedInTrack && entry.steps > 0 }.keys.map { it.dayOfMonth }.toSet()
     )
 }
+
+/** Un bilan archivé sans activité, complété par les pas retrouvés depuis dans Santé Connect. Null s'il n'y a rien à ajouter. */
+internal fun MonthlyRewindData.withFoundActivity(activity: List<StepHistoryEntry>): MonthlyRewindData? {
+    if (stepDays > 0 || calorieDays > 0) return null
+    val found = buildMonthlyRewind(emptyList(), emptyList(), activity, month, through)
+    return if (found.stepDays == 0) null else copy(
+        dailySteps = found.dailySteps, averageSteps = found.averageSteps, averageCalories = found.averageCalories,
+        stepDays = found.stepDays, calorieDays = found.calorieDays, observedStepDays = found.observedStepDays
+    )
+}
