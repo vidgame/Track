@@ -1,7 +1,7 @@
 package com.example.gymtracker
 
 /** Declaration order is startup priority; a visible prompt keeps its turn until dismissed. */
-internal enum class StartupPrompt { WhatsNew, RecommendedUpdate, Rewind, DriveRecovery }
+internal enum class StartupPrompt { WhatsNew, RecommendedUpdate, YearRewind, Rewind, DriveRecovery }
 
 internal fun startupChecksComplete(sessionReady: Boolean, checkingUpdate: Boolean, checkingLoginSync: Boolean): Boolean =
     sessionReady && !checkingUpdate && !checkingLoginSync
