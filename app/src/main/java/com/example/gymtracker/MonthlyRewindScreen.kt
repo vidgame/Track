@@ -16,10 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -145,20 +145,19 @@ internal fun MonthlyRewindLibrary(
     if (selected == null && selectedYear == null) Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         RewindSystemBars(darkStatusIcons = false, darkNavigationIcons = false)
         Column(Modifier.fillMaxSize().background(DarkBg).safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Mes rewinds"), Modifier.weight(1f), color = TextWhite, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Mes rewinds"), Modifier.weight(1f).semantics { heading() }, color = TextWhite, fontSize = 34.sp, lineHeight = 40.sp, fontFamily = RewindDisplay)
                 IconButton(onClick = onBack) { Icon(Icons.Rounded.Close, tr("Fermer mes rewinds"), tint = TextWhite) }
             }
-            Text(tr("La barre de chaque mois se charge avec tes jours d’entraînement."), color = TextGray, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp))
             if (months.isEmpty() && years.isEmpty()) {
                 Text(if (restoring) tr("Recherche de tes anciens rewinds…") else tr("Ton premier rewind apparaîtra ici après sa découverte."), color = TextWhite, fontSize = 16.sp, modifier = Modifier.padding(20.dp))
-            } else LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.weight(1f).testTag("rewind-collection"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            } else LazyVerticalGrid(if (LocalConfiguration.current.screenWidthDp < 600) GridCells.Fixed(3) else GridCells.Adaptive(130.dp), Modifier.weight(1f).testTag("rewind-collection"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 fun fullWidth(): LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
                 itemsIndexed(years, key = { _, year -> "year-${year.year}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, year -> YearRewindCard(year, featured = index == 0) { selectedYear = year.year } }
                 months.groupBy { it.first.month.year }.forEach { (year, posters) ->
                     item(key = "heading-$year", span = fullWidth()) {
-                        Text("$year", color = TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp).semantics { heading() })
+                        Text("$year", color = TextWhite, fontSize = 23.sp, fontFamily = RewindDisplay, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
                     }
                     items(posters, key = { "${it.first.month}" }) { (data, _) -> MonthRewindTile(data) { selected = data.month.toString() } }
                 }

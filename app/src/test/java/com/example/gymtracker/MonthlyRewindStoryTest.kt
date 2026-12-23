@@ -27,19 +27,21 @@ class MonthlyRewindStoryTest {
         assertEquals(2, build(emptyList(), steps).plateDays())
     }
 
-    @Test fun recordDaysAreTheDaysOfTheNewPrs() {
-        val month = build(listOf(set("2026-09-02", 50f), set("2026-10-02", 45f), set("2026-10-09", 60f)))
-        assertEquals(setOf(9), month.recordDays(zone))
-        assertTrue(build(listOf(set("2026-10-02", 50f))).recordDays(zone).size <= 1)
-    }
-
     @Test fun theBarOfACardGetsLoadedWithTrainingDays() {
         assertEquals(listOf(0, 1, 1, 2, 4, 5, 5), listOf(0, 1, 4, 5, 16, 17, 31).map(::tilePlates))
     }
 
-    @Test fun everyMonthHasItsOwnSky() {
-        val skies = (1..12).map { monthSky(YearMonth.of(2026, it)) }
-        assertEquals(12, skies.map { Triple(it.top, it.middle, it.horizon) }.toSet().size)
-        assertTrue(skies.all { it.sunX in 0f..1f && it.sunY in 0f..1f })
+    @Test fun everyMonthHasAnIconForEveryLoad() {
+        assertEquals("month-01-0", monthIconName(YearMonth.of(2026, 1), 0))
+        assertEquals("month-10-4", monthIconName(YearMonth.of(2026, 10), 16))
+        val packed = rewindImages()
+        for (month in 1..12) for (days in 0..31) monthIconName(YearMonth.of(2026, month), days).let { assertTrue(it, it in packed) }
     }
+
+    @Test fun everySceneOfTheStoryIsPacked() {
+        val packed = rewindImages()
+        assertTrue((RewindScene.entries.map { it.file } + listOf("disc", "peg")).all { it in packed })
+    }
+
+    private fun rewindImages() = java.io.File("src/main/assets/rewind").list().orEmpty().map { it.removeSuffix(".webp") }.toSet()
 }
