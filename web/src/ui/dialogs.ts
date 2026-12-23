@@ -1,6 +1,7 @@
 // Dialogs of ExerciseDialogs.kt and GoalDialogs.kt (add or edit an exercise, a set, a goal), on native <dialog>.
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
 import { CATEGORIES, EXERCISE_CATALOG, categoryOf, catalogMatchRanges, catalogSearchKey, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
+import { deletionLoss, isTypedName, needsNameToDelete } from "../domain/deletion.ts";
 import { effortLabel, parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
 import { MAX_REPS, MAX_WEIGHT_KG, parseBodyweightLoad, parseWeight } from "../domain/workout.ts";
 import * as store from "../store.ts";
@@ -30,6 +31,26 @@ export function confirmDialog(title: string, text: string, action = "Supprimer")
     const dialog = openDialog(`<h3>${esc(title)}</h3><p class="muted">${esc(text)}</p>
       <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" data-ok>${esc(action)}</button></div>`,
     (d, close) => $("[data-ok]", d).addEventListener("click", () => { answer = true; close(); }));
+    dialog.addEventListener("close", () => resolve(answer));
+  });
+}
+
+/** Before deleting an exercise: what is lost and, for a long history, its name to type. */
+export function deleteExerciseDialog(exercise: Exercise): Promise<boolean> {
+  const sets = store.data().records.filter(r => r.exerciseId === exercise.id).length;
+  const loss = deletionLoss(exercise.name, sets);
+  if (!needsNameToDelete(sets)) return confirmDialog("Supprimer l'exercice ?", loss);
+  return new Promise(resolve => {
+    let answer = false;
+    const dialog = openDialog(`<h3>Supprimer l'exercice ?</h3><p class="muted">${esc(loss)}</p>
+      <form method="dialog">
+        <label class="field"><span>Pour confirmer, tape le nom de l’exercice</span><input type="text" name="confirm-name" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary" data-ok disabled>Supprimer</button></div>
+      </form>`, (d, close) => {
+      const input = $<HTMLInputElement>("input", d), ok = $<HTMLButtonElement>("[data-ok]", d);
+      input.addEventListener("input", () => { ok.disabled = !isTypedName(input.value, exercise.name); });
+      onSubmit($<HTMLFormElement>("form", d), () => { if (isTypedName(input.value, exercise.name)) { answer = true; close(); } });
+    });
     dialog.addEventListener("close", () => resolve(answer));
   });
 }

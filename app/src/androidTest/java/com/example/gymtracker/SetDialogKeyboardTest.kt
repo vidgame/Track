@@ -161,6 +161,18 @@ class SetDialogKeyboardTest {
         compose.runOnIdle { org.junit.Assert.assertEquals(1, closed) }
     }
 
+    /** Long historique : le nom débloque « Supprimer », qui reste visible au-dessus du clavier. */
+    @Test fun deleteExerciseAsksForItsName() {
+        var deleted = 0
+        compose.setContent { MaterialTheme { DeleteExerciseDialog("Développé couché", 31, { deleted++ }, {}) } }
+        compose.onNodeWithText("31 séries", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Supprimer").assertIsNotEnabled()
+        assertVisible("Supprimer", listOf("Nom de l’exercice"))
+        compose.onNodeWithText("Nom de l’exercice").performTextInput("developpe couche")
+        compose.onNodeWithText("Supprimer").assertIsEnabled().performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(1, deleted) }
+    }
+
     @Test fun newExercise() {
         compose.setContent { MaterialTheme { PremiumAddExerciseDialog({}, { _, _, _, _ -> }) } }
         assertVisible("Créer", listOf("Rechercher un exercice"))

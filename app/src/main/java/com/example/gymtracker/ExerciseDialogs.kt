@@ -243,7 +243,7 @@ fun DeleteConfirmationDialog(title: String, message: String, onConfirm: () -> Un
  * changer de zone de défilement à son ouverture ferait perdre de vue le champ en cours de saisie.
  */
 @Composable
-private fun KeyboardAwareDialog(onDismissRequest: () -> Unit, content: @Composable (compact: Boolean) -> Unit) {
+internal fun KeyboardAwareDialog(onDismissRequest: () -> Unit, content: @Composable (compact: Boolean) -> Unit) {
     val dismiss by rememberUpdatedState(onDismissRequest)
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     // Largeurs d'une fenêtre Android ordinaire, sur téléphone et sur tablette.

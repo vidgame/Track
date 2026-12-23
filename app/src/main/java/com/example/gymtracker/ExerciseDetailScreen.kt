@@ -46,7 +46,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     var mediaRecord by rememberSaveable(stateSaver = MediaRecordSaver) { mutableStateOf<Record?>(null) }
     var recordToShare by remember { mutableStateOf<Record?>(null) }
     val records by remember(viewModel, exercise.id) { viewModel.getRecords(exercise.id) }.collectAsState(initial = emptyList())
-    var showLogDialog by rememberSaveable { mutableStateOf(false) }; var showAnalysis by remember { mutableStateOf(false) }; var showEditDialog by rememberSaveable { mutableStateOf(false) }; var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showLogDialog by rememberSaveable { mutableStateOf(false) }; var showAnalysis by remember { mutableStateOf(false) }; var showEditDialog by rememberSaveable { mutableStateOf(false) }; var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var recordToEdit by rememberSaveable(stateSaver = MediaRecordSaver) { mutableStateOf<Record?>(null) }; var recordToDelete by remember { mutableStateOf<Record?>(null) }; var showRecordOptions by remember { mutableStateOf<Record?>(null) }
     var chartMode by remember { mutableStateOf(ChartMode.PROGRESSION) }
     var selectedChartRange by remember(exercise.id) { mutableStateOf<ChartRange?>(null) }
@@ -235,7 +235,7 @@ fun ExerciseDetailScreen(exercise: Exercise, viewModel: GymViewModel, onDismiss:
     if (showAnalysis) TrackAnalysisDialog(viewModel, exercise, onBack = { showAnalysis = false })
     if (showLogDialog) PremiumLogDialog(exercise = exercise, existingRecord = recordToEdit, defaultBodyweightKg = viewModel.bodyweightKg.value, onDismiss = { showLogDialog = false; recordToEdit = null }, onSave = { r -> if(recordToEdit!=null) viewModel.updateRecord(r) else viewModel.addRecord(r); showLogDialog = false; recordToEdit = null })
     if (showEditDialog) EditExerciseDialog(currentName = exercise.name, currentCategory = exercise.category, currentIsBodyweight = exercise.isBodyweight, currentBodyweightKg = exercise.bodyweightKg, onDismiss = { showEditDialog = false }, onConfirm = { n, c, isBw, bw -> viewModel.editExercise(exercise, n, c, isBw, bw); showEditDialog = false; onDismiss() } )
-    if (showDeleteConfirm) DeleteConfirmationDialog(tr("Supprimer l'exercice ?"), tr("Cette action effacera tout l'historique associé."), { viewModel.deleteExercise(exercise); showDeleteConfirm = false; onDismiss() }, { showDeleteConfirm = false })
+    if (showDeleteConfirm) DeleteExerciseDialog(exercise.name, records.size, { viewModel.deleteExercise(exercise); showDeleteConfirm = false; onDismiss() }, { showDeleteConfirm = false })
     recordToDelete?.let { rec -> DeleteConfirmationDialog(tr("Supprimer ce record ?"), tr("Voulez-vous vraiment effacer cette performance ?"), { viewModel.deleteRecord(rec); recordToDelete = null }, { recordToDelete = null }) }
     showRecordOptions?.let { rec ->
         RecordActionDialog(
