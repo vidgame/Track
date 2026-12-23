@@ -274,6 +274,8 @@ for (const [screen, size] of [["phone", { width: 412, height: 839 }], ["computer
     await expect(dialog).toContainText(`Développé couché : ${bench.length} séries`);
     const name = dialog.getByLabel("tape le nom de l’exercice"), confirm = dialog.getByRole("button", { name: "Supprimer" });
     await expect(confirm).toBeDisabled();
+    // Red, not the blue of the other main buttons: it deletes.
+    await expect(confirm).toHaveCSS("background-color", "rgb(224, 107, 107)");
     await name.fill("Développé");
     await expect(confirm).toBeDisabled();
     // Enter does not get around it, and cancelling keeps everything.
@@ -295,7 +297,8 @@ for (const [screen, size] of [["phone", { width: 412, height: 839 }], ["computer
     await page.locator("main [data-delete]").click();
     await expect(dialog).toContainText("Squat : 30 séries");
     await expect(dialog.locator("input")).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Supprimer" }).click();
+    await expect(confirm).toHaveCSS("background-color", "rgb(224, 107, 107)");
+    await confirm.click();
     await expect(page).not.toHaveURL(/#e\/2$/);
   });
 }

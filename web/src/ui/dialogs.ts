@@ -29,7 +29,7 @@ export function confirmDialog(title: string, text: string, action = "Supprimer")
   return new Promise(resolve => {
     let answer = false;
     const dialog = openDialog(`<h3>${esc(title)}</h3><p class="muted">${esc(text)}</p>
-      <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" data-ok>${esc(action)}</button></div>`,
+      <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary${action === "Supprimer" ? " danger" : ""}" data-ok>${esc(action)}</button></div>`,
     (d, close) => $("[data-ok]", d).addEventListener("click", () => { answer = true; close(); }));
     dialog.addEventListener("close", () => resolve(answer));
   });
@@ -45,7 +45,7 @@ export function deleteExerciseDialog(exercise: Exercise): Promise<boolean> {
     const dialog = openDialog(`<h3>Supprimer l'exercice ?</h3><p class="muted">${esc(loss)}</p>
       <form method="dialog">
         <label class="field"><span>Pour confirmer, tape le nom de l’exercice</span><input type="text" name="confirm-name" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary" data-ok disabled>Supprimer</button></div>
+        <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary danger" data-ok disabled>Supprimer</button></div>
       </form>`, (d, close) => {
       const input = $<HTMLInputElement>("input", d), ok = $<HTMLButtonElement>("[data-ok]", d);
       input.addEventListener("input", () => { ok.disabled = !isTypedName(input.value, exercise.name); });
