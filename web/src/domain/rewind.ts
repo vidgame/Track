@@ -46,56 +46,78 @@ export function pendingRewindMonth(today: string, viewed: Iterable<YearMonth>): 
   return new Set(viewed).has(previous) ? null : previous;
 }
 
-export function buildMonthlyRewind(exercises: Exercise[], records: WorkoutRecord[], month: YearMonth, today: string, timeZone?: string): MonthlyRewind {
-  const through = lastDay(month) < today ? lastDay(month) : today;
+/** A set kept for a rewind, with its local day and its volume (bodyweight included). */
+export interface RewindSet { record: WorkoutRecord; exercise: Exercise; day: string; volumeKg: number }
+
+export function rewindSets(exercises: Exercise[], records: WorkoutRecord[], through: string, timeZone?: string): RewindSet[] {
   const byId = new Map(exercises.map(e => [e.id, e]));
-  const date = (r: WorkoutRecord) => dayKey(r.date, timeZone);
-  const valid = records.filter(r => byId.has(r.exerciseId) && r.reps > 0 && Number.isFinite(r.weight)
+  return records.flatMap(record => {
+    const exercise = byId.get(record.exerciseId);
     // A negative load (assistance): a real bodyweight set, counted as the others.
-    && (r.weight >= 0 || byId.get(r.exerciseId)!.isBodyweight) && Number.isFinite(r.bodyweightKg) && date(r) <= through);
-  const current = valid.filter(r => monthOf(date(r)) === month);
-  const previousMonth = addMonths(month, -1);
-  const previous = valid.filter(r => monthOf(date(r)) === previousMonth);
-  const volume = (rows: WorkoutRecord[]) => rows.reduce((sum, row) => {
-    const bodyweight = byId.get(row.exerciseId)!.isBodyweight ? Math.max(row.bodyweightKg, 0) : 0;
+    if (!exercise || record.reps <= 0 || !Number.isFinite(record.weight) || (record.weight < 0 && !exercise.isBodyweight)
+      || !Number.isFinite(record.bodyweightKg)) return [];
+    const day = dayKey(record.date, timeZone);
+    if (day > through) return [];
+    const bodyweight = exercise.isBodyweight ? Math.max(record.bodyweightKg, 0) : 0;
     // Without a recorded bodyweight, an assistance does not make the volume negative.
-    return sum + Math.max(row.weight + bodyweight, 0) * row.reps;
-  }, 0);
-  const days = [...new Set(current.map(r => Number(date(r).slice(8))))].sort((a, b) => a - b);
-  let streak = 0, longest = 0, last = -2;
-  for (const day of days) {
-    streak = day === last + 1 ? streak + 1 : 1;
-    longest = Math.max(longest, streak);
-    last = day;
+    return [{ record, exercise, day, volumeKg: Math.max(record.weight + bodyweight, 0) * record.reps }];
+  });
+}
+
+export const totalVolume = (sets: RewindSet[]) => sets.reduce((sum, s) => sum + s.volumeKg, 0);
+
+/** Number of sets per key, the most frequent first. */
+export function countBy<K>(sets: RewindSet[], key: (set: RewindSet) => K): [K, number][] {
+  const counts = new Map<K, number>();
+  for (const s of sets) counts.set(key(s), (counts.get(key(s)) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]);
+}
+
+/** Records beaten since `start`, one per exercise, biggest gain first. The reference is everything done before; a first
+ * observation is a baseline, not a PR. */
+export function rewindRecords(sets: RewindSet[], start: string): RewindRecord[] {
+  const groups = new Map<number, { exercise: Exercise; rows: WorkoutRecord[]; before: number }>();
+  for (const { exercise, record, day } of sets) {
+    let group = groups.get(exercise.id);
+    if (!group) groups.set(exercise.id, group = { exercise, rows: [], before: -Infinity });
+    if (day < start) group.before = Math.max(group.before, calculatePerformance(exercise, record)); else group.rows.push(record);
   }
-  // One all-time record per exercise. A first observation is a baseline, not a PR.
-  const firstOfMonth = `${month}-01`;
-  const groups = new Map<number, WorkoutRecord[]>();
-  for (const r of current) { const g = groups.get(r.exerciseId); if (g) g.push(r); else groups.set(r.exerciseId, [r]); }
   const prs: RewindRecord[] = [];
-  for (const [id, rows] of groups) {
-    const exercise = byId.get(id)!;
+  for (const { exercise, rows, before } of groups.values()) {
+    if (!rows.length) continue;
     const perf = (r: WorkoutRecord) => calculatePerformance(exercise, r);
-    const before = valid.filter(r => r.exerciseId === id && date(r) < firstOfMonth);
     const earliest = rows.reduce((a, b) => b.date < a.date || (b.date === a.date && b.id < a.id) ? b : a);
-    const baseline = before.length ? Math.max(...before.map(perf)) : perf(earliest);
+    const baseline = before > -Infinity ? before : perf(earliest);
     const best = rows.reduce((a, b) => perf(b) > perf(a) ? b : a);
     const performance = perf(best);
     if (performance > baseline && Number.isFinite(performance)) {
       prs.push({ exercise, record: best, gainPercent: baseline > 0 ? (performance / baseline - 1) * 100 : null });
     }
   }
-  prs.sort((a, b) => (b.gainPercent ?? 0) - (a.gainPercent ?? 0));
-  const categories = new Map<string, number>();
-  for (const r of current) { const c = byId.get(r.exerciseId)!.category; categories.set(c, (categories.get(c) ?? 0) + 1); }
+  return prs.sort((a, b) => (b.gainPercent ?? 0) - (a.gainPercent ?? 0));
+}
+
+export function buildMonthlyRewind(exercises: Exercise[], records: WorkoutRecord[], month: YearMonth, today: string, timeZone?: string): MonthlyRewind {
+  const through = lastDay(month) < today ? lastDay(month) : today;
+  const valid = rewindSets(exercises, records, through, timeZone);
+  const current = valid.filter(s => monthOf(s.day) === month);
+  const previousMonth = addMonths(month, -1);
+  const previous = valid.filter(s => monthOf(s.day) === previousMonth);
+  const days = [...new Set(current.map(s => Number(s.day.slice(8))))].sort((a, b) => a - b);
+  let streak = 0, longest = 0, last = -2;
+  for (const day of days) {
+    streak = day === last + 1 ? streak + 1 : 1;
+    longest = Math.max(longest, streak);
+    last = day;
+  }
   return {
     month, through, trainingDays: days, setCount: current.length,
-    reps: current.reduce((sum, r) => sum + r.reps, 0),
-    volumeKg: volume(current), previousVolumeKg: volume(previous),
-    previousTrainingDays: new Set(previous.map(date)).size,
-    exerciseCount: new Set(current.map(r => r.exerciseId)).size,
-    categories: [...categories].sort((a, b) => b[1] - a[1]),
-    records: prs,
+    reps: current.reduce((sum, s) => sum + s.record.reps, 0),
+    volumeKg: totalVolume(current), previousVolumeKg: totalVolume(previous),
+    previousTrainingDays: new Set(previous.map(s => s.day)).size,
+    exerciseCount: new Set(current.map(s => s.exercise.id)).size,
+    categories: countBy(current, s => s.exercise.category),
+    records: rewindRecords(valid, `${month}-01`),
     longestStreak: longest,
   };
 }

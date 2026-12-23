@@ -2,6 +2,7 @@
 // launch of a new month, and kept in "Mes rewinds" from the profile. The phone's steps page needs its pedometer: the
 // site shows the five other pages.
 import { buildMonthlyRewind, hasActivity, isEligible, lengthOfMonth, pendingRewindMonth, rewindMonths, type MonthlyRewind, type YearMonth } from "../domain/rewind.ts";
+import { buildYearRewind, isYearEligible, rewindYears, yearRewindSeason } from "../domain/yearRewind.ts";
 import { dayKey } from "../domain/history.ts";
 import * as store from "../store.ts";
 import * as cloud from "../cloud/session.ts";
@@ -9,6 +10,7 @@ import { pref, setPref } from "../storage.ts";
 import { openDialog } from "./dialogs.ts";
 import { $, esc, icon } from "./dom.ts";
 import { weightLabel } from "./exercise.ts";
+import { yearRewindCard, yearRewindDialog } from "./yearRewind.ts";
 
 const ACCENTS = ["#C3FF74", "#B5A0FF", "#FFC56E", "#76D9FF", "#C3FF74"];
 const CATEGORY_COLORS = ["#B5A0FF", "#76D9FF", "#FF96BF", "#FFC56E"];
@@ -22,6 +24,7 @@ const plural = (n: number, one: string, other: string) => n < 2 ? one : other;
 
 const owner = () => cloud.currentAccount()?.uid ?? "guest";
 const viewedKey = () => `rewind.viewed.${owner()}`;
+const viewedYearsKey = () => `rewind.years.${owner()}`;
 const today = () => dayKey(Date.now());
 
 function summary(month: YearMonth) {
@@ -29,8 +32,28 @@ function summary(month: YearMonth) {
   return buildMonthlyRewind(s.exercises, s.records, month, today());
 }
 
+/** At launch: the year from December 25 to January 30, then the month just finished. */
+export function offerRewinds() {
+  if (!offerYearRewind()) offerMonthlyRewind();
+}
+
+/** The rewind of the holidays, once per account and browser; tells whether it is shown. */
+function offerYearRewind() {
+  const key = viewedYearsKey(), viewed = pref<number[]>(key, []);
+  const year = yearRewindSeason(today());
+  if (year == null || viewed.includes(year) || document.querySelector("dialog[open]")) return false;
+  const s = store.data();
+  const data = buildYearRewind(s.exercises, s.records, year, today());
+  if (!isYearEligible(data)) return false;
+  const screen = location.hash;
+  yearRewindDialog(data, () => setPref(key, [...viewed, year].slice(-24)))
+    // In January, the rewind of December follows, unless the user went to another screen (browser's back button).
+    .addEventListener("close", () => { if (location.hash === screen) offerMonthlyRewind(); });
+  return true;
+}
+
 /** On the first launch of a month, the month just finished, once per account and browser (as on the phone). */
-export function offerMonthlyRewind() {
+function offerMonthlyRewind() {
   const viewed = pref<YearMonth[]>(viewedKey(), []);
   const month = pendingRewindMonth(today(), viewed);
   if (!month || document.querySelector("dialog[open]")) return;
@@ -39,19 +62,28 @@ export function offerMonthlyRewind() {
   rewindStory(data, () => setPref(viewedKey(), [...viewed, month].slice(-24)));
 }
 
-/** "Mes rewinds": every completed month with sustained training, most recent first. */
+/** "Mes rewinds": the years, then every completed month with sustained training, most recent first. */
 export function rewindLibrary() {
   const s = store.data();
   const months = rewindMonths(s.exercises, s.records, today()).slice(0, 36);
+  const years = rewindYears(s.exercises, s.records, today());
   openDialog(`<div class="rewind-library">
       <div class="rewind-library-top"><h3>Mes rewinds</h3><button type="button" class="icon-btn plain" data-close aria-label="Fermer mes rewinds">${icon("close")}</button></div>
-      <p class="muted">Retrouve le bilan de chacun de tes mois d’entraînement.</p>
-      ${months.length ? `<div class="rewind-months">${months.map(m => `<button type="button" class="rewind-month" data-month="${m}">${icon("sparkle")}<span>${esc(capitalized(monthName(m)))}</span>${icon("chevron")}</button>`).join("")}</div>`
+      <p class="muted">Tes bilans, mois après mois.</p>
+      ${months.length || years.length ? `<div class="rewind-months">${years.map((year, i) => yearRewindCard(year, i === 0)).join("")}${months.map(m => `<button type="button" class="rewind-month" data-month="${m}">${icon("sparkle")}<span>${esc(capitalized(monthName(m)))}</span>${icon("chevron")}</button>`).join("")}</div>`
         : `<p class="muted rewind-empty">Ton premier rewind apparaîtra ici après un mois d’entraînement régulier (au moins 4 jours sur deux semaines).</p>`}
     </div>`, (d, close) => {
     d.classList.add("rewind-library-dialog");
     d.addEventListener("click", event => {
-      const month = (event.target as Element).closest<HTMLElement>("[data-month]")?.dataset.month;
+      const target = event.target as Element;
+      const month = target.closest<HTMLElement>("[data-month]")?.dataset.month;
+      const year = target.closest<HTMLElement>("[data-year]")?.dataset.year;
+      const screen = location.hash;
+      if (year) {
+        close();
+        yearRewindDialog(years.find(y => y.year === Number(year))!)
+          .addEventListener("close", () => { if (location.hash === screen) rewindLibrary(); });
+      }
       if (month) { close(); rewindStory(summary(month), () => rewindLibrary()); }
     });
   });

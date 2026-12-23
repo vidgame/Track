@@ -19,6 +19,7 @@ test("no accessibility problem on the first visit", async ({ page }) => {
   expect(found, found.join("\n")).toEqual([]);
 });
 
+// Three tests rather than one: together they ran for almost 30 s, the limit of a test.
 test("no accessibility problem with data", async ({ page }) => {
   await importDemo(page);
   const found: string[] = [];
@@ -27,7 +28,13 @@ test("no accessibility problem with data", async ({ page }) => {
     await page.waitForTimeout(300);
     found.push(...await problems(page, screen));
   }
-  // Dialogs: each one the screens open.
+  expect(found, found.join("\n")).toEqual([]);
+});
+
+test("no accessibility problem in the dialogs", async ({ page }) => {
+  await importDemo(page);
+  const found: string[] = [];
+  // Each one the screens open.
   const dialogs: [string, string, string][] = [
     ["#", "main [data-add]", "nouvel exercice"],
     ["#e/1", "main [data-add]", "nouvelle série"],
@@ -45,6 +52,12 @@ test("no accessibility problem with data", async ({ page }) => {
     await page.locator(opener).first().click();
     found.push(...await dialogProblems(page, `${screen} ${label}`));
   }
+  expect(found, found.join("\n")).toEqual([]);
+});
+
+test("no accessibility problem in the searches and the actions of a set", async ({ page }) => {
+  await importDemo(page);
+  const found: string[] = [];
   // The search for the exercise of a goal, and the search of the home screen.
   await page.goto("./#r");
   await page.locator("main [data-add-goal]").click();
