@@ -526,7 +526,7 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
             val recalculated = withContext(Dispatchers.Default) { buildMonthlyRewind(workouts.first, workouts.second, activity, month) }
             check(vm.mediaAccountOwner == owner) { tr("Le compte a changé.") }
             recalculated
-        }) { showRewindLibrary = false; showProfileDialog = true }
+        }, loadWorkouts = { vm.rewindWorkouts(owner) }) { showRewindLibrary = false; showProfileDialog = true }
     }
     if (showTrackAnalysis) key(vm.mediaAccountOwner) {
         TrackAnalysisDialog(vm, onBack = { showTrackAnalysis = false; showProfileDialog = true })

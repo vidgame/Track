@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
@@ -136,28 +138,49 @@ internal fun MonthlyRewindLaunch(state: MonthlyRewindLaunchState) {
 }
 
 @Composable
-internal fun MonthlyRewindLibrary(owner: String, onRecalculate: (suspend (YearMonth) -> MonthlyRewindData)? = null, onBack: () -> Unit) {
+internal fun MonthlyRewindLibrary(
+    owner: String, onRecalculate: (suspend (YearMonth) -> MonthlyRewindData)? = null,
+    loadWorkouts: (suspend () -> Pair<List<Exercise>, List<Record>>)? = null, onBack: () -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val archive = remember(context, owner) { MonthlyRewindArchive(context.getSharedPreferences("monthly_rewinds", android.content.Context.MODE_PRIVATE), owner) }
-    val months by produceState(emptyList<YearMonth>(), archive) {
-        value = withContext(Dispatchers.IO) { archive.months().filter { archive.read(it)?.hasActivity() == true } }
+    var months by remember(archive) { mutableStateOf(emptyList<YearMonth>()) }
+    var years by remember(archive) { mutableStateOf(emptyList<YearRewindData>()) }
+    var restoring by remember(archive) { mutableStateOf(loadWorkouts != null) }
+    LaunchedEffect(archive) {
+        suspend fun reload() {
+            val (savedMonths, savedYears) = withContext(Dispatchers.IO) { archive.months().filter { archive.read(it)?.hasActivity() == true } to archive.years() }
+            months = savedMonths
+            years = savedYears
+        }
+        reload()
+        try {
+            if (loadWorkouts != null) {
+                restoreMissingRewinds(archive, months.toSet(), years, loadWorkouts)
+                reload()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { /* Les bilans archivés restent affichés ; nouvel essai à la prochaine ouverture. */ }
+        finally { restoring = false }
     }
+    var selectedYear by rememberSaveable(owner) { mutableStateOf<Int?>(null) }
     var selected by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var revision by remember(owner) { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    if (selected == null) Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    if (selected == null && selectedYear == null) Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(28.dp)).background(RewindInk).padding(24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Mes rewinds"), Modifier.weight(1f), color = RewindWhite, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 IconButton(onClick = onBack) { Icon(Icons.Rounded.Close, tr("Fermer mes rewinds"), tint = RewindWhite) }
             }
-            Text(tr("Retrouve les bilans que tu as déjà découverts."), color = RewindMuted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 20.dp))
-            if (months.isEmpty()) {
-                Text(tr("Ton premier rewind apparaîtra ici après sa découverte."), color = RewindMuted, modifier = Modifier.padding(vertical = 20.dp))
+            Text(tr("Tes bilans, mois après mois."), color = RewindMuted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 20.dp))
+            if (months.isEmpty() && years.isEmpty()) {
+                Text(if (restoring) tr("Recherche de tes anciens rewinds…") else tr("Ton premier rewind apparaîtra ici après sa découverte."), color = RewindMuted, modifier = Modifier.padding(vertical = 20.dp))
             } else {
-                LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(years, key = { _, year -> year.year }) { index, year -> YearRewindCard(year, featured = index == 0) { selectedYear = year.year } }
                     items(months) { month ->
                         Surface(onClick = { selected = month.toString() }, shape = RoundedCornerShape(18.dp), color = RewindWhite.copy(alpha = .06f)) {
                             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -188,8 +211,38 @@ internal fun MonthlyRewindLibrary(owner: String, onRecalculate: (suspend (YearMo
                 }
             })) { selected = null }
     }
+    years.firstOrNull { it.year == selectedYear }?.let { data ->
+        YearRewindScreen(data, onRecalculate = if (loadWorkouts == null || busy) null else ({
+            busy = true
+            scope.launch {
+                try {
+                    val (exercises, records) = loadWorkouts()
+                    val activity = PedometerManager.history.toList()
+                    val updated = withContext(Dispatchers.Default) { buildYearRewind(exercises, records, activity, data.year) }
+                    check(withContext(Dispatchers.IO) { archive.saveYear(updated) }) { tr("Enregistrement impossible.") }
+                    years = years.map { if (it.year == updated.year) updated else it }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { error = tr("Recalcul impossible. Le bilan précédent est conservé.") }
+                finally { busy = false }
+            }
+        })) { selectedYear = null }
+    }
     error?.let { AlertDialog(onDismissRequest = { error = null }, title = { Text(tr("Rewind")) }, text = { Text(it) },
         confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } }) }
+}
+
+/** Recalcule sans notification les bilans perdus avec l'app, à partir des séries du compte. */
+private suspend fun restoreMissingRewinds(
+    archive: MonthlyRewindArchive, months: Set<YearMonth>, years: List<YearRewindData>,
+    loadWorkouts: suspend () -> Pair<List<Exercise>, List<Record>>
+) {
+    // Les pas de l'appareil arrivent de Santé Connect après l'ouverture : les attendre un peu, sans bloquer.
+    withTimeoutOrNull(5_000) { snapshotFlow { PedometerManager.initialHistoryLoadFinished.value }.first { it } }
+    val (exercises, records) = loadWorkouts()
+    val activity = PedometerManager.history.toList()
+    val firstObserved = withContext(Dispatchers.IO) { archive.firstObserved() }
+    val restored = withContext(Dispatchers.Default) { restorableRewinds(exercises, records, activity, months, years.associateBy { it.year }, firstObserved) }
+    check(withContext(Dispatchers.IO) { archive.restore(restored, PedometerManager::activityCovers) })
 }
 
 @Composable

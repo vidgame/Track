@@ -252,6 +252,7 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         }
 
         val rewind = rememberMonthlyRewindLaunch(vm)
+        val yearRewind = rememberYearRewindLaunch(vm)
         val owner = vm.mediaAccountOwner
         val driveStates by DriveMediaBackup.states.collectAsState()
         // Reading the stored state parses JSON preferences: never during composition.
@@ -264,15 +265,17 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
         val pendingPrompts = buildSet {
             if (installedWhatsNew != null) add(StartupPrompt.WhatsNew)
             if (showRecommendedUpdate && updateState is AppUpdateGateState.Recommended) add(StartupPrompt.RecommendedUpdate)
+            if (yearRewind.data != null) add(StartupPrompt.YearRewind)
             if (rewind.summary != null || rewind.error) add(StartupPrompt.Rewind)
             if (drivePending.isNotEmpty() && drivePending != handledDrive) add(StartupPrompt.DriveRecovery)
         }
-        val prompt = nextStartupPrompt(activePrompt, pendingPrompts, whatsNewChecked && rewind.ready && startupChecksDone)
+        val prompt = nextStartupPrompt(activePrompt, pendingPrompts, whatsNewChecked && rewind.ready && yearRewind.ready && startupChecksDone)
         SideEffect { activePrompt = prompt }
         val canShowStartupPrompt = vm.syncConflict.value == null && vm.localWriteFailure.value == null
         DriveMediaBackupBinding(if (vm.isRealAccount) owner else null,
             showRecoveryPrompt = canShowStartupPrompt && prompt == StartupPrompt.DriveRecovery,
             onRecoveryPromptHandled = { handledDrive = drivePending })
+        if (canShowStartupPrompt && prompt == StartupPrompt.YearRewind) yearRewind.data?.let { YearRewindScreen(it, onClose = yearRewind.dismiss) }
         if (canShowStartupPrompt && prompt == StartupPrompt.Rewind) MonthlyRewindLaunch(rewind)
 
         if (canShowStartupPrompt && prompt == StartupPrompt.RecommendedUpdate) {
