@@ -8,7 +8,7 @@ import { calculatePerformance } from "../domain/workout.ts";
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
 import * as store from "../store.ts";
 import { confirmDialog, goalDialog, openDialog, recordActionDialog, recordDialog } from "./dialogs.ts";
-import { $, esc, icon } from "./dom.ts";
+import { $, esc, icon, num } from "./dom.ts";
 import { categoryThumb } from "./home.ts";
 import { weightLabel } from "./exercise.ts";
 
@@ -269,7 +269,7 @@ export function recordSheet(exercise: Exercise, record: WorkoutRecord, performan
   recordActionDialog(exercise, record, {
     label: `${weightLabel(exercise, record)} x ${record.reps}`,
     personalRecord: true,
-    performance: `${Math.trunc(performance)} kg`,
+    performance: `${num(performance, 1)} kg`,
     category: exercise.category,
     title: exercise.name,
     onEdit: () => recordDialog(exercise, record),

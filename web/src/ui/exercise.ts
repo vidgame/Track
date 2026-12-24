@@ -104,7 +104,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
         return `<button class="log" data-record="${r.id}">
           <span class="log-when${latest ? " latest" : ""}">${esc(relativeTime(r.date))}${flags(r)}</span>
           <span class="log-set"><b>${esc(weightLabel(exercise, r))}</b><span class="x"> x ${r.reps}</span>${effort(r)}${medalHtml(medalOf(r))}</span>
-          <span class="log-perf">Performance : ${Math.trunc(perfOf(r))} kg</span>
+          <span class="log-perf">Performance : ${num(perfOf(r), 1)} kg</span>
         </button>`;
       }
       const best = d.records.reduce((b, r) => perfOf(r) > perfOf(b) ? r : b);
@@ -121,7 +121,7 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
         ${open ? d.records.map(r => `<button class="setrow" data-record="${r.id}">
           <span class="grow"><span class="log-when small">${esc(clockTime(r.date))}${flags(r)}</span>
             <span class="log-set"><b>${esc(weightLabel(exercise, r))} x ${r.reps}</b>${effort(r)}${medalHtml(medalOf(r))}</span>
-            <span class="log-perf">Performance : ${Math.trunc(perfOf(r))} kg</span></span>${icon("chevron")}</button>`).join("") : ""}
+            <span class="log-perf">Performance : ${num(perfOf(r), 1)} kg</span></span>${icon("chevron")}</button>`).join("") : ""}
       </div>`;
     }).join("") : `<div class="empty"><b>Aucune série enregistrée</b>Ajoute ta première série avec le bouton +.</div>`}
     </section></div>

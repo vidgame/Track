@@ -120,6 +120,35 @@ test("pro mode: an invalid RIR is refused, a valid one is saved", async ({ page 
   await expect(page.locator("dialog[open] input[name=effort]")).toHaveValue("2");
 });
 
+test("equivalent sets show the same performance, to the tenth, in the history and the record", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("button", { name: "Saisie libre" }).click();
+  await dialog.locator("input[name=name]").fill("Presse");
+  await dialog.getByRole("button", { name: "Jambes" }).click();
+  await dialog.getByRole("button", { name: "Créer" }).click();
+  // Issue 113: both sets are a maximum on 8 reps, 70 × (1 + 8/30).
+  for (const [reps, rpe] of [["6", "8"], ["8", "10"]]) {
+    await page.getByRole("button", { name: "Nouvelle série" }).click();
+    await dialog.locator("input[name=weight]").fill("70");
+    await dialog.locator("input[name=reps]").fill(reps);
+    await dialog.getByRole("switch", { name: "Mode pro" }).setChecked(true);
+    await dialog.getByRole("button", { name: "RPE", exact: true }).click();
+    await dialog.locator("input[name=effort]").fill(rpe);
+    await dialog.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await page.locator(".daycard-head").click();
+  await expect(page.locator(".setrow .log-perf")).toHaveText(["Performance : 88,7 kg", "Performance : 88,7 kg"]);
+
+  await page.getByRole("link", { name: "Fermer" }).click();
+  await page.getByRole("link", { name: "Records" }).click();
+  await page.getByRole("link", { name: "Mes records" }).click();
+  await page.locator(".pr-card").click();
+  await expect(dialog).toContainText("88,7 kg");
+});
+
 test("a goal linked to an exercise is validated automatically", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Ajouter" }).click();
