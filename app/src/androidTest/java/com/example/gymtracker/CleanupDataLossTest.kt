@@ -3,8 +3,6 @@ package com.example.gymtracker
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
@@ -24,10 +22,7 @@ class CleanupDataLossTest {
     private suspend fun withStore(block: suspend (FirebaseFirestore, CloudBackupStore, String) -> Unit) {
         assumeTrue("Dedicated local Firestore emulator required",
             InstrumentationRegistry.getArguments().getString("firestoreEmulator") == "true")
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
-            .setProjectId("demo-track-cloud").setApplicationId("1:123456789:android:cleanuptest")
-            .setApiKey("test-only-api-key").build(), "cleanup-test-${UUID.randomUUID()}")
+        val app = newEmulatorApp("cleanuptest")
         val firestore = FirebaseFirestore.getInstance(app)
         firestore.useEmulator("10.0.2.2", 8088)
         firestore.firestoreSettings = FirebaseFirestoreSettings.Builder().setPersistenceEnabled(false).build()
@@ -41,14 +36,14 @@ class CleanupDataLossTest {
         }
     }
 
-    @Test fun cleanupOnlyReclaimsQueuedIdsAndProcessesAtMostThreePerPass(): Unit = runBlocking {
+    @Test fun cleanupOnlyReclaimsQueuedIdsAndProcessesAtMostTenPerPass(): Unit = runBlocking {
         withStore { firestore, store, uid ->
             val user = firestore.collection("users").document(uid)
             val published = store.publish(uid, WorkoutSnapshot(), store.read(uid)).revision
             assertTrue(published.isNotBlank())
             val active = store.read(uid).activeBackupId!!
             val backups = user.collection("backups")
-            val queued = (1..5).map { "retired-$it" }
+            val queued = (1..12).map { "retired-$it" }
             queued.forEachIndexed { index, id ->
                 val backup = backups.document(id)
                 backup.set(archiveMetadata(index)).waitForTest()
@@ -61,18 +56,18 @@ class CleanupDataLossTest {
 
             store.reclaimRetiredBackups(uid)
 
-            queued.take(3).forEach { id ->
+            queued.take(10).forEach { id ->
                 assertFalse("queued backup $id should be fully removed", backups.document(id).get().waitForTest().exists())
             }
-            queued.drop(3).forEach { id ->
-                assertTrue("only three queue entries are reclaimed per pass", backups.document(id).get().waitForTest().exists())
+            queued.drop(10).forEach { id ->
+                assertTrue("only ten queue entries are reclaimed per pass", backups.document(id).get().waitForTest().exists())
             }
             assertTrue("active backup must survive even when mistakenly queued", backups.document(active).get().waitForTest().exists())
             assertTrue("unqueued history must survive", historical.get().waitForTest().exists())
             assertTrue(historical.collection("records").document("row").get().waitForTest().exists())
             val remaining = user.get().waitForTest().get("retired_backups") as List<*>
             assertEquals(3, remaining.size)
-            assertTrue(remaining.containsAll(listOf(queued[3], queued[4], active)))
+            assertTrue(remaining.containsAll(queued.drop(10) + active))
 
             store.reclaimRetiredBackups(uid)
             queued.forEach { id -> assertFalse(backups.document(id).get().waitForTest().exists()) }
