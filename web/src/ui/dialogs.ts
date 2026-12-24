@@ -389,8 +389,8 @@ export function recordDialog(exercise: Exercise, existing?: WorkoutRecord) {
     });
     $("[data-info]", d).addEventListener("click", () => infoDialog("Mode pro : RIR et RPE", [
       "Note l'effort de ta série avec l'une des deux échelles : RIR = répétitions que tu aurais encore pu faire (RIR 2 = il en restait 2) ; RPE = effort ressenti sur 10 (RPE 10 = plus aucune répétition possible, RPE 8 = il en restait 2).",
-      "Ta marge est ajoutée aux répétitions faites pour le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7. Au-delà de 4 répétitions en réserve (RPE inférieur à 6), seules 4 sont comptées.",
-      "⚠️ Évaluer sa marge est difficile : une mauvaise estimation fausse ton 1RM estimé. Ce mode est fait pour les pratiquants expérimentés.",
+      "Ta marge est ajoutée aux répétitions faites pour la performance et le 1RM estimé : 100 kg × 5 à RIR 2 compte comme 100 kg × 7. Au-delà de 4 répétitions en réserve (RPE inférieur à 6), seules 4 sont comptées.",
+      "⚠️ Évaluer sa marge est difficile : une mauvaise estimation fausse tes records et ton 1RM estimé. Ce mode est fait pour les pratiquants expérimentés.",
     ]));
     onSubmit(form, async () => {
       const error = $(".error", d);

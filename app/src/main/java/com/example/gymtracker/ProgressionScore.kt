@@ -59,7 +59,7 @@ internal fun calculateProgressionScore(
     return ProgressionScore(floor(progressions.sumOf { it.points } + 0.00001).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt(), progressions)
 }
 
-/** Répétitions maximales (faites + en réserve) prises en compte par le 1RM estimé. */
+/** Répétitions maximales du 1RM estimé ; la réserve ne fait jamais dépasser ce total. */
 internal const val MAX_ESTIMATED_REPS = 12
 
 /**
@@ -70,11 +70,21 @@ internal const val MAX_ESTIMATED_REPS = 12
 internal const val MAX_COUNTED_RESERVE = 4
 
 /**
+ * Répétitions d'une série menée à l'échec : faites + en réserve (RIR, ou 10 − RPE). La réserve compte
+ * pour 4 au plus ([MAX_COUNTED_RESERVE]) et ne porte jamais le total au-delà de 12 : plus loin, Epley
+ * n'est plus fiable. Une série de plus de 12 répétitions, ou sans RIR ni RPE, garde ses répétitions.
+ */
+internal val Record.countedReps: Float
+    get() {
+        val reserve = (repsInReserve?.takeIf { it.isFinite() && it > 0f } ?: 0f).coerceAtMost(MAX_COUNTED_RESERVE.toFloat())
+        return maxOf(reps.toFloat(), minOf(reps + reserve, MAX_ESTIMATED_REPS.toFloat()))
+    }
+
+/**
  * 1RM estimé commun à Android et au PC (voir docs/estimation-1rm.md) : Epley sur 1 à 12
  * répétitions ; au poids du corps, il faut le poids enregistré dans la série.
  * Avec un RIR ou un RPE (mode pro), les répétitions en réserve s'ajoutent aux répétitions
- * faites : 100 kg × 5 à RIR 2 compte comme 100 kg × 7 menés à l'échec. La réserve compte pour
- * 4 au plus ([MAX_COUNTED_RESERVE]) et le total est plafonné à 12 répétitions.
+ * faites : 100 kg × 5 à RIR 2 compte comme 100 kg × 7 menés à l'échec ([countedReps]).
  * Null quand la série ne permet pas d'estimation.
  */
 internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
@@ -83,9 +93,6 @@ internal fun estimatedOneRepMax(exercise: Exercise, record: Record): Double? {
         if (!record.bodyweightKg.isFinite() || record.bodyweightKg <= 0f) return null
         maxOf(0.0, record.bodyweightKg.toDouble() + record.weight)
     } else record.weight.toDouble()
-    // Plafonné à 12 au total : au-delà, Epley n'est plus fiable (même raison que la limite des répétitions).
-    val reserve = (record.repsInReserve?.toDouble()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0)
-        .coerceAtMost(MAX_COUNTED_RESERVE.toDouble())
-    val reps = minOf(record.reps + reserve, MAX_ESTIMATED_REPS.toDouble())
+    val reps = record.countedReps.toDouble()
     return if (reps == 1.0) load else load * (1 + reps / 30.0)
 }

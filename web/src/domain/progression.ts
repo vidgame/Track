@@ -1,6 +1,7 @@
 // Progression score and estimated 1RM (ProgressionScore.kt, docs/estimation-1rm.md).
-import { groupBy, repsInReserve, type Exercise, type WorkoutRecord } from "./model.ts";
+import { groupBy, type Exercise, type WorkoutRecord } from "./model.ts";
 import { dayKey } from "./history.ts";
+import { MAX_ESTIMATED_REPS, countedReps } from "./workout.ts";
 
 export interface ProgressionLevel { title: string; minimumPoints: number }
 export const PROGRESSION_LEVELS: ProgressionLevel[] = [
@@ -11,11 +12,6 @@ export const PROGRESSION_LEVELS: ProgressionLevel[] = [
   { title: "Athlète", minimumPoints: 1000 },
 ];
 
-/** Reps (done + in reserve) counted at most by the estimated 1RM. */
-export const MAX_ESTIMATED_REPS = 12;
-/** Reps in reserve counted at most (RIR 4, RPE 6). */
-export const MAX_COUNTED_RESERVE = 4;
-
 /** Estimated 1RM shared by Android and the PC: Epley on 1 to 12 reps; null when the set allows no estimate. */
 export function estimatedOneRepMax(exercise: Exercise, record: WorkoutRecord): number | null {
   if (!Number.isInteger(record.reps) || record.reps < 1 || record.reps > MAX_ESTIMATED_REPS || !Number.isFinite(record.weight)) return null;
@@ -25,9 +21,7 @@ export function estimatedOneRepMax(exercise: Exercise, record: WorkoutRecord): n
     // Kotlin adds a Double and a Float: the same binary32 values here.
     load = Math.max(0, Math.fround(record.bodyweightKg) + Math.fround(record.weight));
   } else load = Math.fround(record.weight);
-  const reserveRaw = repsInReserve(record);
-  const reserve = Math.min(reserveRaw != null && Number.isFinite(reserveRaw) && reserveRaw > 0 ? reserveRaw : 0, MAX_COUNTED_RESERVE);
-  const reps = Math.min(record.reps + reserve, MAX_ESTIMATED_REPS);
+  const reps = countedReps(record);
   return reps === 1 ? load : load * (1 + reps / 30);
 }
 

@@ -24,11 +24,11 @@ internal fun EstimationMethodsDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MethodSection(
                     tr("Performance (records, médailles, objectifs)"),
-                    tr("Formule d'Epley : charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions. Ainsi, un exercice fait uniquement en séries longues a quand même un record.")
+                    tr("Formule d'Epley : charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions. Ainsi, un exercice fait uniquement en séries longues a quand même un record. En mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites (4 au plus, sans dépasser 12 au total) : 100 kg × 5 à RIR 2 compte comme 100 kg × 7.")
                 )
                 MethodSection(
                     tr("1RM estimé (score de progression, analyse PC)"),
-                    tr("Même formule, mais seulement de 1 à 12 répétitions : au-delà, l'estimation est trop imprécise. Un record de 15 répétitions ou plus n'entre donc pas dans le score de progression. En mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites (4 au plus, sans dépasser 12 au total) : 100 kg × 5 à RIR 2 compte comme 100 kg × 7.")
+                    tr("Même formule, mais seulement de 1 à 12 répétitions : au-delà, l'estimation est trop imprécise. Un record de 15 répétitions ou plus n'entre donc pas dans le score de progression. En mode pro, le RIR ou le RPE compte de la même façon.")
                 )
                 MethodSection(
                     tr("Exercices au poids du corps"),
