@@ -117,6 +117,16 @@ class FavoritesSyncTest {
         assertEquals(setOf(2), cloudFavoritesToAdopt(changed, remote, null))
     }
 
+    @Test fun aRemovedFavoriteStaysRemovedWithRirOrRpe() {
+        // Une série avec un RPE donne une empreinte v5 : elle couvre aussi les favoris.
+        val pro = workouts.copy(records = listOf(record(1).copy(rpe = 8f), record(2), record(3)), favoriteRecordIds = setOf(1, 2))
+        val previous = pro.fingerprint()
+        assertTrue(previous.startsWith("v5:"))
+        assertEquals(emptySet<Int>(), cloudFavoritesToAdopt(pro.copy(favoriteRecordIds = setOf(2)), pro, previous))
+        // Retiré sur un autre appareil : il ne revient pas depuis ce téléphone.
+        assertEquals(setOf(2), restoredFavoriteIds(pro.records, pro.copy(favoriteRecordIds = setOf(2)), setOf(1, 2), previous))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun favoriteWithoutSetIsRejected() {
         workouts.copy(favoriteRecordIds = setOf(42)).validate()

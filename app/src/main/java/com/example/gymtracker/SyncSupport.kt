@@ -23,6 +23,13 @@ internal fun preservedFavoriteIds(
 }
 
 /**
+ * Vrai si la dernière synchronisation couvrait déjà les favoris. L'empreinte v5 (RIR / RPE) est venue
+ * après la v4 et les couvre aussi : sans elle, un favori retiré reviendrait dès qu'une série a un RIR ou un RPE.
+ */
+internal fun favoritesWereSynced(previousFingerprint: String?): Boolean =
+    previousFingerprint != null && (previousFingerprint.startsWith("v4:") || previousFingerprint.startsWith("v5:"))
+
+/**
  * Favoris après un téléchargement. Sans favoris dans le cloud (ancienne version), ceux du
  * téléphone sont conservés. Si la dernière synchronisation ne couvrait pas encore les favoris,
  * ceux du téléphone n'ont jamais été envoyés : ils sont ajoutés à ceux du cloud.
@@ -33,7 +40,7 @@ internal fun restoredFavoriteIds(
 ): Set<Int> {
     val preserved = preservedFavoriteIds(localRecords, remote.records, localFavorites)
     val cloud = remote.favoriteRecordIds ?: return preserved
-    return if (previousFingerprint?.startsWith("v4:") == true) cloud else cloud + preserved
+    return if (favoritesWereSynced(previousFingerprint)) cloud else cloud + preserved
 }
 
 /**
@@ -43,7 +50,7 @@ internal fun restoredFavoriteIds(
  * Seules les séries identiques des deux côtés (identifiant, exercice, date) sont reprises.
  */
 internal fun cloudFavoritesToAdopt(local: WorkoutSnapshot, remote: WorkoutSnapshot, previousFingerprint: String?): Set<Int> {
-    if (previousFingerprint?.startsWith("v4:") == true) return emptySet()
+    if (favoritesWereSynced(previousFingerprint)) return emptySet()
     val cloud = remote.favoriteRecordIds.orEmpty()
     return preservedFavoriteIds(local.records, remote.records, cloud) - local.favoriteRecordIds.orEmpty()
 }

@@ -202,6 +202,8 @@ internal fun ProfileSettings(
     onToggleSync: (Boolean) -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
+    /** null : aucune copie à récupérer, la ligne n'est pas affichée. */
+    onRestoreCopies: (() -> Unit)?,
     onExport: () -> Unit,
     onAdminModeration: () -> Unit,
     exportBusy: Boolean = false
@@ -248,6 +250,10 @@ internal fun ProfileSettings(
                 ProfileActionRow(tr("Sauvegarder maintenant"), Icons.Rounded.CloudUpload, NeonBlue, onBackup, navigation = false)
                 ProfileRowDivider()
                 ProfileActionRow(tr("Récupérer du cloud"), Icons.Rounded.CloudDownload, NeonOrange, onRestore, navigation = false)
+                if (onRestoreCopies != null) {
+                    ProfileRowDivider()
+                    ProfileActionRow(tr("Récupérer une ancienne copie"), Icons.Rounded.Restore, NeonOrange, onRestoreCopies, navigation = false)
+                }
                 if (canExport) {
                     ProfileRowDivider()
                     ProfileActionRow(if (exportBusy) tr("Export en cours…") else tr("Exporter mes données"),

@@ -8,6 +8,8 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="admin_github_prefs.xml" />
     <exclude domain="file" path="set-media/" />
+    <!-- Photos de physique : jamais dans la sauvegarde Google du téléphone. -->
+    <exclude domain="file" path="physique-photos/" />
     <exclude domain="sharedpref" path="drive_media_backup.xml" />
     <!--
    <include domain="sharedpref" path="."/>

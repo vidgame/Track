@@ -7,13 +7,14 @@ import { parseWeight } from "../domain/workout.ts";
 import * as cloud from "../cloud/session.ts";
 import { isUpToDate, syncLabel } from "../cloud/sync-engine.ts";
 import * as store from "../store.ts";
+import { dataSummary, summaryLabel } from "../domain/copies.ts";
 import { restoreCopies } from "../storage.ts";
 import { confirmDialog, openDialog, showSyncConflict } from "./dialogs.ts";
 import { analysisDialog } from "./analysis.ts";
 import { rewindLibrary } from "./rewind.ts";
 import { $, errorText, esc, icon, inputNum, onSubmit, siteLinks, toast, versionLabel } from "./dom.ts";
 
-const summary = (s: Snapshot) => `${s.exercises.length} exercice(s), ${s.records.length} série(s), ${s.goals.length} objectif(s)`;
+const summary = (s: Snapshot) => summaryLabel(dataSummary(s));
 export const fullDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 /** The terms checkbox of the sign-in card, kept while the card is redrawn. */
 let legalChecked = false;
@@ -24,14 +25,14 @@ let installPrompt: (Event & { prompt: () => Promise<void> }) | null = null;
 addEventListener("beforeinstallprompt", event => { event.preventDefault(); installPrompt = event as typeof installPrompt; });
 export const installed = () => matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
-async function replaceWith(next: Snapshot, source: string, what: string) {
+async function replaceWith(next: Snapshot, source: string, what: string, done = "Données importées ✅") {
   const current = store.data();
   const text = isEmptySnapshot(current)
     ? `${what} : ${summary(next)}.`
-    : `${what} : ${summary(next)}. Elles remplacent les données de ce navigateur (${summary(current)}). Une copie de ces dernières est conservée ci-dessous.`;
+    : `${what} : ${summary(next)}. Elles remplacent les données de ce navigateur (${summary(current)}). Une copie de ces dernières est gardée dans les paramètres.${cloud.currentAccount() ? " Le cloud et tes autres appareils suivront à la prochaine synchronisation." : ""}`;
   if (!await confirmDialog("Remplacer les données ?", text, "Remplacer")) return;
   await store.replaceAll(next, source);
-  toast("Données importées ✅");
+  toast(done);
 }
 
 /** Imports a Track export (the phone's JSON file), after asking: from the settings, a drop on the page or "Open with". */
@@ -194,12 +195,12 @@ function drawSettings(main: HTMLElement) {
   drawCopies(main);
 }
 
-/** The copies kept before an import, in the `.copies` element of the screen. */
+/** The copies kept before a replacement, in the `.copies` element of the screen. */
 export function drawCopies(main: HTMLElement) {
-  restoreCopies().then(copies => {
+  restoreCopies(cloud.currentAccount()?.uid ?? null).then(copies => {
     if (!copies.length) return;
-    $(".copies", main).innerHTML = `<h2 class="overline">COPIES AVANT IMPORT</h2><section class="card flat">${copies.map(c => `
-      <div class="row"><span class="grow">${esc(fullDate.format(c.at))}<small>Avant : ${esc(c.source)} · ${esc(summary(c.snapshot))}</small></span>
+    $(".copies", main).innerHTML = `<h2 class="overline">ANCIENNES COPIES</h2><section class="card flat">${copies.map(c => `
+      <div class="row"><span class="grow">${esc(fullDate.format(c.at))}<small>${c.owner ? "Cloud, remplacé par ce navigateur" : `Ce navigateur, avant : ${esc(c.source)}`} · ${esc(summary(c.snapshot))}</small></span>
       <button class="btn" data-restore="${esc(c.key)}">Restaurer</button></div>`).join("")}</section>`;
     copiesShown = copies;
   }).catch(() => {});
@@ -255,7 +256,7 @@ export function profileView(main: HTMLElement, page: "profile" | "settings" = "p
     else if (t.closest("[data-rewinds]")) rewindLibrary();
     else if (t.closest("[data-restore]")) {
       const copy = copiesShown.find(c => c.key === t.closest<HTMLElement>("[data-restore]")!.dataset.restore);
-      if (copy) await replaceWith(copy.snapshot, "restauration d’une copie", "Copie du " + fullDate.format(copy.at));
+      if (copy) await replaceWith(copy.snapshot, "restauration d’une copie", "Copie du " + fullDate.format(copy.at), "Copie récupérée ✅");
     }
     else if (t.closest("[data-install]")) {
       if (installPrompt) { await installPrompt.prompt(); installPrompt = null; }

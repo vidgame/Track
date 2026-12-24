@@ -19,6 +19,8 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 
 **Corrections**
 
+- Données différentes entre ce navigateur et le cloud : Track compare les deux versions (exercices, séries, objectifs, dernière série) et demande de confirmer avant de remplacer l’une par l’autre. La sauvegarde cloud remplacée est gardée dans ce navigateur et se récupère depuis les paramètres.
+- Un favori retiré ne revient plus après une synchronisation quand une série a un RIR ou un RPE.
 - Mode pro : la performance tient compte du RIR ou du RPE, comme le 1RM estimé. 70 kg × 6 à RPE 8 et 70 kg × 8 à RPE 10 affichent la même performance (records, médailles, courbe et objectifs).
 - La performance s’affiche au dixième dans l’historique et la fiche d’un record, comme sur la courbe et sur le téléphone (88,7 kg au lieu de 88 kg).
 - Un appui sur la courbe d’un exercice pendant qu’elle se redessine (juste après l’ouverture de l’écran, surtout sur un téléphone lent) était perdu : il ouvre maintenant la séance touchée.

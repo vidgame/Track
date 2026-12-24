@@ -509,6 +509,15 @@ fun DashboardScreen(vm: GymViewModel, onSearchModeChanged: (Boolean) -> Unit = {
         onToggleSync = { enabled -> vm.toggleAutoSync(enabled) },
         onManualSync = { vm.triggerSync() },
         onRestore = { vm.restoreFromCloud() },
+        loadRestoreCopies = vm::restoreCopies,
+        onRestoreCopy = { at ->
+            // L'écran est reconstruit pendant le remplacement : le résultat s'affiche donc hors de la fiche profil.
+            val app = context.applicationContext
+            vm.restoreCopy(at) { result ->
+                val message = result.fold({ tr("Copie récupérée.") }, { userMessage(it, tr("Récupération impossible. Réessaie plus tard.")) })
+                android.widget.Toast.makeText(app, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        },
         onUpdateBodyweight = { vm.updateBodyweightKg(it) },
         onMediaClick = { showProfileDialog = false; showMediaLibrary = true },
         onRewindClick = { showProfileDialog = false; showRewindLibrary = true },

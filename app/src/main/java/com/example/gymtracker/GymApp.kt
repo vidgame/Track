@@ -5,8 +5,6 @@ import androidx.compose.ui.semantics.semantics
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -51,21 +49,11 @@ fun GymApp(vm: GymViewModel, timerScreenRequests: StateFlow<Int>, pedometerScree
     }
     LocalWriteFailureDialog(vm)
     vm.syncConflict.value?.let { revision ->
-        AlertDialog(
-            onDismissRequest = vm::dismissSyncConflict,
-            title = { Text(tr("Sauvegardes différentes")) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(vm.syncConflictMessage.value ?: tr("Le téléphone et le cloud contiennent des données différentes. Choisis la version à conserver. Une copie des données remplacées sera conservée."))
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { vm.dismissSyncConflict(); vm.triggerSync(revision) }) {
-                        Text(tr("Remplacer le cloud par le téléphone"))
-                    }
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { vm.dismissSyncConflict(); vm.restoreFromCloud() }) {
-                        Text(tr("Remplacer le téléphone par le cloud"))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = vm::dismissSyncConflict) { Text(tr("Plus tard")) } }
+        SyncConflictDialog(
+            revision, vm.syncConflictMessage.value, vm.syncConflictContents.value,
+            onKeepPhone = { vm.dismissSyncConflict(); vm.triggerSync(revision) },
+            onKeepCloud = { vm.dismissSyncConflict(); vm.restoreFromCloud() },
+            onLater = vm::dismissSyncConflict
         )
     }
     val isLoggedIn by vm.isLoggedIn

@@ -149,14 +149,33 @@ interface WorkoutDao {
     }
 
     @Transaction
-    suspend fun restoreWorkoutData(exercises: List<Exercise>, records: List<Record>, preferences: String) {
-        // Keep a recoverable copy before a user-requested cloud restore.
-        val backupKey = "before_restore:${System.currentTimeMillis()}"
-        putAccountState(AccountState(backupKey, WorkoutSnapshot(exerciseSnapshot(), recordSnapshot()).toJson()))
-        putAccountState(AccountState("${backupKey}:preferences", accountValue("current_preferences") ?: "{}"))
+    suspend fun restoreWorkoutData(exercises: List<Exercise>, records: List<Record>, preferences: String, automatic: Boolean = true) {
+        // Keep a recoverable copy of the phone before anything is replaced (RestoreCopies.kt).
+        val current = WorkoutSnapshot(exerciseSnapshot(), recordSnapshot())
+        val currentPreferences = accountValue("current_preferences") ?: "{}"
+        val goals = runCatchingCancellable { parseGoals(org.json.JSONObject(currentPreferences).optString("goals_data", "[]")) }.getOrDefault(emptyList())
+        saveRestoreCopy(current.toJson(), currentPreferences, restoreCopyInfo(
+            accountValue("owner") ?: GUEST_ACCOUNT,
+            if (automatic) RestoreCopyOrigin.AUTOMATIC else RestoreCopyOrigin.PHONE,
+            current.copy(goals = goals).summary()
+        ))
         replaceWorkoutData(exercises, records)
         putAccountState(AccountState("pending_preferences", preferences))
-        staleRestoreBackupKeys(restoreBackupKeys()).forEach { removeAccountState(it) }
+    }
+
+    /** Adds one copy and removes the oldest ones, together. [renewed]: copies of the same content, replaced by this one. */
+    @Transaction
+    suspend fun saveRestoreCopy(workouts: String, preferences: String, info: String, renewed: List<Long> = emptyList()) {
+        val existing = restoreBackupKeys().toSet()
+        var at = System.currentTimeMillis()
+        while ("before_restore:$at" in existing) at++
+        putAccountState(AccountState("before_restore:$at", workouts))
+        putAccountState(AccountState("before_restore:$at:preferences", preferences))
+        putAccountState(AccountState("before_restore:$at:info", info))
+        renewed.forEach { old -> listOf("", ":preferences", ":info").forEach { removeAccountState("before_restore:$old$it") } }
+        // Only the small info rows are read back: the copies themselves can be large.
+        val values = restoreBackupKeys().associateWith { key -> if (key.endsWith(":info")) accountValue(key) else null }
+        staleRestoreCopies(values).forEach { removeAccountState(it) }
     }
 
     /** Archived values that may reference a profile picture file (account preferences). */
@@ -169,6 +188,10 @@ interface WorkoutDao {
 
     @Query("SELECT `key` FROM account_state WHERE `key` LIKE 'before_restore:%'")
     suspend fun restoreBackupKeys(): List<String>
+
+    /** Accounts already used on this phone, other than the loaded one (see switchAccount). */
+    @Query("SELECT `key` FROM account_state WHERE `key` LIKE 'workouts:%'")
+    suspend fun archivedAccountKeys(): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertExercises(exercises: List<Exercise>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertRecords(records: List<Record>)
@@ -206,7 +229,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun workoutDao(): WorkoutDao
 }
 
-/** Number of copies kept before a cloud restore (each one is a complete local snapshot). */
+/** Number of copies kept per account and per kind, automatic or requested (each one is a complete snapshot). */
 internal const val KEPT_RESTORE_BACKUPS = 3
 
 /** Keys of the oldest before_restore copies (data and preferences), beyond the most recent ones. */

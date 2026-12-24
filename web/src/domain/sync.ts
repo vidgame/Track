@@ -106,7 +106,7 @@ export async function decideSync(
   // Before profile backups existed, the baseline covered only workouts: such a download keeps the local profile.
   if (remote.snapshot.currentBodyweightKg == null && previousFingerprint === await fingerprint(withoutProfile(local))) return "DOWNLOAD";
   // A baseline made before favorites were synchronized only covered the workouts: the download merges them.
-  if (previousFingerprint != null && !previousFingerprint.startsWith("v4:")) {
+  if (previousFingerprint != null && !favoritesWereSynced(previousFingerprint)) {
     if (previousFingerprint === await fingerprint(withoutFavorites(local))) return "DOWNLOAD";
     if (remote.snapshot.currentBodyweightKg == null && previousFingerprint === await fingerprint(withoutProfile(withoutFavorites(local)))) return "DOWNLOAD";
   }
@@ -229,18 +229,24 @@ export function preservedFavoriteIds(localRecords: WorkoutRecord[], remoteRecord
   return out;
 }
 
-/** Favorites after a download: the cloud wins once this device has synchronized its own favorites (v4 baseline). */
+/**
+ * True when the last sync already covered the favorites. v5 (RIR / RPE) came after v4 and covers them too: without it,
+ * a removed favorite came back as soon as one set had a RIR or a RPE.
+ */
+export const favoritesWereSynced = (previousFingerprint: string | null) => /^v[45]:/.test(previousFingerprint ?? "");
+
+/** Favorites after a download: the cloud wins once this device has synchronized its own favorites. */
 export function restoredFavoriteIds(localRecords: WorkoutRecord[], remote: Snapshot, localFavorites: Iterable<number>, previousFingerprint: string | null): Set<number> {
   const preserved = preservedFavoriteIds(localRecords, remote.records, localFavorites);
   if (remote.favoriteRecordIds == null) return preserved;
   const cloud = new Set(remote.favoriteRecordIds);
-  if (previousFingerprint?.startsWith("v4:")) return cloud;
+  if (favoritesWereSynced(previousFingerprint)) return cloud;
   return new Set([...cloud, ...preserved]);
 }
 
 /** Cloud favorites to take before a sync, while this device never synchronized its favorites. */
 export function cloudFavoritesToAdopt(local: Snapshot, remote: Snapshot, previousFingerprint: string | null): Set<number> {
-  if (previousFingerprint?.startsWith("v4:")) return new Set();
+  if (favoritesWereSynced(previousFingerprint)) return new Set();
   const mine = new Set(local.favoriteRecordIds ?? []);
   return new Set([...preservedFavoriteIds(local.records, remote.records, remote.favoriteRecordIds ?? [])].filter(id => !mine.has(id)));
 }
