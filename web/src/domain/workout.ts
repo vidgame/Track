@@ -1,5 +1,5 @@
 // Calculations of WorkoutData.kt and WorkoutLogic.kt (same names, same rules).
-import { MAX_RIR, type Exercise, type Goal, type WorkoutRecord } from "./model.ts";
+import { MAX_RIR, repsInReserve, type Exercise, type Goal, type WorkoutRecord } from "./model.ts";
 import { isValidRpe } from "./effort.ts";
 
 /** Epley. A single rep is worth its load (calculate1RM). */
@@ -13,10 +13,24 @@ export function calculateBodyweight1RM(bodyweightKg: number, addedWeightKg: numb
   return calculate1RM(Math.max(0, bodyweightKg + addedWeightKg), reps);
 }
 
-/** "Performance" of a set: Epley with no rep limit (records, medals, goals). Not the estimated 1RM. */
+/** Reps of the estimated 1RM at most; the reserve never takes the total beyond. */
+export const MAX_ESTIMATED_REPS = 12;
+/** Reps in reserve counted at most (RIR 4, RPE 6). */
+export const MAX_COUNTED_RESERVE = 4;
+
+/** Reps of a set taken to failure (Record.countedReps): done + in reserve, 4 at most and never beyond 12 in total.
+ * A set of more than 12 reps, or without RIR or RPE, keeps its reps. */
+export function countedReps(record: WorkoutRecord): number {
+  const raw = repsInReserve(record);
+  const reserve = Math.min(raw != null && Number.isFinite(raw) && raw > 0 ? raw : 0, MAX_COUNTED_RESERVE);
+  return Math.max(record.reps, Math.min(record.reps + reserve, MAX_ESTIMATED_REPS));
+}
+
+/** "Performance" of a set (records, medals, goals): Epley with no rep limit. The reserve of the pro mode counts as in
+ * the estimated 1RM: 70 kg × 6 at RPE 8 is worth 70 kg × 8 at RPE 10, so a set shows the same figure everywhere. */
 export function calculatePerformance(exercise: Exercise, record: WorkoutRecord): number {
-  if (!exercise.isBodyweight) return calculate1RM(record.weight, record.reps);
-  return calculateBodyweight1RM(record.bodyweightKg > 0 ? record.bodyweightKg : 0, record.weight, record.reps);
+  if (!exercise.isBodyweight) return calculate1RM(record.weight, countedReps(record));
+  return calculateBodyweight1RM(record.bodyweightKg > 0 ? record.bodyweightKg : 0, record.weight, countedReps(record));
 }
 
 /** Kotlin's Float.toString for the usual weights: always a decimal point ("80.0", "72.5"). */
@@ -85,7 +99,7 @@ export function recordMatchesGoal(goal: Goal, exercise: Exercise, record: Workou
     const bodyweight = Number.isFinite(record.bodyweightKg) && record.bodyweightKg > 0 ? record.bodyweightKg
       : Number.isFinite(exercise.bodyweightKg) && exercise.bodyweightKg > 0 ? exercise.bodyweightKg : null;
     if (bodyweight == null) return record.weight >= goal.targetWeight && record.reps >= goal.targetReps;
-    return f32(calculateBodyweight1RM(bodyweight, record.weight, record.reps)) >=
+    return f32(calculateBodyweight1RM(bodyweight, record.weight, countedReps(record))) >=
       f32(calculateBodyweight1RM(bodyweight, goal.targetWeight, goal.targetReps));
   }
   return f32(calculatePerformance(exercise, record)) >= f32(calculate1RM(goal.targetWeight, goal.targetReps));

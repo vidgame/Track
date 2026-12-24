@@ -2,7 +2,7 @@
 // the raw sets as JSON, in one text file the user attaches in a chat. Same layout, rules and wording as Android
 // (AnalysisExportBuilderTest.kt is ported in analysis.test.ts). The site has no pedometer: no daily activity.
 import type { Exercise, Goal, WorkoutRecord } from "./model.ts";
-import { calculate1RM, calculateBodyweight1RM, calculatePerformance } from "./workout.ts";
+import { calculate1RM, calculateBodyweight1RM, calculatePerformance, countedReps } from "./workout.ts";
 import { estimatedOneRepMax } from "./progression.ts";
 import { dayKey } from "./history.ts";
 
@@ -179,7 +179,7 @@ function goalRatio(goal: Goal, exercise: Exercise, record: WorkoutRecord): numbe
     const bodyweight = Number.isFinite(record.bodyweightKg) && record.bodyweightKg > 0 ? record.bodyweightKg
       : Number.isFinite(exercise.bodyweightKg) && exercise.bodyweightKg > 0 ? exercise.bodyweightKg : null;
     if (bodyweight == null) return null;
-    done = calculateBodyweight1RM(bodyweight, record.weight, record.reps);
+    done = calculateBodyweight1RM(bodyweight, record.weight, countedReps(record));
     target = calculateBodyweight1RM(bodyweight, goal.targetWeight, goal.targetReps);
   } else {
     done = calculatePerformance(exercise, record);
@@ -307,7 +307,7 @@ export function buildAnalysisData(source: AnalysisSource, period: AnalysisPeriod
   line(); line("## Comment lire ces données"); line();
   line("- Une série est une ligne de données ; une séance est un jour avec au moins une série.");
   line("- 1RM estimé : formule d'Epley, charge × (1 + répétitions / 30), seulement sur les séries de 1 à 12 répétitions. Au poids du corps, la charge est le poids du corps enregistré dans la série plus le lest ; sans poids enregistré, la série n'est pas estimée. « — » : aucune série estimable.");
-  line("- RIR / RPE (facultatifs) : répétitions encore possibles (RIR) ou effort ressenti sur 10 (RPE, RIR = 10 − RPE). Pour le 1RM estimé, les répétitions en réserve s'ajoutent aux répétitions faites, 4 au plus et 12 au total.");
+  line("- RIR / RPE (facultatifs) : répétitions encore possibles (RIR) ou effort ressenti sur 10 (RPE, RIR = 10 − RPE). Pour le 1RM estimé et les objectifs, les répétitions en réserve s'ajoutent aux répétitions faites, 4 au plus et 12 au total.");
   line("- Objectifs : la progression compare la meilleure série à la cible avec la formule d'Epley sans limite de répétitions, comme l'app pour valider un objectif (au poids du corps, avec le poids du corps de la série). Un objectif exact doit être réalisé tel quel : pas de pourcentage.");
   line("- Volume : charge × répétitions, en kg.");
   line("- Les données sont un instantané local à la date d'export, pas une connexion en direct.");

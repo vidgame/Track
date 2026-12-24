@@ -112,9 +112,8 @@ test("pro mode: an invalid RIR is refused, a valid one is saved", async ({ page 
   await expect(log).toBeHidden();
 
   await expect(page.locator(".log")).toContainText("RIR 2");
-  // As on Android, the Performance curve stays plain Epley (100 × (1 + 5/30)): the reserve only
-  // feeds the estimated 1RM of the progression score.
-  await expect(page.getByTestId("workout-progression-chart")).toContainText("116,7");
+  // As on Android, the reserve counts in the Performance: 100 × (1 + (5 + 2)/30).
+  await expect(page.getByTestId("workout-progression-chart")).toContainText("123,3");
   await page.locator(".log").click();
   await page.locator("dialog[open]").getByRole("button", { name: "Modifier" }).click();
   await expect(page.locator("dialog[open]").getByRole("switch", { name: "Mode pro" })).toBeChecked();

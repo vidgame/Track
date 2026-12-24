@@ -150,7 +150,7 @@ private fun goalRatio(goal: Goal, exercise: Exercise, record: Record): Double? {
     val (done, target) = if (exercise.isBodyweight) {
         val bodyweight = record.bodyweightKg.takeIf { it.isFinite() && it > 0f }
             ?: exercise.bodyweightKg.takeIf { it.isFinite() && it > 0f } ?: return null
-        calculateBodyweight1RM(bodyweight, record.weight, record.reps) to calculateBodyweight1RM(bodyweight, goal.targetWeight, goal.targetReps)
+        calculateBodyweight1RM(bodyweight, record.weight, record.countedReps) to calculateBodyweight1RM(bodyweight, goal.targetWeight, goal.targetReps)
     } else calculatePerformance(exercise, record) to calculate1RM(goal.targetWeight, goal.targetReps)
     return if (target > 0f) done.toDouble() / target else null
 }
@@ -296,7 +296,7 @@ internal fun buildAnalysisData(
         append("\n## ").append(tr("Comment lire ces données")).append("\n\n")
         append("- ").append(tr("Une série est une ligne de données ; une séance est un jour avec au moins une série.")).append('\n')
         append("- ").append(tr("1RM estimé : formule d'Epley, charge × (1 + répétitions / 30), seulement sur les séries de 1 à 12 répétitions. Au poids du corps, la charge est le poids du corps enregistré dans la série plus le lest ; sans poids enregistré, la série n'est pas estimée. « — » : aucune série estimable.")).append('\n')
-        append("- ").append(tr("RIR / RPE (facultatifs) : répétitions encore possibles (RIR) ou effort ressenti sur 10 (RPE, RIR = 10 − RPE). Pour le 1RM estimé, les répétitions en réserve s'ajoutent aux répétitions faites, 4 au plus et 12 au total.")).append('\n')
+        append("- ").append(tr("RIR / RPE (facultatifs) : répétitions encore possibles (RIR) ou effort ressenti sur 10 (RPE, RIR = 10 − RPE). Pour le 1RM estimé et les objectifs, les répétitions en réserve s'ajoutent aux répétitions faites, 4 au plus et 12 au total.")).append('\n')
         append("- ").append(tr("Objectifs : la progression compare la meilleure série à la cible avec la formule d'Epley sans limite de répétitions, comme l'app pour valider un objectif (au poids du corps, avec le poids du corps de la série). Un objectif exact doit être réalisé tel quel : pas de pourcentage.")).append('\n')
         append("- ").append(tr("Volume : charge × répétitions, en kg.")).append('\n')
         append("- ").append(tr("Les données sont un instantané local à la date d'export, pas une connexion en direct.")).append('\n')

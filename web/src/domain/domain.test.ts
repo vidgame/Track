@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Exercise, Goal, Snapshot, WorkoutRecord } from "./model.ts";
 import { MAX_REPS, MAX_WEIGHT_KG, calculate1RM, calculatePerformance, formatWeightDisplay, parseBodyweightLoad, parseTimerDuration, parseWeight, recordMatchesGoal, remainingTimerSeconds, validNewRecord } from "./workout.ts";
+import { goalProgress } from "./stats.ts";
 import { calculateProgressionScore, estimatedOneRepMax } from "./progression.ts";
 import { parseSetEffort, effortLabel } from "./effort.ts";
 import { buildDashboardExerciseRows, chartRangeForHistory, dayKey, groupWorkoutHistoryByDay } from "./history.ts";
@@ -35,6 +36,29 @@ test("performance uses Epley without a rep limit, bodyweight included", () => {
   assert.equal(calculatePerformance(exercise({ isBodyweight: true }), record({ weight: 10, reps: 1, bodyweightKg: 80 })), 90);
   assert.equal(formatWeightDisplay(exercise({ isBodyweight: true }), record({ weight: 10, bodyweightKg: 80 })), "PDC 80.0kg + 10.0kg");
   assert.equal(formatWeightDisplay(exercise(), record({ weight: 72.5 })), "72.5kg");
+});
+
+test("equivalent sets have the same performance, whatever the RIR or RPE (issue 113)", () => {
+  const perf = (over: Partial<WorkoutRecord>) => calculatePerformance(exercise(), record({ weight: 70, ...over }));
+  const atFailure = perf({ reps: 8, rpe: 10 });
+  assert.ok(Math.abs(atFailure - 88.6667) < 1e-3);
+  assert.equal(perf({ reps: 6, rpe: 8 }), atFailure);
+  assert.equal(perf({ reps: 6, rir: 2 }), atFailure);
+  assert.equal(perf({ reps: 8 }), atFailure);
+  // Same figure as the estimated 1RM wherever there is one (1 to 12 reps).
+  for (const over of [{ reps: 1 }, { reps: 1, rir: 1 }, { reps: 3, rpe: 8.5 }, { reps: 2, rir: 9 }, { reps: 11, rir: 4 }, { reps: 12, rpe: 7 }])
+    assert.equal(perf(over), estimatedOneRepMax(exercise(), record({ weight: 70, ...over })));
+  // Beyond 12 reps the reserve changes nothing.
+  assert.equal(perf({ reps: 20, rir: 3 }), calculate1RM(70, 20));
+
+  const pullUp = exercise({ isBodyweight: true });
+  const set = (reps: number, rir: number | null) => record({ weight: 0, reps, rir, bodyweightKg: 80 });
+  const goal: Goal = { id: "g", name: "10 tractions", targetWeight: 0, targetReps: 10, isCompleted: false, linkedExerciseId: 1, autoValidate: true, exactMatch: false };
+  assert.equal(recordMatchesGoal(goal, pullUp, set(8, 2)), true);
+  assert.equal(recordMatchesGoal(goal, pullUp, set(8, 1)), false);
+  assert.equal(recordMatchesGoal({ ...goal, exactMatch: true }, pullUp, set(8, 2)), false);
+  // The target itself has no reserve: the goal asks for 10 reps, not 10 + 2.
+  assert.equal(goalProgress(goal, pullUp, [set(8, 2)])?.fraction, 1);
 });
 
 test("inputs are parsed like on the phone", () => {
