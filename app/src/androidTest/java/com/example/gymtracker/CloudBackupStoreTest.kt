@@ -15,7 +15,18 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Requires a local Firestore emulator on port 8088 (firebase.json); never uses the production project. */
+/**
+ * App Firebase jetable du projet fictif, avec sa propre clé d'API. `FirebaseAuth.useEmulator`
+ * prévient toutes les instances du processus qui partagent la même clé, y compris celles des apps
+ * déjà supprimées : une clé commune ferait échouer le test suivant (« FirebaseApp was deleted »).
+ */
+internal fun newEmulatorApp(label: String): FirebaseApp {
+    val id = UUID.randomUUID()
+    return FirebaseApp.initializeApp(InstrumentationRegistry.getInstrumentation().targetContext,
+        FirebaseOptions.Builder().setProjectId("demo-track-cloud").setApplicationId("1:123456789:android:$label")
+            .setApiKey("test-only-api-key-$id").build(), "$label-$id")
+}
+
 /**
  * Connexion à l'émulateur Auth local avec un jeton personnalisé non signé (accepté par
  * l'émulateur uniquement) : les tests passent ainsi par les vraies règles Firestore.
@@ -37,16 +48,14 @@ internal fun signInToEmulator(app: FirebaseApp, uid: String) {
 internal fun archiveMetadata(tag: Any) = mapOf("fingerprint" to "archive-$tag", "created_at" to 1L)
 internal fun archiveRow(id: Int) = mapOf("id" to id, "exerciseId" to 1, "date" to 1_700_000_000_000L)
 
+/** Requires a local Firestore emulator on port 8088 (firebase.json); never uses the production project. */
 class CloudBackupStoreTest {
     private fun <T> com.google.android.gms.tasks.Task<T>.waitForTest(): T = Tasks.await(this, 30, TimeUnit.SECONDS)
 
     @Test fun incrementalPublicationIsAtomicAndKeepsOneActiveSnapshot(): Unit = runBlocking {
         org.junit.Assume.assumeTrue("Dedicated local Firestore emulator required",
             InstrumentationRegistry.getArguments().getString("firestoreEmulator") == "true")
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
-            .setProjectId("demo-track-cloud").setApplicationId("1:123456789:android:cloudtest")
-            .setApiKey("test-only-api-key").build(), "cloud-test-${UUID.randomUUID()}")
+        val app = newEmulatorApp("cloudtest")
         val firestore = FirebaseFirestore.getInstance(app)
         firestore.useEmulator("10.0.2.2", 8088)
         firestore.firestoreSettings = FirebaseFirestoreSettings.Builder().setPersistenceEnabled(false).build()
