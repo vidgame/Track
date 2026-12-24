@@ -43,7 +43,9 @@ test("exercise: Progression and Rep Max charts, point selection", async ({ page 
   // The chart redraws once its width is known (ResizeObserver): click through the locator, which waits for the
   // redrawn curve, rather than at coordinates read from one that may already be gone.
   const curve = page.getByTestId("workout-progression-chart").locator("svg");
-  const width = await curve.evaluate(svg => svg.getBoundingClientRect().width);
+  // A curve replaced while it is being measured is 0 wide: measure the next one.
+  let width = 0;
+  await expect.poll(async () => width = await curve.evaluate(svg => svg.getBoundingClientRect().width)).toBeGreaterThan(0);
   await curve.click({ position: { x: width / 2, y: 60 } });
   await expect(page.locator("dialog[open]")).toContainText("Modifier");
 });
