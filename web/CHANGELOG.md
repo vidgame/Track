@@ -20,6 +20,7 @@ Track web sort de la phase alpha : toutes les fonctions sont là, il reste la de
 **Corrections**
 
 - Mode pro : la performance tient compte du RIR ou du RPE, comme le 1RM estimé. 70 kg × 6 à RPE 8 et 70 kg × 8 à RPE 10 affichent la même performance (records, médailles, courbe et objectifs).
+- La performance s’affiche au dixième dans l’historique et la fiche d’un record, comme sur la courbe et sur le téléphone (88,7 kg au lieu de 88 kg).
 - Un appui sur la courbe d’un exercice pendant qu’elle se redessine (juste après l’ouverture de l’écran, surtout sur un téléphone lent) était perdu : il ouvre maintenant la séance touchée.
 - « Synchroniser maintenant » affiche « Synchronisation… » dès l’appui, même quand la synchronisation attend celle d’un autre onglet ; l’état restait un instant sur « À jour », comme si rien ne s’était passé.
 - Une série assistée notée sur le téléphone ne pouvait pas être modifiée sur le site (« Série refusée »).
