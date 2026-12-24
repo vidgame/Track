@@ -77,4 +77,26 @@ class SyncChoiceUiTest {
             assertTrue(dao.restoreCopiesOf("b").isEmpty())
         } finally { db.close() }
     }
+
+    @Test fun aCloudReplacedAgainIsRenewedWithRoom() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java).build()
+        try {
+            val dao = db.workoutDao()
+            dao.putAccountState(AccountState("owner", "a"))
+            val exercise = Exercise(1, "Tractions", "Dos", true, 80f)
+            fun set(weight: Float) = listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = weight, reps = 5))
+            val cloud = WorkoutSnapshot(listOf(exercise), set(2.5f), listOf(Goal("g", "Lesté", 20f)), 80f, setOf(1))
+            dao.keepReplacedCloud("a", cloud)
+            repeat(2) { dao.restoreWorkoutData(listOf(exercise), set(it + 10f), "{}", automatic = false) }
+            dao.keepReplacedCloud("a", cloud)
+            // La copie renouvelée est la plus récente, sans doublon ni ligne orpheline.
+            assertEquals(RestoreCopyOrigin.CLOUD, dao.restoreCopiesOf("a").first().origin)
+            assertEquals(KEPT_RESTORE_BACKUPS * 3, dao.restoreBackupKeys().size)
+
+            dao.restoreWorkoutData(listOf(exercise), set(20f), "{}", automatic = false)
+            val kept = dao.restoreCopiesOf("a").single { it.origin == RestoreCopyOrigin.CLOUD }
+            assertEquals(cloud.fingerprint(), dao.readRestoreCopy(kept.at).fingerprint())
+            assertEquals(KEPT_RESTORE_BACKUPS * 3, dao.restoreBackupKeys().size)
+        } finally { db.close() }
+    }
 }

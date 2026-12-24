@@ -1,7 +1,7 @@
 // Copies kept before a replacement (RestoreCopiesTest on Android).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { copiesFor, dataSummary, staleCopies, summaryLabel, SYNC_SOURCES, type RestoreCopy } from "./copies.ts";
+import { addedCopy, copiesFor, dataSummary, staleCopies, summaryLabel, SYNC_SOURCES, type RestoreCopy } from "./copies.ts";
 import { emptySnapshot, type Snapshot } from "./model.ts";
 
 const copy = (at: number, over: Partial<RestoreCopy> = {}): RestoreCopy =>
@@ -17,6 +17,19 @@ test("copies of older versions are sorted by their label", () => {
   const old = (at: number, source: string) => { const c = copy(at, { source }); delete c.requested; return c; };
   const list = [old(1, "import d’un fichier"), ...[2, 3, 4, 5].map(at => old(at, SYNC_SOURCES.merge))];
   assert.deepEqual(staleCopies(list), ["before_restore:2"]);
+});
+
+test("a cloud replaced again renews its copy, which the next replacement does not delete", () => {
+  const cloud = (fingerprint: string) => ({ source: "x", snapshot: emptySnapshot(), requested: true, owner: "a", fingerprint });
+  let kept: RestoreCopy[] = [];
+  const replace = (fingerprint: string, now: number) => {
+    const { added, removed } = addedCopy(kept, cloud(fingerprint), now);
+    kept = [...kept, added].filter(c => !removed.includes(c.key));
+  };
+  ["X", "Y", "Z", "X"].forEach((fingerprint, i) => replace(fingerprint, i + 1));
+  assert.deepEqual(kept.map(c => [c.fingerprint, c.at]), [["Y", 2], ["Z", 3], ["X", 4]]);
+  replace("W", 5);
+  assert.deepEqual(kept.map(c => c.fingerprint), ["Z", "X", "W"]);
 });
 
 test("a cloud copy is only offered to its own account, never to a guest", () => {

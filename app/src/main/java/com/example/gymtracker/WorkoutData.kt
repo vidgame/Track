@@ -163,15 +163,16 @@ interface WorkoutDao {
         putAccountState(AccountState("pending_preferences", preferences))
     }
 
-    /** Adds one copy and removes the oldest ones, together. */
+    /** Adds one copy and removes the oldest ones, together. [renewed]: copies of the same content, replaced by this one. */
     @Transaction
-    suspend fun saveRestoreCopy(workouts: String, preferences: String, info: String) {
+    suspend fun saveRestoreCopy(workouts: String, preferences: String, info: String, renewed: List<Long> = emptyList()) {
         val existing = restoreBackupKeys().toSet()
         var at = System.currentTimeMillis()
         while ("before_restore:$at" in existing) at++
         putAccountState(AccountState("before_restore:$at", workouts))
         putAccountState(AccountState("before_restore:$at:preferences", preferences))
         putAccountState(AccountState("before_restore:$at:info", info))
+        renewed.forEach { old -> listOf("", ":preferences", ":info").forEach { removeAccountState("before_restore:$old$it") } }
         // Only the small info rows are read back: the copies themselves can be large.
         val values = restoreBackupKeys().associateWith { key -> if (key.endsWith(":info")) accountValue(key) else null }
         staleRestoreCopies(values).forEach { removeAccountState(it) }

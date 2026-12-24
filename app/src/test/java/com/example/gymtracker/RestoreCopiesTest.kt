@@ -20,6 +20,22 @@ class RestoreCopiesTest {
         assertEquals(cloud.fingerprint(), dao.readRestoreCopy(copy.at).fingerprint())
     }
 
+    @Test fun aCloudReplacedAgainBecomesTheLatestCopy() = runBlocking {
+        dao.accountState["owner"] = "a"
+        suspend fun replacePhone(weight: Float) =
+            dao.restoreWorkoutData(listOf(bench), listOf(set.copy(weight = weight)), "{}", automatic = false)
+        dao.keepReplacedCloud("a", cloud)
+        replacePhone(1f)
+        replacePhone(2f)
+        dao.keepReplacedCloud("a", cloud)
+        assertEquals(RestoreCopyOrigin.CLOUD, dao.restoreCopiesOf("a").first().origin)
+        // Le remplacement suivant efface la copie la plus ancienne, pas celle du cloud tout juste remplacé.
+        replacePhone(3f)
+        val copies = dao.restoreCopiesOf("a")
+        assertEquals(1, copies.count { it.origin == RestoreCopyOrigin.CLOUD })
+        assertEquals(KEPT_RESTORE_BACKUPS * 3, dao.restoreBackupKeys().size)
+    }
+
     @Test fun anEmptyCloudIsNotKept() = runBlocking {
         dao.keepReplacedCloud("a", WorkoutSnapshot())
         assertTrue(dao.accountState.isEmpty())

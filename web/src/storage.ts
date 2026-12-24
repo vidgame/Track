@@ -1,7 +1,7 @@
 // Browser storage. The whole snapshot is one IndexedDB value, written in one transaction: no partial write, and
 // room for years of sets (localStorage stops at about 5 MB). Small device preferences stay in localStorage.
 import { isEmptySnapshot, type Snapshot } from "./domain/model.ts";
-import { copiesFor, staleCopies, type RestoreCopy } from "./domain/copies.ts";
+import { addedCopy, copiesFor, type RestoreCopy } from "./domain/copies.ts";
 
 const DB = "track";
 const STORE = "kv";
@@ -97,17 +97,13 @@ export const writeSnapshot = (snapshot: Snapshot) => run<number>("readwrite", s 
 
 const COPIES = () => IDBKeyRange.bound("before_restore:", "before_restore:\uffff");
 
-/** Adds one copy and removes the oldest ones, inside a readwrite transaction. `skip` tells the copy is not needed. */
-function addCopy(s: IDBObjectStore, copy: Omit<RestoreCopy, "key" | "at">, skip: (kept: RestoreCopy[]) => boolean = () => false) {
+/** Adds one copy and removes the oldest ones, inside a readwrite transaction. */
+function addCopy(s: IDBObjectStore, copy: Omit<RestoreCopy, "key" | "at">) {
   const request = s.getAll(COPIES()) as IDBRequest<RestoreCopy[]>;
   request.onsuccess = () => {
-    const kept = request.result;
-    if (skip(kept)) return;
-    let at = Date.now();
-    while (kept.some(c => c.at === at)) at++;
-    const added: RestoreCopy = { ...copy, key: `before_restore:${at}`, at };
+    const { added, removed } = addedCopy(request.result, copy, Date.now());
     s.put(added, added.key);
-    for (const key of staleCopies([...kept, added])) s.delete(key);
+    for (const key of removed) s.delete(key);
   };
 }
 
@@ -123,8 +119,7 @@ export function replaceSnapshot(next: Snapshot, previous: Snapshot, source: stri
 
 /** Keeps the cloud backup the user chose to replace (keepReplacedCloud on the phone); not twice after a retry. */
 export const keepReplacedCloud = (owner: string, snapshot: Snapshot, fingerprint: string) => run("readwrite", s =>
-  addCopy(s, { source: "remplacement par ce navigateur", snapshot, requested: true, owner, fingerprint },
-    kept => kept.some(c => c.owner === owner && c.fingerprint === fingerprint))).then(() => {});
+  addCopy(s, { source: "remplacement par ce navigateur", snapshot, requested: true, owner, fingerprint })).then(() => {});
 
 export const restoreCopies = (account: string | null) => run<RestoreCopy[]>("readonly", s => s.getAll(COPIES()))
   .then(list => copiesFor(list ?? [], account));

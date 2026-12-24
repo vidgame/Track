@@ -73,13 +73,17 @@ internal suspend fun WorkoutDao.restoreCopiesOf(owner: String): List<RestoreCopy
     }.filter { it.contents.exercises + it.contents.records + it.contents.goals > 0 }
 }
 
-/** Garde la sauvegarde cloud que l'utilisateur a choisi de remplacer. Rien n'est ajouté si elle est vide ou déjà gardée. */
+/**
+ * Garde la sauvegarde cloud que l'utilisateur a choisi de remplacer, sauf si elle est vide. Déjà gardée (nouvel essai,
+ * ou même contenu remplacé une deuxième fois), sa copie est renouvelée : elle redevient la plus récente.
+ */
 internal suspend fun WorkoutDao.keepReplacedCloud(owner: String, cloud: WorkoutSnapshot) {
     if (cloud.isEmpty) return
     val fingerprint = cloud.fingerprint()
-    val known = restoreBackupKeys().filter { it.endsWith(COPY_INFO) }.mapNotNull { parseCopyInfo(accountValue(it)) }
-    if (known.any { it.owner == owner && it.origin == RestoreCopyOrigin.CLOUD && it.fingerprint == fingerprint }) return
-    saveRestoreCopy(cloud.toJson(), "{}", restoreCopyInfo(owner, RestoreCopyOrigin.CLOUD, cloud.summary(), fingerprint))
+    val same = restoreBackupKeys().filter { it.endsWith(COPY_INFO) }.filter { key ->
+        parseCopyInfo(accountValue(key))?.let { it.owner == owner && it.origin == RestoreCopyOrigin.CLOUD && it.fingerprint == fingerprint } == true
+    }.mapNotNull(::copyTimestamp)
+    saveRestoreCopy(cloud.toJson(), "{}", restoreCopyInfo(owner, RestoreCopyOrigin.CLOUD, cloud.summary(), fingerprint), renewed = same)
 }
 
 /** Contenu complet d'une copie. Celles du téléphone gardent objectifs, favoris et poids dans leurs préférences. */

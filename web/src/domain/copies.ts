@@ -39,6 +39,19 @@ export function staleCopies(copies: RestoreCopy[]): string[] {
   }).map(c => c.key);
 }
 
+/**
+ * The copy to add at `now` and the keys to delete with it. The same cloud backup replaced again (or a retry) renews its
+ * copy instead of keeping two: it becomes the latest one, not the next to be deleted.
+ */
+export function addedCopy(kept: RestoreCopy[], copy: Omit<RestoreCopy, "key" | "at">, now: number): { added: RestoreCopy; removed: string[] } {
+  let at = now;
+  while (kept.some(c => c.at === at)) at++;
+  const added: RestoreCopy = { ...copy, key: `before_restore:${at}`, at };
+  const renewed = kept.filter(c => copy.owner != null && c.owner === copy.owner && c.fingerprint === copy.fingerprint);
+  const others = kept.filter(c => !renewed.includes(c));
+  return { added, removed: [...renewed.map(c => c.key), ...staleCopies([...others, added])] };
+}
+
 /** Copies offered to `account` (null for a guest), the most recent first. */
 export const copiesFor = (copies: RestoreCopy[], account: string | null) =>
   copies.filter(c => c.owner == null || c.owner === account).sort((a, b) => b.at - a.at);

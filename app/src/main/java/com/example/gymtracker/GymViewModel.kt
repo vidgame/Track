@@ -785,8 +785,10 @@ class GymViewModel internal constructor(
             val preferences = JSONObject(captureAccountPreferences(sharedPrefs))
                 .withRestoredBodyweight(snapshot)
                 .put("goals_data", goalsJson(snapshot.goals))
+            // Copie d'une ancienne sauvegarde cloud, sans favoris : ceux du téléphone ne restent que sur les mêmes
+            // séries, jamais sur une autre série qui porte le même identifiant.
             val favorites = snapshot.favoriteRecordIds
-                ?: _favorites.filterValues { it }.keys.filterTo(HashSet()) { id -> snapshot.records.any { it.id == id } }
+                ?: preservedFavoriteIds(dao.recordSnapshot(), snapshot.records, _favorites.filterValues { it }.keys)
             preferences.keys().asSequence().filter { it.startsWith("fav_") }.toList().forEach(preferences::remove)
             favorites.forEach { preferences.put("fav_$it", true) }
             accountDataReady = false

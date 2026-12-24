@@ -190,6 +190,27 @@ class GymViewModelOrchestrationTest {
         assertEquals(listOf(85f, 120f), cloud.backups.getValue("uid-a").snapshot.records.sortedBy { it.id }.map { it.weight })
     }
 
+    @Test fun restoringAnOldCloudCopyNeverMovesAFavoriteToAnotherSet() {
+        signedInAs("uid-a")
+        val kept = Record(id = 2, exerciseId = 1, date = 2_000, weight = 85f, reps = 5)
+        dao.exercises.value = listOf(bench)
+        dao.records.value = listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = 80f, reps = 5), kept)
+        prefs.edit().putBoolean("fav_1", true).putBoolean("fav_2", true).commit()
+        val vm = viewModel()
+        // Sauvegarde d'avant la synchronisation des favoris : l'identifiant 1 y désigne une autre série.
+        cloud.seed("uid-a", WorkoutSnapshot(listOf(bench, squat),
+            listOf(Record(id = 1, exerciseId = 2, date = 9_000, weight = 140f, reps = 2), kept), currentBodyweightKg = 0f))
+        sync(vm)
+        runBlocking { checkNotNull(vm.triggerSync(overwriteRevision = checkNotNull(vm.syncConflict.value))).join() }
+
+        val copy = runBlocking { vm.restoreCopies() }.single { it.origin == RestoreCopyOrigin.CLOUD }
+        var result: Result<Unit>? = null
+        vm.restoreCopy(copy.at) { result = it }
+        assertTrue(eventually { result }.isSuccess)
+        assertEquals(listOf(140f, 85f), dao.recordSnapshot(1, 2))
+        assertEquals(setOf(2), vm.favorites.filterValues { it }.keys)
+    }
+
     private fun InMemoryWorkoutDao.recordSnapshot(vararg ids: Int) = ids.map { id -> records.value.single { it.id == id }.weight }
 
     @Test fun logoutArchivesTheAccountAndSigningBackInRestoresIt() {
