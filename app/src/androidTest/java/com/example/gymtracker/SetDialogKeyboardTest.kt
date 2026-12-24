@@ -52,14 +52,26 @@ class SetDialogKeyboardTest {
         ?.let { window -> Rect().also(window::getBoundsInScreen) }
         ?.takeIf { it.height() > 200 }?.top
 
-    /** Attend que le clavier soit ouvert et immobile (il se ferme un instant entre deux champs). */
+    /** Haut du clavier annoncé aux applications par le système. */
+    private fun reportedKeyboardTop(): Int = compose.runOnUiThread {
+        val decor = compose.activity.window.decorView
+        val location = IntArray(2).also(decor::getLocationOnScreen)
+        location[1] + decor.height - decor.rootWindowInsets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+    }
+
+    /**
+     * Attend que le clavier soit ouvert et immobile (il se ferme un instant entre deux champs).
+     * Au tout premier affichage sur un appareil neuf, Gboard montre quelques secondes une bulle d'aide
+     * au-dessus des touches : sa fenêtre dépasse alors du clavier annoncé aux applications. On attend
+     * que les deux mesures concordent.
+     */
     private fun settledKeyboardTop(): Int {
         var last: Int? = null
         var stable = 0
         compose.waitUntil(15_000L) {
             Thread.sleep(100)
             val top = keyboardTop()
-            stable = if (top != null && top == last) stable + 1 else 0
+            stable = if (top != null && top == last && top == reportedKeyboardTop()) stable + 1 else 0
             last = top
             stable >= 7
         }
