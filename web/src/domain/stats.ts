@@ -61,7 +61,7 @@ export function goalProgress(goal: Goal, exercise: Exercise | undefined, records
     if (value > bestValue) { best = r; bestValue = value; }
   }
   if (!best) return null;
-  const target = calculatePerformance(exercise, { ...best, weight: goal.targetWeight, reps: goal.targetReps });
+  const target = calculatePerformance(exercise, { ...best, weight: goal.targetWeight, reps: goal.targetReps, rir: null, rpe: null });
   return target > 0 ? { best: bestValue, target, fraction: Math.min(1, bestValue / target) } : null;
 }
 

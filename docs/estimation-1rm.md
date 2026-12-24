@@ -11,6 +11,8 @@ Implementations: `estimatedOneRepMax` (`app/src/main/java/com/example/gymtracker
 
 ## App records
 
-The Android Records, medals and goals screens show the **performance** of the best set (`calculatePerformance`). It applies Epley with no rep limit, so that an exercise done only in long sets still has a record. This is not the estimated 1RM above: an Android record can therefore come from a set that the PC analysis ignores.
+The Android Records, medals and goals screens show the **performance** of the best set (`calculatePerformance`). It applies Epley with no rep limit, so that an exercise done only in long sets still has a record. RIR / RPE count exactly as above (`countedReps`): 70 kg × 6 at RPE 8 and 70 kg × 8 at RPE 10 both show 88.7 kg, and from 1 to 12 reps the performance of a set equals its estimated 1RM. Above 12 reps the reserve is ignored.
+
+The two values still differ for sets with no estimated 1RM (more than 12 reps, or a bodyweight exercise with no recorded bodyweight): an Android record can therefore come from a set that the PC analysis ignores. Goals in exact mode only look at the reps actually done.
 
 To avoid confusion, the app calls this value **"Performance"** everywhere (records, history, chart, Rewind) and reserves "Estimated 1RM" for the progression score. The ⓘ button on the Records screen explains both calculations and the case of bodyweight exercises (`EstimationMethods.kt`).

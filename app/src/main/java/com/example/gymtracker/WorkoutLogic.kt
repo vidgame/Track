@@ -67,7 +67,7 @@ internal fun recordMatchesGoal(goal: Goal, exercise: Exercise, record: Record): 
         val bodyweight = record.bodyweightKg.takeIf { it.isFinite() && it > 0f }
             ?: exercise.bodyweightKg.takeIf { it.isFinite() && it > 0f }
             ?: return record.weight >= goal.targetWeight && record.reps >= goal.targetReps
-        return calculateBodyweight1RM(bodyweight, record.weight, record.reps) >=
+        return calculateBodyweight1RM(bodyweight, record.weight, record.countedReps) >=
             calculateBodyweight1RM(bodyweight, goal.targetWeight, goal.targetReps)
     }
     return calculatePerformance(exercise, record) >= calculate1RM(goal.targetWeight, goal.targetReps)

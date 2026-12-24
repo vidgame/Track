@@ -184,9 +184,9 @@ export function exerciseView(main: HTMLElement, id: number): () => void {
     else if (t.closest("[data-edit]")) exerciseDialog(exercise);
     else if (t.closest("[data-analysis]")) analysisDialog(exercise);
     else if (t.closest("[data-methods]")) infoDialog("Comment Track calcule", [
-      "Performance (records, médailles, objectifs, courbe Progression) : formule d'Epley, charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions.",
+      "Performance (records, médailles, objectifs, courbe Progression) : formule d'Epley, charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions. En mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites (4 au plus, sans dépasser 12 au total).",
       "Rep Max : poids estimé pour 1 à 20 répétitions à partir de ta meilleure performance (PR) ou de ta série la plus récente sur la période.",
-      "1RM estimé (score de progression) : même formule, mais seulement de 1 à 12 répétitions ; en mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites (4 au plus, sans dépasser 12 au total).",
+      "1RM estimé (score de progression) : même formule, mais seulement de 1 à 12 répétitions ; en mode pro, le RIR ou le RPE compte de la même façon.",
       "Exercices au poids du corps : charge = poids du corps enregistré dans la série + lest.",
     ]);
     else if (pick("data-mode")) { view.mode = pick("data-mode") as Mode; redraw("data-mode"); }

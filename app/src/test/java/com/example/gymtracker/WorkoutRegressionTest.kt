@@ -41,6 +41,34 @@ class WorkoutRegressionTest {
         try { assertEquals("82.5", formatWeightInput(82.5f)) } finally { AppLanguageState.setForTest(AppLanguage.French) }
     }
 
+    @Test fun equivalentSetsHaveTheSamePerformance() {
+        val bench = Exercise(id = 2, name = "Développé couché", category = "Pecs")
+        fun bench(reps: Int, rir: Int? = null, rpe: Float? = null, weight: Float = 70f) =
+            Record(id = 1, exerciseId = 2, date = 1000L, weight = weight, reps = reps, rir = rir, rpe = rpe)
+        // Issue 113 : max sur 8 répétitions dans les deux cas. Égalité stricte : les médailles en dépendent.
+        val atFailure = calculatePerformance(bench, bench(8, rpe = 10f))
+        assertEquals(88.667f, atFailure, 0.001f)
+        assertEquals(atFailure, calculatePerformance(bench, bench(6, rpe = 8f)), 0f)
+        assertEquals(atFailure, calculatePerformance(bench, bench(6, rir = 2)), 0f)
+        assertEquals(atFailure, calculatePerformance(bench, bench(8)), 0f)
+        // La performance est le 1RM estimé dès que celui-ci existe (1 à 12 répétitions).
+        listOf(bench(1), bench(1, rir = 1), bench(3, rpe = 8.5f), bench(2, rir = 9), bench(11, rir = 4), bench(12, rpe = 7f)).forEach {
+            assertEquals(estimatedOneRepMax(bench, it)!!, calculatePerformance(bench, it).toDouble(), 0.001)
+        }
+        // Au-delà de 12 répétitions, la réserve ne change rien et ne fait jamais baisser la performance.
+        assertEquals(calculate1RM(70f, 20), calculatePerformance(bench, bench(20, rir = 3)), 0f)
+        // Au poids du corps aussi.
+        assertEquals(calculatePerformance(pullUp, set(8)), calculatePerformance(pullUp, set(6).copy(rir = 2)), 0f)
+    }
+
+    @Test fun reserveCountsTowardEquivalentGoalsOnly() {
+        // 8 tractions à RIR 2 valent 10 tractions ; à RIR 1, non.
+        assertTrue(recordMatchesGoal(goal, pullUp, set(8).copy(rir = 2)))
+        assertFalse(recordMatchesGoal(goal, pullUp, set(8).copy(rir = 1)))
+        // Un objectif exact demande les répétitions réellement faites.
+        assertFalse(recordMatchesGoal(goal.copy(exactMatch = true), pullUp, set(8).copy(rir = 2)))
+    }
+
     @Test fun assistedSetCanValidateABodyweightGoal() {
         // 80 kg − 10 kg × 20 ≈ 116,7 > 80 kg × 10 ≈ 106,7.
         assertTrue(recordMatchesGoal(goal, pullUp, set(20, weight = -10f)))

@@ -4,24 +4,35 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 // --- FORMULE DE PROGRESSION (Epley) ---
-fun calculate1RM(weight: Float, reps: Int): Float {
-    if (reps <= 0 || !weight.isFinite() || weight < 0f) return 0f
-    if (reps == 1) return weight
+fun calculate1RM(weight: Float, reps: Int): Float = calculate1RM(weight, reps.toFloat())
+
+/** Répétitions décimales : un RPE 8,5 laisse 1,5 répétition en réserve ([countedReps]). */
+fun calculate1RM(weight: Float, reps: Float): Float {
+    if (reps <= 0f || !weight.isFinite() || weight < 0f) return 0f
+    if (reps == 1f) return weight
     return weight * (1 + reps / 30f)
 }
 
 // --- FORMULE PDC (poids du corps + leste) ---
-fun calculateBodyweight1RM(bodyweightKg: Float, addedWeightKg: Float, reps: Int): Float {
+fun calculateBodyweight1RM(bodyweightKg: Float, addedWeightKg: Float, reps: Int): Float =
+    calculateBodyweight1RM(bodyweightKg, addedWeightKg, reps.toFloat())
+
+fun calculateBodyweight1RM(bodyweightKg: Float, addedWeightKg: Float, reps: Float): Float {
     val total = (bodyweightKg + addedWeightKg).coerceAtLeast(0f)
     return calculate1RM(total, reps)
 }
 
+/**
+ * « Performance » d'une série (records, médailles, objectifs) : Epley sans limite de répétitions.
+ * En mode pro, la réserve compte comme dans le 1RM estimé ([countedReps]) : 70 kg × 6 à RPE 8 vaut
+ * 70 kg × 8 à RPE 10. Une même série affiche ainsi le même chiffre partout dans l'app.
+ */
 fun calculatePerformance(exercise: Exercise, record: Record): Float {
     return if (exercise.isBodyweight) {
         val bw = if (record.bodyweightKg > 0f) record.bodyweightKg else 0f
-        calculateBodyweight1RM(bw, record.weight, record.reps)
+        calculateBodyweight1RM(bw, record.weight, record.countedReps)
     } else {
-        calculate1RM(record.weight, record.reps)
+        calculate1RM(record.weight, record.countedReps)
     }
 }
 

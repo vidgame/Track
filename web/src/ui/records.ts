@@ -172,9 +172,9 @@ export function levelsDialog(score: ProgressionScore) {
 export function methodsDialog() {
   openDialog(`<h3>Comment Track calcule</h3>
     <p><b>Performance (records, médailles, objectifs)</b></p>
-    <p class="muted">Formule d'Epley : charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions. Ainsi, un exercice fait uniquement en séries longues a quand même un record.</p>
+    <p class="muted">Formule d'Epley : charge × (1 + répétitions ÷ 30), quel que soit le nombre de répétitions. Ainsi, un exercice fait uniquement en séries longues a quand même un record. En mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites (4 au plus, sans dépasser 12 au total) : 100 kg × 5 à RIR 2 compte comme 100 kg × 7.</p>
     <p><b>1RM estimé (score de progression, analyse PC)</b></p>
-    <p class="muted">Même formule, mais seulement de 1 à 12 répétitions : au-delà, l'estimation est trop imprécise. Un record de 15 répétitions ou plus n'entre donc pas dans le score de progression. En mode pro, le RIR ou le RPE noté s'ajoute aux répétitions faites (4 au plus, sans dépasser 12 au total) : 100 kg × 5 à RIR 2 compte comme 100 kg × 7.</p>
+    <p class="muted">Même formule, mais seulement de 1 à 12 répétitions : au-delà, l'estimation est trop imprécise. Un record de 15 répétitions ou plus n'entre donc pas dans le score de progression. En mode pro, le RIR ou le RPE compte de la même façon.</p>
     <p><b>Exercices au poids du corps</b></p>
     <p class="muted">Charge = poids du corps enregistré dans la série + lest. Sans poids du corps enregistré, la performance ne compte que le lest et la série n'a pas de 1RM estimé. Renseigne ton poids dans le profil pour que tes séries soient comparables.</p>
     <div class="actions"><button class="btn text purple" data-close>Fermer</button></div>`);
