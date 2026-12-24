@@ -131,3 +131,13 @@ TRACK continue d'évoluer avec toi. Et ce n'est que le début ! 🚀
 - Les pas enregistrés par une application que Santé Connect ne compte plus sont retrouvés, sans être comptés deux fois.
 - Les rewinds mensuels recréés sans nombre de pas le reçoivent quand l'historique revient.
 - Rewind mensuel : le disque et le calendrier ne font plus qu'une page. Le disque roule et devient ton premier jour d'entraînement.
+
+## Version 1.4.2
+
+**Nouveautés de la version 1.4.2**
+
+- Données différentes entre le téléphone et le cloud : Track compare les deux versions (exercices, séries, objectifs, dernière série) et demande de confirmer avant de remplacer l'une par l'autre.
+- La version remplacée, cloud compris, est gardée sur ton téléphone. Tu peux la récupérer dans Profil > Paramètres.
+- Un favori retiré ne revient plus après une synchronisation quand une série a un RIR ou un RPE.
+- Mode pro : la performance tient compte du RIR ou du RPE, comme le 1RM estimé. 70 kg × 6 à RPE 8 et 70 kg × 8 à RPE 10 affichent la même performance. Certains records, médailles et objectifs peuvent donc changer.
+- Tes photos de physique ne partent plus dans la sauvegarde Google du téléphone.
