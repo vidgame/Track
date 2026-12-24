@@ -61,6 +61,7 @@ internal class InMemoryWorkoutDao : WorkoutDao {
     override suspend fun valuesReferencingProfilePictures() = accountState.values.filter { "profile_picture_" in it }
     override suspend fun removeAccountArchives(keys: List<String>) { accountState.keys.removeAll { it in keys || it.startsWith("before_restore:") } }
     override suspend fun restoreBackupKeys() = accountState.keys.filter { it.startsWith("before_restore:") }
+    override suspend fun archivedAccountKeys() = accountState.keys.filter { it.startsWith("workouts:") }
     override suspend fun insertExercises(exercises: List<Exercise>) { exercises.forEach { insertExercise(it) } }
     override suspend fun insertRecords(records: List<Record>) { records.forEach { insertRecord(it) } }
     override suspend fun insertExercise(exercise: Exercise): Long {

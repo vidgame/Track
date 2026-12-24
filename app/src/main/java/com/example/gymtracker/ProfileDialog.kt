@@ -60,6 +60,9 @@ internal fun ProfileDialog(
     onToggleSync: (Boolean) -> Unit,
     onManualSync: () -> Unit,
     onRestore: () -> Unit,
+    /** Copies gardées avant un remplacement (RestoreCopies.kt), et récupération de l'une d'elles. */
+    loadRestoreCopies: suspend () -> List<RestoreCopy> = { emptyList() },
+    onRestoreCopy: (Long) -> Unit = {},
     onUpdateBodyweight: (Float) -> Unit,
     onMediaClick: () -> Unit = {},
     onRewindClick: () -> Unit = {},
@@ -136,6 +139,12 @@ internal fun ProfileDialog(
         var deleteAccountBusy by remember { mutableStateOf(false) }
         var deleteAccountError by remember { mutableStateOf<String?>(null) }
         var showRestoreConfirmDialog by remember { mutableStateOf(false) }
+        var showRestoreCopies by remember { mutableStateOf(false) }
+        var restoreCopies by remember { mutableStateOf(emptyList<RestoreCopy>()) }
+        // Relue après chaque synchronisation : elle peut ajouter une copie.
+        LaunchedEffect(currentState, syncStatus) {
+            if (currentState == ProfileRoute.Settings) restoreCopies = runCatchingCancellable { loadRestoreCopies() }.getOrDefault(emptyList())
+        }
         var bodyweightInput by remember(currentBodyweightKg) { mutableStateOf(if (currentBodyweightKg > 0f) formatWeightInput(currentBodyweightKg) else "") }
         var pseudoInput by remember { mutableStateOf(localPseudo) }
 
@@ -188,6 +197,7 @@ internal fun ProfileDialog(
                         onToggleSync = onToggleSync,
                         onBackup = onManualSync,
                         onRestore = { showRestoreConfirmDialog = true },
+                        onRestoreCopies = { showRestoreCopies = true }.takeIf { restoreCopies.isNotEmpty() },
                         onExport = onExportClick,
                         onAdminModeration = { currentState = ProfileRoute.AdminModeration },
                         exportBusy = exportBusy
@@ -430,13 +440,16 @@ internal fun ProfileDialog(
             }
         }
 
+        if (showRestoreCopies) RestoreCopiesDialog(restoreCopies,
+            onRestore = { at -> showRestoreCopies = false; onRestoreCopy(at) }, onDismiss = { showRestoreCopies = false })
+
         if (showRestoreConfirmDialog) {
             AlertDialog(
                 onDismissRequest = { showRestoreConfirmDialog = false },
                 icon = { Icon(Icons.Rounded.CloudDownload, null, tint = NeonOrange) },
                 title = { Text(tr("Récupérer du cloud ?"), color = TextWhite) },
                 text = { Text(
-                    tr("Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie locale des données remplacées sera conservée par l’application."),
+                    tr("Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie des données remplacées sera gardée sur ce téléphone : tu pourras la récupérer dans Profil > Paramètres."),
                     color = TextGray
                 ) },
                 containerColor = CardBg,

@@ -1368,7 +1368,7 @@ impl Builder<'_> {
                 metric("Répétitions totales", n(a.reps as f64), "reps", "Toutes les séries valides sélectionnées", false),
                 metric(
                     "Charge effective moyenne",
-                    num((a.reps > 0).then(|| a.volume / a.reps as f64)),
+                    num((a.reps > 0).then_some(a.volume / a.reps as f64)),
                     "kg / rep",
                     "Partielle si poids du corps manquant",
                     false,
