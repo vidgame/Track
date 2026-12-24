@@ -162,3 +162,53 @@ test("a signed-in browser is not asked for the guest's agreement to the terms; o
   await page.locator("dialog[open]").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.locator("dialog[data-terms]")).toBeVisible();
 });
+
+test("different data: both versions are compared, one tap replaces nothing, and the replaced cloud can be restored", async ({ browser }) => {
+  const account = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const phone = await device(browser, account);
+  await signIn(phone);
+  await addSet(phone, "Squat", "100", "5");
+  await addSet(phone, "Squat", "110", "3");
+  await syncNow(phone);
+
+  // A browser that already has data of its own, and never synced: the two cannot be merged.
+  const site = await device(browser, account);
+  await addSet(site, "Rowing barre", "60", "8");
+  await site.goto("#p");
+  await site.getByRole("checkbox", { name: /J’ai lu et j’accepte/ }).check();
+  await site.getByRole("button", { name: "Se connecter avec Google" }).click();
+  const dialog = site.locator("dialog[data-conflict]");
+  await expect(dialog).toContainText("Quelle version garder ?", { timeout: 20_000 });
+  await expect(dialog.locator(".version").nth(0)).toContainText(/CE NAVIGATEUR\s*1\sexercice · 1\ssérie/);
+  await expect(dialog.locator(".version").nth(1)).toContainText(/CLOUD\s*1\sexercice · 2\sséries/);
+
+  // Cancelling comes back to the comparison; the cloud is untouched.
+  await dialog.locator("[data-keep-local]").click();
+  await expect(dialog).toContainText("Remplacer le cloud ?");
+  await dialog.getByRole("button", { name: "Annuler" }).click();
+  await expect(dialog).toContainText("Quelle version garder ?");
+  await syncNow(phone);
+  await phone.goto("./");
+  await expect(phone.locator(".exercise-card")).toContainText("Squat");
+
+  const backup = site.waitForResponse(r => r.url().includes(":commit") && r.ok(), { timeout: 20_000 });
+  await dialog.locator("[data-keep-local]").click();
+  await dialog.getByRole("button", { name: "Remplacer le cloud" }).click();
+  await backup;
+  await site.goto("#p/s");
+  await expect(site.locator(".sync-state")).toHaveText("À jour", { timeout: 20_000 });
+  const copy = site.locator(".copies .row", { hasText: "Cloud, remplacé par ce navigateur" });
+  await expect(copy).toContainText(/1\sexercice · 2\sséries/);
+
+  // The replaced cloud comes back, and the other devices get it.
+  await copy.getByRole("button", { name: "Restaurer" }).click();
+  await site.locator("dialog[open]").getByRole("button", { name: "Remplacer" }).click();
+  await expect(site.locator(".toast")).toContainText("Copie récupérée");
+  await syncNow(site);
+  await syncNow(phone);
+  for (const page of [site, phone]) {
+    await page.goto("./");
+    await expect(page.locator(".exercise-card")).toHaveCount(1);
+    await expect(page.locator(".exercise-card")).toContainText("Squat");
+  }
+});

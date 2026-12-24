@@ -159,6 +159,39 @@ class GymViewModelOrchestrationTest {
         assertEquals(listOf(82.5f), cloud.backups.getValue("uid-a").snapshot.records.map { it.weight })
     }
 
+    @Test fun theCloudReplacedByThePhoneCanBeRestored() {
+        signedInAs("uid-a")
+        dao.exercises.value = listOf(bench)
+        dao.records.value = listOf(Record(id = 1, exerciseId = 1, date = 1_000, weight = 80f, reps = 5))
+        val vm = viewModel()
+        sync(vm)
+        val replaced = WorkoutSnapshot(listOf(bench, squat), listOf(
+            Record(id = 1, exerciseId = 1, date = 1_000, weight = 85f, reps = 5),
+            Record(id = 2, exerciseId = 2, date = 2_000, weight = 120f, reps = 3)), currentBodyweightKg = 0f, favoriteRecordIds = setOf(2))
+        cloud.seed("uid-a", replaced)
+        runBlocking { vm.updateRecord(Record(id = 1, exerciseId = 1, date = 1_000, weight = 82.5f, reps = 5)).join() }
+        sync(vm)
+        // Le choix montre le contenu des deux côtés, et rien n'est encore remplacé.
+        assertEquals(SyncConflictContents(DataSummary(1, 1, 0, 1_000), DataSummary(2, 2, 0, 2_000)), vm.syncConflictContents.value)
+        assertEquals(replaced, cloud.backups.getValue("uid-a").snapshot)
+
+        runBlocking { checkNotNull(vm.triggerSync(overwriteRevision = vm.syncConflict.value)).join() }
+        assertEquals(1, cloud.backups.getValue("uid-a").snapshot.records.size)
+
+        val copy = runBlocking { vm.restoreCopies() }.single { it.origin == RestoreCopyOrigin.CLOUD }
+        var result: Result<Unit>? = null
+        vm.restoreCopy(copy.at) { result = it }
+        assertTrue(eventually { result }.isSuccess)
+        assertEquals(listOf(85f, 120f), dao.recordSnapshot(1, 2))
+        assertEquals(true, vm.favorites[2])
+        // La récupération peut aussi être annulée, et le cloud suit à la synchronisation suivante.
+        assertTrue(runBlocking { vm.restoreCopies() }.any { it.origin == RestoreCopyOrigin.PHONE && it.contents.records == 1 })
+        sync(vm)
+        assertEquals(listOf(85f, 120f), cloud.backups.getValue("uid-a").snapshot.records.sortedBy { it.id }.map { it.weight })
+    }
+
+    private fun InMemoryWorkoutDao.recordSnapshot(vararg ids: Int) = ids.map { id -> records.value.single { it.id == id }.weight }
+
     @Test fun logoutArchivesTheAccountAndSigningBackInRestoresIt() {
         signedInAs("uid-a")
         dao.exercises.value = listOf(bench)

@@ -2,6 +2,7 @@
 // mergeWithCloud, restoreFromCloud, rememberCloudSync), with the same decisions and the same safety rules:
 //  - nothing is ever overwritten silently: different data on both sides is merged row by row, or the user chooses;
 //  - the local data is replaced only after a copy is kept (before_restore), and only if it did not change meanwhile;
+//  - the cloud is replaced at the user's request only after a copy of it is kept in this browser;
 //  - a publication is refused if anyone published since the read (revision check in a transaction).
 // Firestore, IndexedDB and the screen are injected, so the whole flow runs in the unit tests with fakes.
 import type { Snapshot } from "../domain/model.ts";
@@ -9,6 +10,7 @@ import { isEmptySnapshot } from "../domain/model.ts";
 import { fingerprint, validate } from "../domain/snapshot.ts";
 import { cloudFavoritesToAdopt, decideSync, restoredFavoriteIds, withFavorites, AppUpdateRequiredError, type CloudBackup } from "../domain/sync.ts";
 import { mergeSnapshots } from "../domain/merge.ts";
+import { dataSummary, SYNC_SOURCES, type DataSummary } from "../domain/copies.ts";
 import { CloudChangedError, type CloudRootRevision, type CloudStore } from "./types.ts";
 
 /** Sync status (SyncStatus in AppState.kt). Labels come from syncLabel, never stored as state. */
@@ -48,8 +50,9 @@ export interface LocalData {
   /**
    * Runs `work` with no other change to the data in between (dataMutex on the phone). `work` returns the snapshot
    * that replaces the data (a copy of the previous one is kept, labelled `source`), or null to leave it as it is.
+   * `requested`: the replacement is the user's choice, not a sync's.
    */
-  exclusive(work: (current: Snapshot) => Promise<{ next: Snapshot; source: string } | null>): Promise<boolean>;
+  exclusive(work: (current: Snapshot) => Promise<{ next: Snapshot; source: string; requested?: boolean } | null>): Promise<boolean>;
 }
 
 /** Small per-account values (SharedPreferences on the phone) and the last synchronized snapshot (sync base). */
@@ -58,11 +61,14 @@ export interface SyncMemory {
   set(uid: string, values: { baseline: string; fingerprint: string; lastBackup: number }): void;
   readBase(uid: string): Promise<Snapshot | null>;
   writeBase(uid: string, base: Snapshot): Promise<void>;
+  /** Keeps a copy of the cloud backup the user chose to replace; rejects when it cannot be kept. */
+  keepReplacedCloud(uid: string, cloud: Snapshot, fingerprint: string): Promise<void>;
   readCache(uid: string): Promise<{ root: CloudRootRevision; backup: CloudBackup; fingerprint: string } | null>;
   writeCache(uid: string, value: { root: CloudRootRevision; backup: CloudBackup; fingerprint: string } | null): Promise<void>;
 }
 
-export interface SyncConflict { revision: string; message: string | null }
+/** `cloud`: what the cloud contains, to compare both versions before choosing. */
+export interface SyncConflict { revision: string; message: string | null; cloud: DataSummary }
 
 export class TimeoutError extends Error { constructor() { super("Connexion trop lente."); } }
 const withTimeout = <T>(work: Promise<T>, ms: number) => {
@@ -71,7 +77,7 @@ const withTimeout = <T>(work: Promise<T>, ms: number) => {
     .finally(() => clearTimeout(timer));
 };
 
-const DEFAULT_MESSAGE = "Ce navigateur et le cloud contiennent des données différentes. Choisis la version à conserver. Une copie des données remplacées sera conservée.";
+const DEFAULT_MESSAGE = "Ce navigateur et le cloud contiennent des données différentes. Choisis la version à conserver.";
 
 export class SyncEngine {
   status: SyncStatus = { kind: "notChecked" };
@@ -201,13 +207,17 @@ export class SyncEngine {
     // Favorites set on another device while this browser never synced its own: taken before deciding.
     const adopted = cloudFavoritesToAdopt(this.local.current(), remote.snapshot, previousFingerprint);
     if (adopted.size) {
-      await this.local.exclusive(async current => ({ next: withFavorites(current, [...current.favoriteRecordIds ?? [], ...adopted]), source: "favoris du cloud" }));
+      await this.local.exclusive(async current => ({ next: withFavorites(current, [...current.favoriteRecordIds ?? [], ...adopted]), source: SYNC_SOURCES.favorites }));
     }
     const local = this.local.current();
     switch (await decideSync(local, remote, baseline, previousFingerprint, overwriteRevision)) {
       case "UP_TO_DATE": return await this.rememberCloudSync(remote.revision, local);
       case "DOWNLOAD": return await this.download(remote, await fingerprint(local));
       case "UPLOAD": {
+        // The user's choice: the cloud backup is first copied in this browser. Without the copy, nothing is sent.
+        if (overwriteRevision != null && !isEmptySnapshot(remote.snapshot)) {
+          await this.memory.keepReplacedCloud(this.uid, remote.snapshot, await fingerprint(remote.snapshot));
+        }
         const published = await this.publish(local, remote);
         if (!this.disposed) await this.rememberCloudSync(published.revision, local);
         return;
@@ -226,7 +236,7 @@ export class SyncEngine {
         } else if (remote.snapshot.currentBodyweightKg != null && remote.snapshot.currentBodyweightKg !== local.currentBodyweightKg) {
           message = `Poids du corps différents : navigateur ${local.currentBodyweightKg ?? 0} kg, cloud ${remote.snapshot.currentBodyweightKg} kg. Choisis la version à conserver pour tes données et ton profil.`;
         }
-        this.conflict = { revision: remote.revision, message: message ?? DEFAULT_MESSAGE };
+        this.conflict = { revision: remote.revision, message: message ?? DEFAULT_MESSAGE, cloud: dataSummary(remote.snapshot) };
         this.setStatus({ kind: "choiceRequired", legacyBackup: remote.requiresLegacyReview });
       }
     }
@@ -245,7 +255,7 @@ export class SyncEngine {
     const localFingerprint = await fingerprint(local);
     const applied = await this.local.exclusive(async current =>
       // A set saved during the merge: start again rather than overwrite it.
-      await fingerprint(current) !== localFingerprint ? null : { next: result.snapshot, source: "fusion avec le cloud" });
+      await fingerprint(current) !== localFingerprint ? null : { next: result.snapshot, source: SYNC_SOURCES.merge });
     if (!applied) { this.scheduleAutoSync(); return true; }
     const merged = this.local.current();
     let published;
@@ -271,7 +281,7 @@ export class SyncEngine {
       this.setStatus({ kind: "restoring" });
       try {
         const localFingerprint = await fingerprint(this.local.current());
-        await this.download(await withTimeout(this.readCloud(), 15_000), localFingerprint);
+        await this.download(await withTimeout(this.readCloud(), 15_000), localFingerprint, true);
       } catch (error) {
         this.fail("restore", error);
       }
@@ -281,7 +291,7 @@ export class SyncEngine {
   /** "Replace the cloud with this browser": the user's choice, bound to the revision they saw. */
   keepLocal(revision: string) { this.dismissConflict(); return this.triggerSync(revision); }
 
-  private async download(remote: CloudBackup, expectedFingerprint: string) {
+  private async download(remote: CloudBackup, expectedFingerprint: string, requested = false) {
     validate(remote.snapshot);
     const { fingerprint: previousFingerprint } = this.memory.get(this.uid);
     let retry = false, empty = false;
@@ -292,7 +302,7 @@ export class SyncEngine {
       if (isEmptySnapshot(remote.snapshot) && remote.revision.startsWith("legacy:") && !isEmptySnapshot(current)) { empty = true; return null; }
       // Favorites reference set ids: only those whose set is still the same are kept.
       const favorites = restoredFavoriteIds(current.records, remote.snapshot, current.favoriteRecordIds ?? [], previousFingerprint);
-      return { next: { ...withFavorites(remote.snapshot, favorites), currentBodyweightKg: remote.snapshot.currentBodyweightKg ?? current.currentBodyweightKg }, source: "sauvegarde cloud" };
+      return { next: { ...withFavorites(remote.snapshot, favorites), currentBodyweightKg: remote.snapshot.currentBodyweightKg ?? current.currentBodyweightKg }, source: SYNC_SOURCES.cloud, requested };
     });
     if (retry) { this.scheduleAutoSync(); return; }
     if (empty) { this.setStatus({ kind: "cloudEmpty" }); return; }

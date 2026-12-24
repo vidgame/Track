@@ -4,7 +4,7 @@
 // One account at a time. The browser's data is synchronized with the account signed in; signing out stops the
 // synchronization and keeps the data in the browser (as the phone keeps a guest's data).
 import * as store from "../store.ts";
-import { pref, readValue, setPref, writeValue } from "../storage.ts";
+import { keepReplacedCloud, pref, readValue, setPref, writeValue } from "../storage.ts";
 import { authDomainFor, cloudConfig, emulatorHost, HOSTED_APP_URL } from "./config.ts";
 import { SyncEngine, type SyncMemory, type SyncStatus } from "./sync-engine.ts";
 import { WEB_DATA_VERSION } from "../domain/sync.ts";
@@ -89,6 +89,7 @@ const memory: SyncMemory = {
   readBase: async uid => (await readValue(`sync_base:${uid}`)) ?? null,
   writeBase: (uid, base) => writeValue(`sync_base:${uid}`, base).then(() => {}),
   readCache: async uid => (await readValue(`cloud_cache:${uid}`)) ?? null,
+  keepReplacedCloud,
   writeCache: (uid, value) => writeValue(`cloud_cache:${uid}`, value ?? undefined).then(() => {}),
 };
 

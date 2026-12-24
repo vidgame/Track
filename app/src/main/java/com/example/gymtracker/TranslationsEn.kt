@@ -48,6 +48,7 @@ internal val ENGLISH_TRANSLATIONS: Map<String, String> by lazy {
         putAll(enPhysiquePhotoStore())
         putAll(enPhysiquePhotosUi())
         putAll(enProfileDialog())
+        putAll(enSyncChoice())
         putAll(enProfileImageCropDialog())
         putAll(enProfileImages())
         putAll(enProfileUi())
@@ -486,11 +487,6 @@ private fun enGoogleAccountSignIn(): Map<String, String> = mapOf(
 // --- GymApp.kt ---
 private fun enGymApp(): Map<String, String> = mapOf(
     "Réessayer" to "Retry",
-    "Sauvegardes différentes" to "Different backups",
-    "Le téléphone et le cloud contiennent des données différentes. Choisis la version à conserver. Une copie des données remplacées sera conservée." to "The phone and the cloud contain different data. Choose the version to keep. A copy of the replaced data will be kept.",
-    "Remplacer le cloud par le téléphone" to "Replace the cloud with the phone",
-    "Remplacer le téléphone par le cloud" to "Replace the phone with the cloud",
-    "Plus tard" to "Later",
     "Synchronisation en cours" to "Syncing",
 )
 
@@ -942,7 +938,7 @@ private fun enProfileDialog(): Map<String, String> = mapOf(
     "Le rappel a bien été désactivé" to "The reminder was turned off",
     "Enregistrer le rappel" to "Save reminder",
     "Récupérer du cloud ?" to "Restore from cloud?",
-    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie locale des données remplacées sera conservée par l’application." to "The exercises, sets and goals on this phone will be replaced by the cloud backup. Changes that weren’t backed up to the cloud will no longer be shown. Favorites are taken from the cloud backup.\n\nA local copy of the replaced data will be kept by the app.",
+    "Les exercices, séries et objectifs de ce téléphone seront remplacés par la sauvegarde cloud. Les changements qui n’ont pas été sauvegardés dans le cloud ne seront plus affichés. Les favoris sont repris de la sauvegarde cloud.\n\nUne copie des données remplacées sera gardée sur ce téléphone : tu pourras la récupérer dans Profil > Paramètres." to "The exercises, sets and goals on this phone will be replaced by the cloud backup. Changes that weren’t backed up to the cloud will no longer be shown. Favorites are taken from the cloud backup.\n\nA copy of the replaced data will be kept on this phone: you can restore it in Profile > Settings.",
     "Récupérer" to "Restore",
     "Annuler" to "Cancel",
     "Poids du corps" to "Body weight",
@@ -1742,4 +1738,38 @@ private fun enYearRewind(): Map<String, String> = mapOf(
     "Toutes les avalanches commencent par un flocon." to "Every avalanche starts with a snowflake.",
     "Paris" to "Paris",
     "Pôle Nord" to "North Pole",
+)
+
+// --- SyncChoiceUi.kt, RestoreCopies.kt ---
+private fun enSyncChoice(): Map<String, String> = mapOf(
+    "Quelle version garder ?" to "Which version do you want to keep?",
+    "Le téléphone et le cloud contiennent des données différentes. Choisis la version à conserver." to "The phone and the cloud contain different data. Choose the version to keep.",
+    "CE TÉLÉPHONE" to "THIS PHONE",
+    "CLOUD" to "CLOUD",
+    "Garder celle-ci" to "Keep this one",
+    "Plus tard" to "Later",
+    "Dernière série : %s" to "Last set: %s",
+    "%s objectif" to "%s goal",
+    "%s objectifs" to "%s goals",
+    "Remplacer le cloud ?" to "Replace the cloud?",
+    "Contenu actuel du cloud : %s. Il sera remplacé par celui de ce téléphone : %s." to "Currently in the cloud: %s. It will be replaced with what is on this phone: %s.",
+    "Les données du cloud seront remplacées par celles de ce téléphone." to "The data in the cloud will be replaced with the data on this phone.",
+    "Tes autres appareils recevront aussi cette version. Une copie du cloud actuel sera gardée sur ce téléphone : tu pourras la récupérer dans Profil > Paramètres." to "Your other devices will also get this version. A copy of the current cloud data will be kept on this phone: you can restore it in Profile > Settings.",
+    "Remplacer le cloud" to "Replace the cloud",
+    "Remplacer les données du téléphone ?" to "Replace the data on this phone?",
+    "Contenu actuel de ce téléphone : %s. Il sera remplacé par celui du cloud : %s." to "Currently on this phone: %s. It will be replaced with what is in the cloud: %s.",
+    "Les données de ce téléphone seront remplacées par celles du cloud." to "The data on this phone will be replaced with the data in the cloud.",
+    "Une copie des données actuelles sera gardée sur ce téléphone : tu pourras la récupérer dans Profil > Paramètres." to "A copy of the current data will be kept on this phone: you can restore it in Profile > Settings.",
+    "Remplacer le téléphone" to "Replace the phone data",
+    "Récupérer une ancienne copie" to "Restore an older copy",
+    "Anciennes copies" to "Older copies",
+    "Cloud remplacé par le téléphone" to "Cloud data replaced by the phone",
+    "Téléphone, avant un remplacement" to "Phone, before a replacement",
+    "Téléphone, avant une synchronisation" to "Phone, before a sync",
+    "Récupérer cette copie ?" to "Restore this copy?",
+    "Les données de ce téléphone seront remplacées par la copie du %s : %s. Le cloud et tes autres appareils suivront à la prochaine synchronisation." to "The data on this phone will be replaced with the copy from %s: %s. The cloud and your other devices will follow at the next sync.",
+    "Les données actuelles seront copiées avant : tu pourras revenir en arrière." to "The current data will be copied first, so you can go back.",
+    "Copie récupérée." to "Copy restored.",
+    "Récupération impossible. Réessaie plus tard." to "Couldn’t restore the copy. Try again later.",
+    "Cette copie n'existe plus." to "This copy no longer exists.",
 )

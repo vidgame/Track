@@ -171,6 +171,9 @@ class GymViewModel internal constructor(
     val syncConflict: State<String?> = _syncConflict
     private val _syncConflictMessage = mutableStateOf<String?>(null)
     val syncConflictMessage: State<String?> = _syncConflictMessage
+    /** Contenu des deux versions, pour choisir en connaissance de cause. */
+    private val _syncConflictContents = mutableStateOf<SyncConflictContents?>(null)
+    internal val syncConflictContents: State<SyncConflictContents?> = _syncConflictContents
     private val _localWriteFailure = mutableStateOf<String?>(null)
     val localWriteFailure: State<String?> = _localWriteFailure
     private var retryLocalAction: (() -> Job)? = null
@@ -603,7 +606,7 @@ class GymViewModel internal constructor(
             finally { pendingLoginSyncs.intValue-- }
         }
     }
-    fun dismissSyncConflict() { _syncConflict.value = null; _syncConflictMessage.value = null }
+    fun dismissSyncConflict() { _syncConflict.value = null; _syncConflictMessage.value = null; _syncConflictContents.value = null }
 
     fun dismissLocalWriteFailure() { _localWriteFailure.value = null; retryLocalAction = null }
 
@@ -645,6 +648,12 @@ class GymViewModel internal constructor(
                                 _syncState.value = SyncStatus.UnreadableGoals
                                 return@sync
                             }
+                            // Choix de l'utilisateur : la sauvegarde cloud remplacée est d'abord copiée sur le téléphone.
+                            // Si la copie échoue, rien n'est envoyé.
+                            if (overwriteRevision != null) dataMutex.withLock {
+                                if (accountOwner != uid || !isRealAccount) return@sync
+                                dao.keepReplacedCloud(uid, remote.snapshot)
+                            }
                             val published = try {
                                 withTimeout(60_000L) { cloudBackups.publish(uid, local, remote) }
                             } catch (e: Exception) {
@@ -679,6 +688,7 @@ class GymViewModel internal constructor(
                             } else if (remote.snapshot.currentBodyweightKg != null && remote.snapshot.currentBodyweightKg != local.currentBodyweightKg) {
                                 tr("Poids du corps différents : téléphone %s kg, cloud %s kg. Choisis la version à conserver pour tes données et ton profil.", formatKgNumber(local.currentBodyweightKg ?: 0f), formatKgNumber(remote.snapshot.currentBodyweightKg))
                             } else _syncConflictMessage.value
+                            _syncConflictContents.value = SyncConflictContents(local.summary(), remote.snapshot.summary())
                             _syncConflict.value = remote.revision
                         }
                     }
@@ -767,7 +777,7 @@ class GymViewModel internal constructor(
     }
 
     /** Remplace les données du compte par [snapshot] (copie before_restore gardée). Appelant : dataMutex. */
-    private suspend fun applySnapshotLocked(snapshot: WorkoutSnapshot) {
+    private suspend fun applySnapshotLocked(snapshot: WorkoutSnapshot, automatic: Boolean = true) {
         snapshot.validate()
         isRestoring.set(true)
         _sessionReady.value = false
@@ -781,7 +791,7 @@ class GymViewModel internal constructor(
             favorites.forEach { preferences.put("fav_$it", true) }
             accountDataReady = false
             dao.putAccountState(AccountState("current_preferences", captureAccountPreferences(sharedPrefs)))
-            dao.restoreWorkoutData(snapshot.exercises, snapshot.records, preferences.toString())
+            dao.restoreWorkoutData(snapshot.exercises, snapshot.records, preferences.toString(), automatic)
             applyAccountPreferences(sharedPrefs, preferences.toString())
             dao.removeAccountState("pending_preferences")
             activateAccount(accountOwner)
@@ -803,7 +813,7 @@ class GymViewModel internal constructor(
                         if (accountOwner != uid || !isRealAccount) return@launch
                         getLocalSnapshot().fingerprint()
                     }
-                    restoreFromCloudInternal(withTimeout(15_000L) { readCloud(uid) }, uid, localFingerprint)
+                    restoreFromCloudInternal(withTimeout(15_000L) { readCloud(uid) }, uid, localFingerprint, automatic = false)
                 } catch (_: TimeoutCancellationException) { _syncState.value = SyncStatus.SlowConnection }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
@@ -814,7 +824,40 @@ class GymViewModel internal constructor(
         }
     }
 
-    private suspend fun restoreFromCloudInternal(remote: CloudBackup, uid: String, expectedFingerprint: String? = null) = dataMutex.withLock {
+    /** Copies que le compte ouvert peut récupérer (RestoreCopies.kt). */
+    internal suspend fun restoreCopies(): List<RestoreCopy> = dataMutex.withLock {
+        if (isRealAccount) dao.restoreCopiesOf(accountOwner) else emptyList()
+    }
+
+    /**
+     * Remet une copie sur le téléphone. Les données actuelles sont copiées avant : ce choix peut lui aussi
+     * être annulé. Le cloud suit à la prochaine synchronisation.
+     */
+    internal fun restoreCopy(at: Long, onFinished: (Result<Unit>) -> Unit) {
+        val uid = auth.currentUid?.takeIf { isRealAccount }
+        viewModelScope.launch {
+            val result = runCatchingCancellable {
+                syncMutex.withLock {
+                    dataMutex.withLock {
+                        check(uid != null && accountOwner == uid && isRealAccount) { tr("Le compte a changé. Réessaie.") }
+                        check(dao.restoreCopiesOf(uid).any { it.at == at }) { tr("Cette copie n'existe plus.") }
+                        applySnapshotLocked(dao.readRestoreCopy(at), automatic = false)
+                    }
+                    _syncState.value = SyncStatus.NotChecked
+                    dismissSyncConflict()
+                }
+            }
+            result.onSuccess { maybeAutoSync() }
+                .onFailure {
+                    CrashReporting.recordNonFatal(mediaContext, "Récupération d'une copie", it)
+                    // Coupée pendant l'écriture : l'écran de chargement propose alors « Réessayer ».
+                    if (!accountDataReady) _syncState.value = SyncStatus.Error(SyncStatus.ErrorStep.Restore, userMessage(it, tr("Réessaie plus tard.")))
+                }
+            onFinished(result)
+        }
+    }
+
+    private suspend fun restoreFromCloudInternal(remote: CloudBackup, uid: String, expectedFingerprint: String? = null, automatic: Boolean = true) = dataMutex.withLock {
         if (accountOwner != uid || !isRealAccount) return@withLock
         if (expectedFingerprint != null && getLocalSnapshot().fingerprint() != expectedFingerprint) {
             // A set was saved during the download: reevaluate rather than overwrite it.
@@ -843,7 +886,7 @@ class GymViewModel internal constructor(
             keptFavorites.forEach { preferences.put("fav_$it", true) }
             accountDataReady = false
             dao.putAccountState(AccountState("current_preferences", captureAccountPreferences(sharedPrefs)))
-            dao.restoreWorkoutData(remote.snapshot.exercises, remote.snapshot.records, preferences.toString())
+            dao.restoreWorkoutData(remote.snapshot.exercises, remote.snapshot.records, preferences.toString(), automatic)
             applyAccountPreferences(sharedPrefs, preferences.toString())
             dao.removeAccountState("pending_preferences")
             activateAccount(accountOwner)
@@ -1061,24 +1104,7 @@ class GymViewModel internal constructor(
         goalsUnreadable = false
         val jsonStr = sharedPrefs.getString("goals_data", null) ?: return
         try {
-            val jsonArray = JSONArray(jsonStr)
-            val list = mutableListOf<Goal>()
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                list.add(
-                    Goal(
-                        id = obj.getString("id"),
-                        name = obj.getString("name"),
-                        targetWeight = obj.optDouble("targetWeight", obj.optDouble("target", 0.0)).toFloat(),
-                        targetReps = obj.optInt("targetReps", 1),
-                        isCompleted = obj.optBoolean("completed", false),
-                        linkedExerciseId = if (obj.has("linkedExoId")) obj.optInt("linkedExoId") else null,
-                        autoValidate = obj.optBoolean("autoValidate", true),
-                        exactMatch = obj.optBoolean("exactMatch", false)
-                    )
-                )
-            }
-            _goals.value = list
+            _goals.value = parseGoals(jsonStr)
         } catch (e: Exception) {
             // An empty list here would be uploaded as "no goals" and delete them in the cloud.
             android.util.Log.e("GymTracker", "Objectifs illisibles", e)

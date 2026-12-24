@@ -1,12 +1,11 @@
 // Browser storage. The whole snapshot is one IndexedDB value, written in one transaction: no partial write, and
 // room for years of sets (localStorage stops at about 5 MB). Small device preferences stay in localStorage.
 import { isEmptySnapshot, type Snapshot } from "./domain/model.ts";
+import { copiesFor, staleCopies, type RestoreCopy } from "./domain/copies.ts";
 
 const DB = "track";
 const STORE = "kv";
 const SNAPSHOT = "snapshot";
-/** Copies kept before an import replaces the data, as on the phone (KEPT_RESTORE_BACKUPS). */
-export const KEPT_RESTORE_BACKUPS = 3;
 
 function open(): Promise<IDBDatabase> {
   const opening = new Promise<IDBDatabase>((resolve, reject) => {
@@ -96,26 +95,39 @@ export const writeValue = (key: string, value: unknown) => run("readwrite", s =>
 /** Writes the snapshot; resolves with its new revision. */
 export const writeSnapshot = (snapshot: Snapshot) => run<number>("readwrite", s => putWithRevision(s, snapshot)).then(r => (r ?? 0) + 1);
 
-export interface RestoreCopy { key: string; at: number; source: string; snapshot: Snapshot }
+const COPIES = () => IDBKeyRange.bound("before_restore:", "before_restore:\uffff");
+
+/** Adds one copy and removes the oldest ones, inside a readwrite transaction. `skip` tells the copy is not needed. */
+function addCopy(s: IDBObjectStore, copy: Omit<RestoreCopy, "key" | "at">, skip: (kept: RestoreCopy[]) => boolean = () => false) {
+  const request = s.getAll(COPIES()) as IDBRequest<RestoreCopy[]>;
+  request.onsuccess = () => {
+    const kept = request.result;
+    if (skip(kept)) return;
+    let at = Date.now();
+    while (kept.some(c => c.at === at)) at++;
+    const added: RestoreCopy = { ...copy, key: `before_restore:${at}`, at };
+    s.put(added, added.key);
+    for (const key of staleCopies([...kept, added])) s.delete(key);
+  };
+}
 
 /** Replaces the data and keeps the previous version among the last copies, in the same transaction (an empty one
- * has nothing to restore and is not kept). */
-export function replaceSnapshot(next: Snapshot, previous: Snapshot, source: string): Promise<number> {
+ * has nothing to restore and is not kept). `requested`: by the user, not by a sync. */
+export function replaceSnapshot(next: Snapshot, previous: Snapshot, source: string, requested: boolean): Promise<number> {
   let rev: IDBRequest<number> | undefined;
   return run("readwrite", s => {
-    const at = Date.now();
-    if (!isEmptySnapshot(previous)) s.put({ key: `before_restore:${at}`, at, source, snapshot: previous } satisfies RestoreCopy, `before_restore:${at}`);
+    if (!isEmptySnapshot(previous)) addCopy(s, { source, snapshot: previous, requested });
     rev = putWithRevision(s, next);
-    const keys = s.getAllKeys(IDBKeyRange.bound("before_restore:", "before_restore:\uffff"));
-    keys.onsuccess = () => {
-      const old = (keys.result as string[]).sort().slice(0, -KEPT_RESTORE_BACKUPS);
-      for (const key of old) s.delete(key);
-    };
   }).then(() => (rev?.result ?? 0) + 1);
 }
 
-export const restoreCopies = () => run<RestoreCopy[]>("readonly", s => s.getAll(IDBKeyRange.bound("before_restore:", "before_restore:\uffff")))
-  .then(list => (list ?? []).sort((a, b) => b.at - a.at));
+/** Keeps the cloud backup the user chose to replace (keepReplacedCloud on the phone); not twice after a retry. */
+export const keepReplacedCloud = (owner: string, snapshot: Snapshot, fingerprint: string) => run("readwrite", s =>
+  addCopy(s, { source: "remplacement par ce navigateur", snapshot, requested: true, owner, fingerprint },
+    kept => kept.some(c => c.owner === owner && c.fingerprint === fingerprint))).then(() => {});
+
+export const restoreCopies = (account: string | null) => run<RestoreCopy[]>("readonly", s => s.getAll(COPIES()))
+  .then(list => copiesFor(list ?? [], account));
 
 /**
  * Erases everything this site keeps in the browser (data, copies, preferences); resolves with the new revision. The

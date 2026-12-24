@@ -290,6 +290,9 @@ test("favorites follow their set only when it is still the same set", () => {
   const mine = snap({ records: before, favoriteRecordIds: [] });
   assert.deepEqual(cloudFavoritesToAdopt(mine, snap({ records: before, favoriteRecordIds: [1] }), "v3:x"), new Set([1]));
   assert.deepEqual(cloudFavoritesToAdopt(mine, snap({ records: before, favoriteRecordIds: [1] }), "v4:x"), new Set());
+  // v5 (RIR / RPE) covers the favorites too: a removed favorite does not come back.
+  assert.deepEqual(cloudFavoritesToAdopt(mine, snap({ records: before, favoriteRecordIds: [1] }), "v5:x"), new Set());
+  assert.deepEqual(restoredFavoriteIds(before, { ...cloud, favoriteRecordIds: [] }, [1], "v5:x"), new Set());
 });
 
 // ---------- AbandonedPreparationTest / CloudPreparationIdTest ----------

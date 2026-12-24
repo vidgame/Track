@@ -28,7 +28,7 @@ internal fun decideSync(
         remote.snapshot.currentBodyweightKg == null && previousFingerprint == local.copy(currentBodyweightKg = null).fingerprint() -> SyncDecision.DOWNLOAD
         // A baseline made before favorites were synchronized only covered the workouts:
         // local favorites alone are not a conflict, the download merges them.
-        previousFingerprint != null && !previousFingerprint.startsWith("v4:") &&
+        previousFingerprint != null && !favoritesWereSynced(previousFingerprint) &&
             (previousFingerprint == local.withoutFavorites().fingerprint() ||
                 (remote.snapshot.currentBodyweightKg == null &&
                     previousFingerprint == local.withoutFavorites().copy(currentBodyweightKg = null).fingerprint())) -> SyncDecision.DOWNLOAD

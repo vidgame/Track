@@ -41,6 +41,9 @@ class FakeCloud implements CloudStore {
 class Device implements LocalData {
   data: Snapshot = emptySnapshot();
   copies: string[] = [];
+  /** Cloud backups kept before this browser replaced them. */
+  replaced: Snapshot[] = [];
+  storageFull = false;
   private values = new Map<string, { baseline: string; fingerprint: string; lastBackup: number }>();
   private bases = new Map<string, Snapshot>();
   private caches = new Map<string, any>();
@@ -49,6 +52,10 @@ class Device implements LocalData {
     set: (uid, v) => { this.values.set(uid, v); },
     readBase: async uid => this.bases.get(uid) ?? null,
     writeBase: async (uid, s) => { this.bases.set(uid, structuredClone(s)); },
+    keepReplacedCloud: async (_uid, cloud) => {
+      if (this.storageFull) throw new Error("Le stockage du navigateur est plein.");
+      this.replaced.push(structuredClone(cloud));
+    },
     readCache: async uid => this.caches.get(uid) ?? null,
     writeCache: async (uid, v) => { if (v) this.caches.set(uid, structuredClone(v)); else this.caches.delete(uid); },
   };
@@ -137,10 +144,21 @@ test("the same set changed on both sides asks for a choice, bound to the revisio
   await siteSync.keepLocal(seen);
   assert.equal(siteSync.status.kind, "choiceRequired");
   assert.equal(cloud.snapshot!.records.length, 3, "the cloud was not overwritten");
+  assert.equal(siteSync.conflict!.cloud.records, 3, "the choice shows what the cloud contains now");
+  assert.deepEqual(site.replaced, []);
+
+  // Without room for the copy, the cloud is left as it is.
+  site.storageFull = true;
+  await siteSync.keepLocal(siteSync.conflict!.revision);
+  assert.equal(siteSync.status.kind, "error");
+  assert.equal(cloud.snapshot!.records.length, 3);
+  site.storageFull = false;
+  await siteSync.triggerSync();
 
   await siteSync.keepLocal(siteSync.conflict!.revision);
   assert.equal(siteSync.status.kind, "upToDate");
   assert.deepEqual(cloud.snapshot!.records.map(r => r.weight), [99, 105]);
+  assert.deepEqual(site.replaced.map(s => s.records.map(r => r.weight)), [[101, 105, 1]], "the replaced cloud is kept");
 });
 
 test("keeping the cloud replaces the browser, with a copy", async () => {

@@ -206,13 +206,13 @@ export function setBodyweight(kg: number | null) {
  * Runs `work` with no other change in between (dataMutex on the phone): the cloud sync reads, decides and replaces
  * the data in one step. A returned snapshot replaces the data, keeping a copy of the previous one.
  */
-export function exclusive(work: (current: Snapshot) => Promise<{ next: Snapshot; source: string } | null>): Promise<boolean> {
+export function exclusive(work: (current: Snapshot) => Promise<{ next: Snapshot; source: string; requested?: boolean } | null>): Promise<boolean> {
   return serial(() => shared(async () => {
     await refresh();
     const out = await work(state);
     if (!out) return false;
     validate(out.next);
-    written(out.next, await replaceSnapshot(out.next, state, out.source));
+    written(out.next, await replaceSnapshot(out.next, state, out.source, out.requested ?? false));
     listeners.forEach(l => l());
     return true;
   }));
@@ -223,7 +223,7 @@ export function replaceAll(next: Snapshot, source: string) {
   validate(next);
   return serial(() => shared(async () => {
     await refresh();
-    written(next, await replaceSnapshot(next, state, source));
+    written(next, await replaceSnapshot(next, state, source, true));
     listeners.forEach(l => l());
     editListeners.forEach(l => l());
   }));

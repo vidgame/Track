@@ -1,6 +1,7 @@
 // Dialogs of ExerciseDialogs.kt and GoalDialogs.kt (add or edit an exercise, a set, a goal), on native <dialog>.
 import type { Exercise, Goal, WorkoutRecord } from "../domain/model.ts";
 import { CATEGORIES, EXERCISE_CATALOG, categoryOf, catalogMatchRanges, catalogSearchKey, filterExerciseCatalog, type CatalogExercise } from "../domain/catalog.ts";
+import { dataSummary, summaryLabel, type DataSummary } from "../domain/copies.ts";
 import { deletionLoss, isTypedName, needsNameToDelete } from "../domain/deletion.ts";
 import { effortLabel, parseSetEffort, formatRpe, type EffortScale } from "../domain/effort.ts";
 import { MAX_REPS, MAX_WEIGHT_KG, parseBodyweightLoad, parseWeight } from "../domain/workout.ts";
@@ -60,22 +61,60 @@ export function infoDialog(title: string, paragraphs: string[]) {
     <div class="actions"><button class="btn primary" data-close>Compris</button></div>`);
 }
 
-/** "Different backups" (GymApp.kt): keep this browser's data or the cloud's; the other is kept as a copy. */
+const lastSetDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" });
+
+/**
+ * This browser and the cloud differ and cannot be merged (SyncChoiceUi.kt): both versions are compared, the user picks
+ * the one to keep, then confirms. One tap never replaces anything, and the replaced version is kept as a copy.
+ */
 export function showSyncConflict() {
   const engine = cloud.sync();
   const conflict = engine?.conflict;
-  if (!engine || !conflict || document.querySelector("dialog[data-conflict]")) return;
-  const dialog = openDialog(`<h3>Sauvegardes différentes</h3>
-    <p class="muted">${esc(conflict.message)}</p>
-    <div class="stack">
-      <button class="btn wide" data-keep-local>Remplacer le cloud par ce navigateur</button>
-      <button class="btn wide" data-keep-cloud>Remplacer ce navigateur par le cloud</button>
-    </div>
-    <div class="actions"><button class="btn" data-close>Plus tard</button></div>`, (d, close) => {
-    $("[data-keep-local]", d).addEventListener("click", () => { close(); void engine.keepLocal(conflict.revision); });
-    $("[data-keep-cloud]", d).addEventListener("click", () => { close(); engine.dismissConflict(); void engine.restoreFromCloud(); });
+  if (!engine || !conflict) return;
+  const open = document.querySelector<HTMLDialogElement>("dialog[data-conflict]");
+  if (open?.dataset.conflict === conflict.revision) return;
+  // The cloud changed while the choice was open: compare again with what it contains now.
+  open?.close();
+  open?.remove();
+
+  const version = (title: string, s: DataSummary, action: string) => `<section class="version">
+      <h4>${title}</h4><b>${esc(summaryLabel(s))}</b>
+      ${s.lastRecordAt == null ? "" : `<small>Dernière série : ${esc(lastSetDate.format(s.lastRecordAt))}</small>`}
+      <button class="btn" ${action}>Garder celle-ci</button></section>`;
+  let stop = () => {};
+  const dialog = openDialog("", (d, close) => {
+    const compare = () => {
+      d.innerHTML = `<h3>Quelle version garder ?</h3><p class="muted">${esc(conflict.message)}</p>
+        ${version("CE NAVIGATEUR", dataSummary(store.data()), "data-keep-local")}
+        ${version("CLOUD", conflict.cloud, "data-keep-cloud")}
+        <div class="actions"><button class="btn" data-close>Plus tard</button></div>`;
+      $("[data-keep-local]", d).addEventListener("click", () => confirm(true));
+      $("[data-keep-cloud]", d).addEventListener("click", () => confirm(false));
+    };
+    const confirm = (keepLocal: boolean) => {
+      const here = summaryLabel(dataSummary(store.data())), there = summaryLabel(conflict.cloud);
+      const [title, text, copy, action] = keepLocal
+        ? ["Remplacer le cloud ?", `Contenu actuel du cloud : ${there}. Il sera remplacé par celui de ce navigateur : ${here}.`,
+          "Tes autres appareils recevront aussi cette version. Une copie du cloud actuel sera gardée dans ce navigateur : tu pourras la récupérer dans les paramètres.", "Remplacer le cloud"]
+        : ["Remplacer les données de ce navigateur ?", `Contenu actuel de ce navigateur : ${here}. Il sera remplacé par celui du cloud : ${there}.`,
+          "Une copie des données actuelles sera gardée dans ce navigateur : tu pourras la récupérer dans les paramètres.", "Remplacer ce navigateur"];
+      d.innerHTML = `<h3>${title}</h3><p class="muted">${esc(text)}</p><p class="muted">${copy}</p>
+        <div class="actions"><button class="btn" data-back>Annuler</button><button class="btn primary orange" data-confirm>${action}</button></div>`;
+      $("[data-back]", d).addEventListener("click", compare);
+      $("[data-confirm]", d).addEventListener("click", () => {
+        close();
+        if (keepLocal) void engine.keepLocal(conflict.revision);
+        else { engine.dismissConflict(); void engine.restoreFromCloud(); }
+      });
+      // The keyboard starts on the button that replaces nothing.
+      $("[data-back]", d).focus();
+    };
+    compare();
+    d.addEventListener("close", () => stop());
   });
-  dialog.dataset.conflict = "";
+  dialog.dataset.conflict = conflict.revision;
+  // Settled meanwhile (another tab, another device): there is nothing left to choose.
+  stop = cloud.onChange(() => { if (cloud.sync()?.conflict?.revision !== conflict.revision) dialog.close(); });
 }
 
 // ---------- exercise ----------
