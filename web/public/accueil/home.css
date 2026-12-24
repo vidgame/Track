@@ -4,7 +4,7 @@
 @font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 :root {
   --ink: #0a0b0d; --chalk: #f3f5f6; --night: #050607; --ash: #b9bec4;
-  --cyan: #1fb3d8; --violet: #a466fb; --orange: #ff6d20; --gold: #ffb31f;
+  --cyan: #1fb3d8; --violet: #a466fb; --orange: #ff6d20; --gold: #ffb31f; --silver: #bac0ca;
   --title: "Gasoek One", "Arial Black", Impact, sans-serif;
   --pad: clamp(20px, 4.2vw, 88px);
   color-scheme: light;
@@ -39,10 +39,11 @@ img, video { display: block; }
 
 /* ---------- les décors ---------- */
 .set { position: relative; overflow: clip; background: var(--tone); }
-.hero, .partout { --tone: var(--cyan); }
+.hero { --tone: var(--cyan); }
 .records { --tone: var(--violet); }
 .repos { --tone: var(--orange); }
 .bilan { --tone: var(--gold); }
+.partout { --tone: var(--silver); }
 .words { position: relative; z-index: 2; }
 .words h2 { font-size: clamp(46px, 13.4vw, 104px); }
 .words > p { max-width: 44ch; font-size: clamp(18px, 1.42vw, 27px); line-height: 1.45; text-wrap: pretty; }
@@ -56,6 +57,7 @@ img, video { display: block; }
 .words { padding: 72px var(--pad) 0; }
 .hero .words { padding-top: 104px; }
 .scene { display: block; position: relative; width: 100%; max-width: 860px; margin: -4vw auto 0; -webkit-mask: linear-gradient(transparent, #000 14%); mask: linear-gradient(transparent, #000 14%); }
+.repos .scene { margin-top: 24px; }
 .scene img { width: 100%; height: auto; }
 .wave { position: absolute; inset: 0; width: 100%; height: 100%; }
 
@@ -67,11 +69,12 @@ img, video { display: block; }
 @media (min-width: 1000px) {
   .set { display: grid; align-items: center; min-height: min(56.25vw, 1240px); }
   .hero { height: 100svh; min-height: max(620px, 46vw); max-height: 56.25vw; }
-  .scene { position: absolute; inset: 0; max-width: none; margin: 0; -webkit-mask: none; mask: none; }
+  .set .scene { position: absolute; inset: 0; max-width: none; margin: 0; -webkit-mask: none; mask: none; }
   .scene img, .wave { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
   .words, .hero .words { padding: 0 0 0 var(--pad); width: 42%; }
   .right .words { margin-left: 56%; width: 44%; padding: 0 var(--pad) 0 0; }
   .words h2 { font-size: min(5.9vw, 132px); }
+  .left .words > p { max-width: 40ch; }
   .hero { align-items: start; }
   .hero .words { padding-top: clamp(96px, 7.6vw, 170px); width: 46%; }
   .hero h1 { font-size: min(8.8vw, 19.5svh, 210px); }
@@ -146,8 +149,8 @@ img, video { display: block; }
 
 /* ---------- télécharger, données, pied de page ---------- */
 .get { background: var(--night); color: var(--chalk); padding: clamp(80px, 9vw, 170px) var(--pad) clamp(64px, 6vw, 110px); }
-.get h2 { font-size: clamp(58px, 14.2vw, 300px); line-height: .86; }
-.ways { display: grid; gap: 48px clamp(40px, 6vw, 120px); margin: clamp(44px, 5vw, 90px) 0 clamp(48px, 5vw, 84px); }
+.get h2 { font-size: clamp(46px, 13.4vw, 104px); }
+.ways { display: grid; gap: 48px clamp(32px, 3.6vw, 80px); margin: 40px 0 clamp(48px, 5vw, 84px); }
 .ways > div { display: grid; justify-items: start; align-content: start; gap: 16px; }
 .ways h3 { font: 400 clamp(28px, 2.5vw, 48px)/1 var(--title); }
 .ways p { max-width: 48ch; }
@@ -168,9 +171,16 @@ code { font: 600 .92em/1 ui-monospace, Consolas, monospace; background: #dfe4e7;
 .foot { display: grid; gap: 16px; padding: 34px var(--pad); background: var(--night); color: var(--ash); font-size: 16px; }
 .foot nav { display: flex; flex-wrap: wrap; gap: 8px 26px; }
 .foot a:hover { color: var(--chalk); }
-@media (min-width: 820px) { .ways { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 820px) {
+  .ways { grid-template-columns: 1fr 1fr; row-gap: 16px; }
+  .ways > div { grid-row: span 4; grid-template-rows: subgrid; }
+}
 @media (min-width: 1000px) {
-  .data { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 60px; }
+  .get, .data { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 60px; }
+  .get h2 { font-size: min(5.9vw, 132px); }
+  .get > :not(h2) { grid-column: 2; }
+  .ways { margin-top: .4em; }
+  .ways h3 { font-size: min(2vw, 42px); }
   .foot { grid-template-columns: 1fr auto; }
 }
 @media (max-width: 760px) { .links { display: none; } }
